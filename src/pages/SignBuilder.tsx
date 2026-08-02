@@ -278,11 +278,12 @@ export default function SignBuilder() {
 }
 
 function PageCanvas({
-  info, fields, onDropField, onRemove, onMove, onResize, renderScale,
+  info, fields, onDropField, onTapPlace, onRemove, onMove, onResize, renderScale,
 }: {
   info: PageInfo;
   fields: SignField[];
   onDropField: (e: React.DragEvent) => void;
+  onTapPlace: (e: React.MouseEvent) => void;
   onRemove: (id: string) => void;
   onMove: (id: string, dx: number, dy: number) => void;
   onResize: (id: string, w: number, h: number) => void;
