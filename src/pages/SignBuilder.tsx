@@ -83,27 +83,31 @@ export default function SignBuilder() {
     } finally { setLoading(false); }
   };
 
+  const placeField = (type: SignFieldType, pageNum: number, clientX: number, clientY: number, target: HTMLElement) => {
+    const spec = FIELD_TYPES.find((f) => f.type === type);
+    const page = pages.find((p) => p.pageNum === pageNum);
+    if (!spec || !page) return;
+    const rect = target.getBoundingClientRect();
+    const scaleFactor = rect.width / page.canvas.width; // display px per canvas px
+    const pdfX = ((clientX - rect.left) / scaleFactor) / RENDER_SCALE;
+    const pdfY = ((clientY - rect.top) / scaleFactor) / RENDER_SCALE;
+    setFields((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), type, page: pageNum, x: Math.max(0, pdfX - spec.w / 2), y: Math.max(0, pdfY - spec.h / 2), w: spec.w, h: spec.h, required: true, label: spec.label },
+    ]);
+  };
+
   const onDropField = (e: React.DragEvent, pageNum: number) => {
     e.preventDefault();
     const type = e.dataTransfer.getData('field-type') as SignFieldType;
     if (!type) return;
-    const spec = FIELD_TYPES.find((f) => f.type === type)!;
-    const page = pages.find((p) => p.pageNum === pageNum)!;
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    // click position in display px
-    const dispX = e.clientX - rect.left;
-    const dispY = e.clientY - rect.top;
-    // convert display px -> PDF points (canvas rendered at RENDER_SCALE zoom)
-    const displayW = rect.width;
-    const scaleFactor = displayW / page.canvas.width; // display px per canvas px
-    const canvasX = dispX / scaleFactor;
-    const canvasY = dispY / scaleFactor;
-    const pdfX = canvasX / RENDER_SCALE;
-    const pdfY = canvasY / RENDER_SCALE;
-    setFields((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), type, page: pageNum, x: pdfX, y: pdfY, w: spec.w, h: spec.h, required: true, label: spec.label },
-    ]);
+    placeField(type, pageNum, e.clientX, e.clientY, e.currentTarget as HTMLElement);
+  };
+
+  // One tap on the page places the currently selected field (mobile-friendly).
+  const onTapPlace = (e: React.MouseEvent, pageNum: number) => {
+    if ((e.target as HTMLElement).closest('[data-field]')) return;
+    placeField(activeType, pageNum, e.clientX, e.clientY, e.currentTarget as HTMLElement);
   };
 
   const removeField = (id: string) => setFields((s) => s.filter((f) => f.id !== id));
