@@ -51,6 +51,7 @@ export default function SignBuilder() {
   const [fields, setFields] = useState<SignField[]>([]);
   const [loading, setLoading] = useState(false);
   const [expiry, setExpiry] = useState('604800');
+  const [activeType, setActiveType] = useState<SignFieldType>('signature');
   const [shareOpen, setShareOpen] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
   const pagesRef = useRef<Record<number, HTMLDivElement | null>>({});
