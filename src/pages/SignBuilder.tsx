@@ -51,6 +51,7 @@ export default function SignBuilder() {
   const [fields, setFields] = useState<SignField[]>([]);
   const [loading, setLoading] = useState(false);
   const [expiry, setExpiry] = useState('604800');
+  const [activeType, setActiveType] = useState<SignFieldType>('signature');
   const [shareOpen, setShareOpen] = useState(false);
   const [shareUrl, setShareUrl] = useState('');
   const pagesRef = useRef<Record<number, HTMLDivElement | null>>({});
@@ -83,27 +84,31 @@ export default function SignBuilder() {
     } finally { setLoading(false); }
   };
 
+  const placeField = (type: SignFieldType, pageNum: number, clientX: number, clientY: number, target: HTMLElement) => {
+    const spec = FIELD_TYPES.find((f) => f.type === type);
+    const page = pages.find((p) => p.pageNum === pageNum);
+    if (!spec || !page) return;
+    const rect = target.getBoundingClientRect();
+    const scaleFactor = rect.width / page.canvas.width; // display px per canvas px
+    const pdfX = ((clientX - rect.left) / scaleFactor) / RENDER_SCALE;
+    const pdfY = ((clientY - rect.top) / scaleFactor) / RENDER_SCALE;
+    setFields((prev) => [
+      ...prev,
+      { id: crypto.randomUUID(), type, page: pageNum, x: Math.max(0, pdfX - spec.w / 2), y: Math.max(0, pdfY - spec.h / 2), w: spec.w, h: spec.h, required: true, label: spec.label },
+    ]);
+  };
+
   const onDropField = (e: React.DragEvent, pageNum: number) => {
     e.preventDefault();
     const type = e.dataTransfer.getData('field-type') as SignFieldType;
     if (!type) return;
-    const spec = FIELD_TYPES.find((f) => f.type === type)!;
-    const page = pages.find((p) => p.pageNum === pageNum)!;
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    // click position in display px
-    const dispX = e.clientX - rect.left;
-    const dispY = e.clientY - rect.top;
-    // convert display px -> PDF points (canvas rendered at RENDER_SCALE zoom)
-    const displayW = rect.width;
-    const scaleFactor = displayW / page.canvas.width; // display px per canvas px
-    const canvasX = dispX / scaleFactor;
-    const canvasY = dispY / scaleFactor;
-    const pdfX = canvasX / RENDER_SCALE;
-    const pdfY = canvasY / RENDER_SCALE;
-    setFields((prev) => [
-      ...prev,
-      { id: crypto.randomUUID(), type, page: pageNum, x: pdfX, y: pdfY, w: spec.w, h: spec.h, required: true, label: spec.label },
-    ]);
+    placeField(type, pageNum, e.clientX, e.clientY, e.currentTarget as HTMLElement);
+  };
+
+  // One tap on the page places the currently selected field (mobile-friendly).
+  const onTapPlace = (e: React.MouseEvent, pageNum: number) => {
+    if ((e.target as HTMLElement).closest('[data-field]')) return;
+    placeField(activeType, pageNum, e.clientX, e.clientY, e.currentTarget as HTMLElement);
   };
 
   const removeField = (id: string) => setFields((s) => s.filter((f) => f.id !== id));
@@ -182,18 +187,24 @@ export default function SignBuilder() {
                 <Input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 rounded-xl" />
               </Card>
               <Card className="p-4 rounded-2xl flex-1 overflow-auto">
-                <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">Drag fields to page</div>
+                <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">Выберите поле, затем нажмите на документ</div>
                 <div className="grid grid-cols-2 gap-2">
                   {FIELD_TYPES.map((f) => (
-                    <div
+                    <button
                       key={f.type}
+                      type="button"
                       draggable
                       onDragStart={(e) => e.dataTransfer.setData('field-type', f.type)}
-                      className="flex flex-col items-center gap-1 p-3 rounded-xl bg-slate-100 dark:bg-muted hover:bg-primary/10 border border-transparent hover:border-primary/30 cursor-grab active:cursor-grabbing transition-all"
+                      onClick={() => setActiveType(f.type)}
+                      className={`flex flex-col items-center gap-1 p-3 rounded-xl border transition-all cursor-pointer ${
+                        activeType === f.type
+                          ? 'bg-primary/10 border-primary/60 ring-1 ring-primary/40'
+                          : 'bg-muted border-transparent hover:bg-primary/10 hover:border-primary/30'
+                      }`}
                     >
                       <f.icon className="w-4 h-4 text-primary" />
                       <span className="text-xs">{f.label}</span>
-                    </div>
+                    </button>
                   ))}
                 </div>
                 <div className="mt-4 pt-4 border-t">
@@ -218,6 +229,7 @@ export default function SignBuilder() {
                   info={p}
                   fields={fields.filter((f) => f.page === p.pageNum)}
                   onDropField={(e) => onDropField(e, p.pageNum)}
+                  onTapPlace={(e) => onTapPlace(e, p.pageNum)}
                   onRemove={removeField}
                   onMove={(id, dx, dy) => {
                     setFields((prev) => prev.map((f) => f.id === id ? { ...f, x: f.x + dx, y: f.y + dy } : f));
@@ -266,11 +278,12 @@ export default function SignBuilder() {
 }
 
 function PageCanvas({
-  info, fields, onDropField, onRemove, onMove, onResize, renderScale,
+  info, fields, onDropField, onTapPlace, onRemove, onMove, onResize, renderScale,
 }: {
   info: PageInfo;
   fields: SignField[];
   onDropField: (e: React.DragEvent) => void;
+  onTapPlace: (e: React.MouseEvent) => void;
   onRemove: (id: string) => void;
   onMove: (id: string, dx: number, dy: number) => void;
   onResize: (id: string, w: number, h: number) => void;
@@ -305,9 +318,10 @@ function PageCanvas({
       </div>
       <div
         ref={wrapRef}
-        className="relative bg-slate-100"
+        className="relative bg-muted cursor-copy"
         onDragOver={(e) => e.preventDefault()}
         onDrop={onDropField}
+        onClick={onTapPlace}
       >
         {fields.map((f) => (
           <DraggableField
@@ -360,6 +374,8 @@ function DraggableField({
 
   return (
     <div
+      data-field
+      onClick={(e) => e.stopPropagation()}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
