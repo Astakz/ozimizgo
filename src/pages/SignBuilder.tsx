@@ -318,9 +318,10 @@ function PageCanvas({
       </div>
       <div
         ref={wrapRef}
-        className="relative bg-slate-100"
+        className="relative bg-muted cursor-copy"
         onDragOver={(e) => e.preventDefault()}
         onDrop={onDropField}
+        onClick={onTapPlace}
       >
         {fields.map((f) => (
           <DraggableField
