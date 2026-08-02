@@ -187,18 +187,24 @@ export default function SignBuilder() {
                 <Input value={title} onChange={(e) => setTitle(e.target.value)} className="mt-1 rounded-xl" />
               </Card>
               <Card className="p-4 rounded-2xl flex-1 overflow-auto">
-                <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">Drag fields to page</div>
+                <div className="text-xs font-medium text-muted-foreground uppercase tracking-wide mb-3">Выберите поле, затем нажмите на документ</div>
                 <div className="grid grid-cols-2 gap-2">
                   {FIELD_TYPES.map((f) => (
-                    <div
+                    <button
                       key={f.type}
+                      type="button"
                       draggable
                       onDragStart={(e) => e.dataTransfer.setData('field-type', f.type)}
-                      className="flex flex-col items-center gap-1 p-3 rounded-xl bg-slate-100 dark:bg-muted hover:bg-primary/10 border border-transparent hover:border-primary/30 cursor-grab active:cursor-grabbing transition-all"
+                      onClick={() => setActiveType(f.type)}
+                      className={`flex flex-col items-center gap-1 p-3 rounded-xl border transition-all cursor-pointer ${
+                        activeType === f.type
+                          ? 'bg-primary/10 border-primary/60 ring-1 ring-primary/40'
+                          : 'bg-muted border-transparent hover:bg-primary/10 hover:border-primary/30'
+                      }`}
                     >
                       <f.icon className="w-4 h-4 text-primary" />
                       <span className="text-xs">{f.label}</span>
-                    </div>
+                    </button>
                   ))}
                 </div>
                 <div className="mt-4 pt-4 border-t">
@@ -223,6 +229,7 @@ export default function SignBuilder() {
                   info={p}
                   fields={fields.filter((f) => f.page === p.pageNum)}
                   onDropField={(e) => onDropField(e, p.pageNum)}
+                  onTapPlace={(e) => onTapPlace(e, p.pageNum)}
                   onRemove={removeField}
                   onMove={(id, dx, dy) => {
                     setFields((prev) => prev.map((f) => f.id === id ? { ...f, x: f.x + dx, y: f.y + dy } : f));
