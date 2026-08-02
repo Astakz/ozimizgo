@@ -374,6 +374,8 @@ function DraggableField({
 
   return (
     <div
+      data-field
+      onClick={(e) => e.stopPropagation()}
       onPointerDown={startDrag}
       onPointerMove={moveDrag}
       onPointerUp={endDrag}
