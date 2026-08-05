@@ -144,8 +144,8 @@ export async function finalizeSignedPdf(
     ['Total fields signed', String(fields.length)],
   ];
   for (const [k, v] of lines) {
-    audP.drawText(k, { x: 50, y: cursor, size: 11, font: fontBold, color: rgb(0.3, 0.3, 0.3) });
-    audP.drawText(v, { x: 200, y: cursor, size: 11, font, color: rgb(0.1, 0.1, 0.15), maxWidth: width - 260 });
+    audP.drawText(safeText(k, fontBold), { x: 50, y: cursor, size: 11, font: fontBold, color: rgb(0.3, 0.3, 0.3) });
+    audP.drawText(safeText(v, font), { x: 200, y: cursor, size: 11, font, color: rgb(0.1, 0.1, 0.15), maxWidth: width - 260 });
     cursor -= 22;
   }
 
