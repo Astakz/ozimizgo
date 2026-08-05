@@ -28,11 +28,16 @@ export default function SignPage() {
   const [savedSig, setSavedSig] = useState<string | null>(null);
   const [finalizing, setFinalizing] = useState(false);
   const [done, setDone] = useState<{ signedAt: string; signatureId: string; blob: Blob } | null>(null);
+  const [signerName, setSignerName] = useState('');
+  const [nameOpen, setNameOpen] = useState(false);
 
   const RENDER_SCALE = 1.8;
 
   useEffect(() => {
-    try { setSavedSig(localStorage.getItem(SAVED_KEY)); } catch { /* ignore */ }
+    try {
+      setSavedSig(localStorage.getItem(SAVED_KEY));
+      setSignerName(localStorage.getItem(SAVED_NAME_KEY) || '');
+    } catch { /* ignore */ }
   }, []);
 
   useEffect(() => {
