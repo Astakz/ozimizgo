@@ -108,7 +108,7 @@ export async function finalizeSignedPdf(
     } else {
       // text-like: name, initials, date, iin, email, phone, text
       const size = Math.min(f.h * 0.6, 14);
-      const text = String(val);
+      const text = safeText(String(val), font);
       page.drawText(text, {
         x: x + 4,
         y: y + (f.h - size) / 2,
