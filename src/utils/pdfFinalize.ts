@@ -32,7 +32,7 @@ export async function finalizeSignedPdf(
     const x = f.x;
     const y = pageHeight - f.y - f.h;
 
-    if (f.type === 'signature' && typeof val === 'string' && val.startsWith('data:image/png')) {
+    if ((f.type === 'signature' || f.type === 'initials') && typeof val === 'string' && val.startsWith('data:image/png')) {
       const base64 = val.split(',')[1];
       const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
       const img = await pdf.embedPng(bytes);
