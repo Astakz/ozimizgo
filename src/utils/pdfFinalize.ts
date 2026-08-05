@@ -1,5 +1,63 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb, PDFFont } from 'pdf-lib';
+import fontkit from '@pdf-lib/fontkit';
 import type { SignField, FieldValueMap } from '@/types/sign';
+
+const UNICODE_FONT_URLS = [
+  'https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans.ttf',
+  'https://unpkg.com/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans.ttf',
+];
+const UNICODE_FONT_BOLD_URLS = [
+  'https://cdn.jsdelivr.net/npm/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans-Bold.ttf',
+  'https://unpkg.com/dejavu-fonts-ttf@2.37.3/ttf/DejaVuSans-Bold.ttf',
+];
+
+let fontCache: { regular: ArrayBuffer; bold: ArrayBuffer } | null = null;
+
+async function fetchFirst(urls: string[]): Promise<ArrayBuffer | null> {
+  for (const url of urls) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return await res.arrayBuffer();
+    } catch { /* try next */ }
+  }
+  return null;
+}
+
+// Load Cyrillic-capable fonts; fall back to WinAnsi standard fonts when offline.
+async function loadFonts(pdf: PDFDocument): Promise<{ font: PDFFont; fontBold: PDFFont }> {
+  try {
+    if (!fontCache) {
+      const [regular, bold] = await Promise.all([
+        fetchFirst(UNICODE_FONT_URLS),
+        fetchFirst(UNICODE_FONT_BOLD_URLS),
+      ]);
+      if (regular && bold) fontCache = { regular, bold };
+    }
+    if (fontCache) {
+      pdf.registerFontkit(fontkit);
+      return {
+        font: await pdf.embedFont(fontCache.regular.slice(0), { subset: true }),
+        fontBold: await pdf.embedFont(fontCache.bold.slice(0), { subset: true }),
+      };
+    }
+  } catch (e) {
+    console.warn('Unicode font load failed, falling back to Helvetica', e);
+  }
+  return {
+    font: await pdf.embedFont(StandardFonts.Helvetica),
+    fontBold: await pdf.embedFont(StandardFonts.HelveticaBold),
+  };
+}
+
+// Strip characters a font cannot encode so PDF generation never throws.
+function safeText(text: string, font: PDFFont): string {
+  try {
+    font.encodeText(text);
+    return text;
+  } catch {
+    return text.replace(/[^\x20-\x7E]/g, '?');
+  }
+}
 
 // Embed field values and signature images into the original PDF, append audit page.
 // Fields carry x, y, w, h in PDF-page space (points), page index (1-based).
@@ -17,8 +75,7 @@ export async function finalizeSignedPdf(
   },
 ): Promise<Uint8Array> {
   const pdf = await PDFDocument.load(originalBytes);
-  const font = await pdf.embedFont(StandardFonts.Helvetica);
-  const fontBold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const { font, fontBold } = await loadFonts(pdf);
   const pages = pdf.getPages();
 
   for (const f of fields) {
