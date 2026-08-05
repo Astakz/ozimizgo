@@ -221,6 +221,28 @@ export default function SignPage() {
           setModalOpen(false);
         }}
       />
+
+      <Dialog open={nameOpen} onOpenChange={setNameOpen}>
+        <DialogContent className="max-w-sm rounded-3xl">
+          <DialogTitle>Ваше имя</DialogTitle>
+          <p className="text-sm text-muted-foreground -mt-2">Укажите ФИО — оно будет в подписанном документе.</p>
+          <Input
+            autoFocus
+            value={signerName}
+            onChange={(e) => setSignerName(e.target.value)}
+            placeholder="Иванов Иван"
+            className="h-12 rounded-2xl"
+            onKeyDown={(e) => { if (e.key === 'Enter' && signerName.trim()) { setNameOpen(false); setTimeout(handleFinish, 0); } }}
+          />
+          <Button
+            className="h-12 rounded-2xl"
+            disabled={!signerName.trim()}
+            onClick={() => { setNameOpen(false); setTimeout(handleFinish, 0); }}
+          >
+            Подтвердить и подписать
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
