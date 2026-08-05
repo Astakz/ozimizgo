@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Loader2, FileText, PenLine, Download, CheckCircle2, ArrowDown, RefreshCw } from 'lucide-react';
 import { SignatureModal } from '@/components/sign/SignatureModal';
 import { loadPdf } from '@/utils/pdfjsLoader';
@@ -12,6 +14,7 @@ import { toast } from 'sonner';
 const FN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/sign-request`;
 const AUTH_HEADER = { apikey: import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY, Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}` };
 const SAVED_KEY = 'saved-signature-v1';
+const SAVED_NAME_KEY = 'saved-signer-name-v1';
 
 export default function SignPage() {
   const { token } = useParams();
@@ -25,11 +28,16 @@ export default function SignPage() {
   const [savedSig, setSavedSig] = useState<string | null>(null);
   const [finalizing, setFinalizing] = useState(false);
   const [done, setDone] = useState<{ signedAt: string; signatureId: string; blob: Blob } | null>(null);
+  const [signerName, setSignerName] = useState('');
+  const [nameOpen, setNameOpen] = useState(false);
 
   const RENDER_SCALE = 1.8;
 
   useEffect(() => {
-    try { setSavedSig(localStorage.getItem(SAVED_KEY)); } catch { /* ignore */ }
+    try {
+      setSavedSig(localStorage.getItem(SAVED_KEY));
+      setSignerName(localStorage.getItem(SAVED_NAME_KEY) || '');
+    } catch { /* ignore */ }
   }, []);
 
   useEffect(() => {
@@ -90,17 +98,24 @@ export default function SignPage() {
   const handleFinish = async () => {
     if (!req || !pdfBytes) return;
     if (!allSigned) { setModalOpen(true); return; }
+    if (!signerName.trim()) { setNameOpen(true); return; }
     setFinalizing(true);
     try {
-      const bytes = await finalizeSignedPdf(pdfBytes.slice(0), req.fields, values, {
-        documentId: req.id, signerName: 'Signer', signedAt: new Date().toISOString(),
+      const name = signerName.trim();
+      try { localStorage.setItem(SAVED_NAME_KEY, name); } catch { /* ignore */ }
+      const finalValues: FieldValueMap = { ...values };
+      for (const f of req.fields) {
+        if (f.type === 'name' && !finalValues[f.id]) finalValues[f.id] = name;
+      }
+      const bytes = await finalizeSignedPdf(pdfBytes.slice(0), req.fields, finalValues, {
+        documentId: req.id, signerName: name, signedAt: new Date().toISOString(),
         userAgent: navigator.userAgent,
       });
       const base64 = uint8ToBase64(bytes);
       const res = await fetch(FN_URL, {
         method: 'POST',
         headers: { ...AUTH_HEADER, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, signedPdfBase64: base64, signerName: 'Signer' }),
+        body: JSON.stringify({ token, signedPdfBase64: base64, signerName: name }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
@@ -206,6 +221,28 @@ export default function SignPage() {
           setModalOpen(false);
         }}
       />
+
+      <Dialog open={nameOpen} onOpenChange={setNameOpen}>
+        <DialogContent className="max-w-sm rounded-3xl">
+          <DialogTitle>Ваше имя</DialogTitle>
+          <p className="text-sm text-muted-foreground -mt-2">Укажите ФИО — оно будет в подписанном документе.</p>
+          <Input
+            autoFocus
+            value={signerName}
+            onChange={(e) => setSignerName(e.target.value)}
+            placeholder="Иванов Иван"
+            className="h-12 rounded-2xl"
+            onKeyDown={(e) => { if (e.key === 'Enter' && signerName.trim()) { setNameOpen(false); setTimeout(handleFinish, 0); } }}
+          />
+          <Button
+            className="h-12 rounded-2xl"
+            disabled={!signerName.trim()}
+            onClick={() => { setNameOpen(false); setTimeout(handleFinish, 0); }}
+          >
+            Подтвердить и подписать
+          </Button>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
