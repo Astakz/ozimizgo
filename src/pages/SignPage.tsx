@@ -98,17 +98,24 @@ export default function SignPage() {
   const handleFinish = async () => {
     if (!req || !pdfBytes) return;
     if (!allSigned) { setModalOpen(true); return; }
+    if (!signerName.trim()) { setNameOpen(true); return; }
     setFinalizing(true);
     try {
-      const bytes = await finalizeSignedPdf(pdfBytes.slice(0), req.fields, values, {
-        documentId: req.id, signerName: 'Signer', signedAt: new Date().toISOString(),
+      const name = signerName.trim();
+      try { localStorage.setItem(SAVED_NAME_KEY, name); } catch { /* ignore */ }
+      const finalValues: FieldValueMap = { ...values };
+      for (const f of req.fields) {
+        if (f.type === 'name' && !finalValues[f.id]) finalValues[f.id] = name;
+      }
+      const bytes = await finalizeSignedPdf(pdfBytes.slice(0), req.fields, finalValues, {
+        documentId: req.id, signerName: name, signedAt: new Date().toISOString(),
         userAgent: navigator.userAgent,
       });
       const base64 = uint8ToBase64(bytes);
       const res = await fetch(FN_URL, {
         method: 'POST',
         headers: { ...AUTH_HEADER, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token, signedPdfBase64: base64, signerName: 'Signer' }),
+        body: JSON.stringify({ token, signedPdfBase64: base64, signerName: name }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || 'Failed');
