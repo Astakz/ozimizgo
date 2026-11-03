@@ -164,7 +164,7 @@ function DocumentPreview({ text }: { text: string }) {
             style={{
               width: 'min(100%, 794px)',
               minHeight: '600px',
-              padding: '40px 56px',
+              padding: '20mm 15mm 20mm 30mm',
               fontFamily: '"Times New Roman", Times, serif',
               fontSize: '14pt',
               lineHeight: 1.8,
