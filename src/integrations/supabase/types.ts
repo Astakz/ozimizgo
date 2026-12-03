@@ -10,7 +10,7 @@ export type Database = {
   // Allows to automatically instantiate createClient with right options
   // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
   __InternalSupabase: {
-    PostgrestVersion: "14.4"
+    PostgrestVersion: "14.18"
   }
   public: {
     Tables: {
@@ -24,6 +24,7 @@ export type Database = {
           question: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           answer: string
           created_at?: string
@@ -52,6 +53,7 @@ export type Database = {
           lawyer_id: string
           message: string
         }
+        ComputedFields: never
         Insert: {
           case_id: string
           created_at?: string
@@ -87,6 +89,7 @@ export type Database = {
           status: string
           title: string
         }
+        ComputedFields: never
         Insert: {
           attachments?: Json | null
           case_type?: string
@@ -121,6 +124,7 @@ export type Database = {
           original_filename: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           extracted_data?: Json | null
@@ -157,6 +161,7 @@ export type Database = {
           used_at: string | null
           used_by: string | null
         }
+        ComputedFields: never
         Insert: {
           code: string
           created_at?: string
@@ -189,6 +194,7 @@ export type Database = {
           lawyer_id: string
           performed_at: string
         }
+        ComputedFields: never
         Insert: {
           action_type: string
           case_id: string
@@ -222,6 +228,7 @@ export type Database = {
           lawyer_id: string
           permission_type: string
         }
+        ComputedFields: never
         Insert: {
           case_id: string
           granted_at?: string
@@ -258,6 +265,7 @@ export type Database = {
           receiver_id: string
           sender_id: string
         }
+        ComputedFields: never
         Insert: {
           attachments?: Json | null
           created_at?: string
@@ -290,6 +298,7 @@ export type Database = {
           type: string
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           body?: string | null
           created_at?: string
@@ -339,6 +348,7 @@ export type Database = {
           specialization: string[] | null
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           ai_daily_limit?: number
           ai_unlimited_access?: boolean
@@ -398,6 +408,7 @@ export type Database = {
           lawyer_id: string
           rating: number
         }
+        ComputedFields: never
         Insert: {
           client_id: string
           comment?: string | null
@@ -426,6 +437,7 @@ export type Database = {
           request_id: string
           user_agent: string | null
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           event: string
@@ -458,7 +470,7 @@ export type Database = {
         Row: {
           created_at: string
           expires_at: string | null
-          fields: Json
+          fields: NonNullable<Json>
           file_size: number
           id: string
           opened_at: string | null
@@ -476,10 +488,11 @@ export type Database = {
           token: string
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
           created_at?: string
           expires_at?: string | null
-          fields?: Json
+          fields?: NonNullable<Json>
           file_size?: number
           id?: string
           opened_at?: string | null
@@ -500,7 +513,7 @@ export type Database = {
         Update: {
           created_at?: string
           expires_at?: string | null
-          fields?: Json
+          fields?: NonNullable<Json>
           file_size?: number
           id?: string
           opened_at?: string | null
@@ -526,6 +539,7 @@ export type Database = {
           role: Database["public"]["Enums"]["app_role"]
           user_id: string
         }
+        ComputedFields: never
         Insert: {
           id?: string
           role?: Database["public"]["Enums"]["app_role"]
@@ -547,7 +561,10 @@ export type Database = {
         Args: { _action_type: string; _case_id: string; _lawyer_id: string }
         Returns: boolean
       }
-      generate_unique_username: { Args: never; Returns: string }
+      generate_unique_username: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
       get_signature_request_by_token: {
         Args: { _token: string }
         Returns: {
