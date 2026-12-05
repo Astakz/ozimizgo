@@ -5,19 +5,29 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
   Upload, ZoomIn, ZoomOut, Maximize2, Minimize2, RotateCw, PenLine,
-  Download, Send, FileText, Loader2, ChevronLeft, ChevronRight, Trash2, ImageIcon,
+  Download, Send, FileText, Loader2, ChevronLeft, ChevronRight, Trash2, ImageIcon, Pencil,
 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from 'sonner';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { renderDocument, detectKind, type RenderedPage } from '@/utils/documentLoader';
 import { SignatureModal } from '@/components/sign/SignatureModal';
 import { PlacedSignature, type PlacedSig } from '@/components/documents/PlacedSignature';
 import { exportToPdf, exportPageToImage, downloadBlob } from '@/utils/pdfExport';
 import { useTranslation } from 'react-i18next';
+import { DocumentEditor } from '@/components/editor/DocumentEditor';
+import { EditableDrafts } from '@/components/editor/EditableDrafts';
+import { editorLabels } from '@/components/editor/labels';
+import { importEditable } from '@/utils/editorFiles';
+import type { EditorDraft } from '@/utils/editorModel';
 
 export default function Documents() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const { i18n } = useTranslation();
+  const l = editorLabels(i18n.language);
+  const [editing, setEditing] = useState<EditorDraft | null>(() => location.state?.editorDraft || null);
+  const [editorNotice, setEditorNotice] = useState<string>();
   const [file, setFile] = useState<File | null>(null);
   const [pages, setPages] = useState<RenderedPage[]>([]);
   const [loading, setLoading] = useState(false);
@@ -32,10 +42,22 @@ export default function Documents() {
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
 
+  const openEditor = async (source: File) => {
+    setLoading(true);
+    try {
+      const html = await importEditable(source);
+      setEditing({ version: 1, id: crypto.randomUUID(), name: source.name, html, updatedAt: new Date().toISOString() });
+      setEditorNotice(/\.pdf$/i.test(source.name) ? l.pdfNotice : l.docxNotice);
+    } catch (error) {
+      toast.error(error instanceof Error && error.message === 'SCANNED_PDF' ? l.scanned : l.importError);
+    } finally { setLoading(false); }
+  };
+
   const handleFile = async (f: File) => {
     const kind = detectKind(f);
     if (kind === 'unknown') { toast.error('Unsupported file type'); return; }
     if (f.size > 25 * 1024 * 1024) { toast.error('File too large (max 25MB)'); return; }
+    if (/\.docx$/i.test(f.name)) { await openEditor(f); return; }
     setLoading(true); setFile(f); setSigs([]); setCurrentPage(1); setZoom(1); setRotation(0);
     try {
       const rendered = await renderDocument(f);
@@ -116,8 +138,13 @@ export default function Documents() {
     <div className={`min-h-screen flex flex-col bg-slate-50 dark:bg-background ${fullscreen ? 'fixed inset-0 z-50' : ''}`}>
       {!fullscreen && <Header />}
       <main className="flex-1 flex flex-col">
-        {!file ? (
-          <UploadPanel onFile={handleFile} loading={loading} onSendToOther={() => navigate('/sign-builder')} />
+        {editing ? (
+          <DocumentEditor key={editing.id} draft={editing} notice={editorNotice} onClose={() => { setEditing(null); setEditorNotice(undefined); }} onPdf={(prepared, send) => {
+            if (send) navigate('/sign-builder', { state: { preparedFile: prepared } });
+            else { setEditing(null); void handleFile(prepared); }
+          }} />
+        ) : !file ? (
+          <><UploadPanel onFile={handleFile} loading={loading} onSendToOther={() => navigate('/sign-builder')} /><EditableDrafts onOpen={draft => { setEditorNotice(undefined); setEditing(draft); }} /></>
         ) : (
           <div className="flex-1 flex flex-col min-h-0">
             {/* Toolbar */}
@@ -140,6 +167,10 @@ export default function Documents() {
                   <Button variant="ghost" size="icon" onClick={() => goToPage(Math.min(pages.length, currentPage + 1))} disabled={currentPage >= pages.length}><ChevronRight className="w-4 h-4" /></Button>
                 </div>
                 <div className="flex-1" />
+                {/\.(pdf|docx)$/i.test(file.name) && <Button size="sm" variant="outline" disabled={loading} title={l.edit} onClick={() => {
+                  if (sigs.length && !window.confirm(i18n.language.startsWith('kk') ? 'Қолтаңба орындары өңдеу кезінде сақталмайды. Жалғастыру керек пе?' : i18n.language.startsWith('en') ? 'Signature positions will not carry into text editing. Continue?' : 'Размещённые подписи не переносятся в редактор текста. Продолжить?')) return;
+                  void openEditor(file);
+                }}><Pencil /><span className="hidden sm:inline">{l.edit}</span></Button>}
                 <Button size="sm" variant="outline" onClick={() => setFullscreen((f) => !f)} className="shrink-0 hidden sm:inline-flex">
                   {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </Button>
@@ -159,7 +190,15 @@ export default function Documents() {
                     <DropdownMenuItem onClick={() => download('jpg')}><ImageIcon className="w-4 h-4 mr-2" />JPG (current page)</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <Button size="sm" variant="outline" onClick={() => navigate('/sign-builder')} className="shrink-0 gap-1 hidden md:inline-flex">
+                <Button size="sm" variant="outline" onClick={async () => {
+                  if (!file) return;
+                  if (!sigs.length && /\.pdf$/i.test(file.name)) navigate('/sign-builder', { state: { preparedFile: file } });
+                  else {
+                    setSaving(true);
+                    try { const bytes = await exportToPdf(pages, sigs); navigate('/sign-builder', { state: { preparedFile: new File([new Uint8Array(bytes)], `${file.name.replace(/\.[^.]+$/, '')}.pdf`, { type: 'application/pdf' }) } }); }
+                    catch { toast.error(l.exportError); } finally { setSaving(false); }
+                  }
+                }} className="shrink-0 gap-1" title={l.send} disabled={saving}>
                   <Send className="w-4 h-4" /> Send to signer
                 </Button>
               </div>
@@ -213,7 +252,7 @@ export default function Documents() {
           </div>
         )}
       </main>
-      {!fullscreen && !file && <Footer />}
+       {!fullscreen && !file && !editing && <Footer />}
 
       <SignatureModal open={sigModalOpen} onClose={() => setSigModalOpen(false)} onSave={onSignatureSave} />
     </div>

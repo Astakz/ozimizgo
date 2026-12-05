@@ -24,7 +24,7 @@ export async function importEditable(file: File): Promise<string> {
       textCount += runs.filter(r => r.str.trim()).length;
       pages.push(`<section data-editor-page="true">${html || '<p></p>'}</section>`);
     }
-  } finally { await pdf.destroy(); }
+  } finally { pdf.cleanup(); }
   if (!textCount) throw new Error('SCANNED_PDF');
   return pages.join('');
 }
@@ -118,7 +118,7 @@ async function blocks(parent: HTMLElement, width = 9026): Promise<(Paragraph | T
     } else if (['UL', 'OL'].includes(el.tagName)) {
       for (const item of Array.from(el.children)) result.push(new Paragraph({ children: runs(item), numbering: { reference: el.tagName === 'UL' ? 'bullets' : 'numbers', level: 0 } }));
     } else if (['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI'].includes(el.tagName)) {
-      const alignment = ({ left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED } as Record<string, typeof AlignmentType.LEFT>)[el.style.textAlign] || AlignmentType.LEFT;
+      const alignment = ({ left: AlignmentType.LEFT, center: AlignmentType.CENTER, right: AlignmentType.RIGHT, justify: AlignmentType.JUSTIFIED } as Record<string, typeof AlignmentType[keyof typeof AlignmentType]>)[el.style.textAlign] || AlignmentType.LEFT;
       result.push(new Paragraph({ children: runs(el, el.tagName.startsWith('H') ? { bold: true, size: 32 } : {}), alignment,
         spacing: { line: Math.round(Number(el.style.lineHeight || 1.8) * 240), after: Math.round(parseFloat(el.style.marginBottom || '8') * 15) },
         indent: { firstLine: Math.round(parseFloat(el.style.textIndent || '0') * 15) },

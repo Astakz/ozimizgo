@@ -14,7 +14,7 @@ import { toast } from 'sonner';
 import { loadPdf } from '@/utils/pdfjsLoader';
 import type { SignField, SignFieldType } from '@/types/sign';
 import { QRCodeSVG } from 'qrcode.react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
 const FIELD_TYPES: { type: SignFieldType; label: string; icon: any; w: number; h: number }[] = [
@@ -45,6 +45,8 @@ export default function SignBuilder() {
   const { user } = useAuth();
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const location = useLocation();
+  const preparedLoaded = useRef(false);
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
   const [pages, setPages] = useState<PageInfo[]>([]);
@@ -112,6 +114,14 @@ export default function SignBuilder() {
   };
 
   const removeField = (id: string) => setFields((s) => s.filter((f) => f.id !== id));
+
+  useEffect(() => {
+    const prepared = location.state?.preparedFile;
+    if (!(prepared instanceof File) || preparedLoaded.current) return;
+    preparedLoaded.current = true;
+    void handleFile(prepared);
+    navigate(location.pathname, { replace: true, state: null });
+  }, [location.state]);
 
   const generateToken = () =>
     Array.from(crypto.getRandomValues(new Uint8Array(48)))

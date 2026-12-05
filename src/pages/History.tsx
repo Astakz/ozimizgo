@@ -16,6 +16,8 @@ import { ru } from 'date-fns/locale';
 import { cn } from '@/lib/utils';
 import { generateSelectablePDF } from '@/utils/pdfDocumentGenerator';
 import { useTranslation } from 'react-i18next';
+import { EditableDrafts } from '@/components/editor/EditableDrafts';
+import { useNavigate } from 'react-router-dom';
 
 interface DocumentRecord {
   id: string;
@@ -29,6 +31,7 @@ interface DocumentRecord {
 }
 
 export default function History() {
+  const navigate = useNavigate();
   const { t } = useTranslation();
   const { user } = useAuth();
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
@@ -193,6 +196,7 @@ export default function History() {
           )}
         </div>
       </main>
+      <EditableDrafts onOpen={draft => navigate('/documents', { state: { editorDraft: draft } })} />
       <Footer />
 
       <Dialog open={!!viewMode} onOpenChange={() => { setViewMode(null); setSelectedDoc(null); }}>
