@@ -1,0 +1,1 @@
+CREATE POLICY "Users can update own editor drafts" ON storage.objects FOR UPDATE TO authenticated USING (bucket_id = 'documents' AND (storage.foldername(name))[1] = auth.uid()::text AND (storage.foldername(name))[2] = 'editor') WITH CHECK (bucket_id = 'documents' AND (storage.foldername(name))[1] = auth.uid()::text AND (storage.foldername(name))[2] = 'editor');

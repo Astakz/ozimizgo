@@ -8,9 +8,32 @@ import { jsPDF } from 'jspdf';
 
 export async function importEditable(file: File): Promise<string> {
   if (/\.docx$/i.test(file.name)) {
+    const holder = document.createElement('div');
+    holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px';
+    document.body.appendChild(holder);
+    try {
+      const { renderAsync } = await import('docx-preview');
+      await renderAsync(await file.arrayBuffer(), holder, undefined, { inWrapper: false, useBase64URL: true, renderHeaders: false, renderFooters: false, ignoreLastRenderedPageBreak: false });
+      const articles = Array.from(holder.querySelectorAll<HTMLElement>('section.docx > article'));
+      const html = articles.map(article => {
+        for (const el of Array.from(article.querySelectorAll<HTMLElement>('p,span,td,th'))) {
+          const css = getComputedStyle(el);
+          if (el.tagName === 'SPAN') {
+            el.style.fontFamily = css.fontFamily; el.style.fontSize = css.fontSize;
+            el.style.fontWeight = css.fontWeight; el.style.fontStyle = css.fontStyle;
+            el.style.color = css.color; el.style.textDecoration = css.textDecoration;
+          } else if (el.tagName === 'P') {
+            el.style.textAlign = css.textAlign; el.style.marginBottom = css.marginBottom;
+            el.style.textIndent = css.textIndent;
+          }
+        }
+        return `<section data-editor-page="true">${DOMPurify.sanitize(article.innerHTML, { ADD_ATTR: ['style'] }) || '<p></p>'}</section>`;
+      }).join('');
+      if (html) return html;
+    } catch { /* Fall back to semantic DOCX import when layout rendering fails. */ }
+    finally { holder.remove(); }
     const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, { styleMap: ['u => u'] });
-    const html = DOMPurify.sanitize(result.value, { ADD_ATTR: ['style'] });
-    return `<section data-editor-page="true">${html || '<p></p>'}</section>`;
+    return `<section data-editor-page="true">${DOMPurify.sanitize(result.value, { ADD_ATTR: ['style'] }) || '<p></p>'}</section>`;
   }
   const pdf = await loadPdf(await file.arrayBuffer());
   const pages: string[] = [];
@@ -32,7 +55,7 @@ export async function importEditable(file: File): Promise<string> {
 export async function editorPdf(root: HTMLElement): Promise<Blob> {
   await document.fonts.ready;
   const sections = Array.from(root.querySelectorAll<HTMLElement>('[data-editor-page]'));
-  const pdf = new jsPDF({ unit: 'mm', format: 'a4' });
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   let count = 0;
   for (const section of sections) {
     const clone = section.cloneNode(true) as HTMLElement;

@@ -56,12 +56,12 @@ export function DocumentEditor({ draft, notice, onClose, onPdf }: { draft: Edito
   const [name, setName] = useState(draft.name);
   const [revision, setRevision] = useState(0);
   const [status, setStatus] = useState<'saved' | 'saving' | 'unsaved' | 'failed'>('unsaved');
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(() => Math.min(1, Math.max(0.4, (window.innerWidth - 24) / 794)));
   const [busy, setBusy] = useState(false);
   const [prepared, setPrepared] = useState<{ blob: Blob; filename: string } | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   const root = useRef<HTMLDivElement>(null);
-  const queue = useRef<Promise<void>>(Promise.resolve());
+  const queue = useRef<Promise<boolean>>(Promise.resolve(true));
   const latest = useRef(draft);
   const [, redraw] = useState(0);
   const editor = useEditor({ extensions: [StarterKit.configure({ document: false }), EditorDocument, Page, TextStyleKit, ParagraphFormat, TextAlign.configure({ types: ['paragraph', 'heading'] }), TableKit.configure({ table: { resizable: true } }), Image.configure({ allowBase64: true })],
@@ -73,14 +73,15 @@ export function DocumentEditor({ draft, notice, onClose, onPdf }: { draft: Edito
   });
   latest.current = { ...draft, name, html: editor?.getHTML() || draft.html, updatedAt: new Date().toISOString() };
   const persist = () => {
-    if (!user) return Promise.resolve();
+    if (!user) return Promise.resolve(false);
     const snapshot = { ...latest.current };
     setStatus('saving');
     const job = queue.current.catch(() => undefined).then(async () => {
       const { error } = await supabase.storage.from('documents').upload(`${user.id}/editor/${draft.id}.json`, encodeDraft(snapshot), { upsert: true, contentType: 'application/json' });
       if (error) throw error;
       if (latest.current.html === snapshot.html && latest.current.name === snapshot.name) setStatus('saved');
-    }).catch(() => { setStatus('failed'); });
+      return true;
+    }).catch(() => { setStatus('failed'); return false; });
     queue.current = job;
     return job;
   };
@@ -122,7 +123,7 @@ export function DocumentEditor({ draft, notice, onClose, onPdf }: { draft: Edito
   return <div className="flex-1 flex flex-col min-w-0">
     <div className="sticky top-0 z-40 bg-card border-b">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-        {tool(l.back, ArrowLeft, async () => { await persist(); if (status === 'failed' && !window.confirm(l.failed)) return; onClose(); })}
+        {tool(l.back, ArrowLeft, async () => { const saved = await persist(); if (!saved) { toast.error(l.failed); return; } onClose(); })}
         <Input aria-label={l.name} value={name} onChange={e => setName(e.target.value)} className="w-40 sm:w-64" />
         <span role="status" className={`text-xs flex items-center gap-1 ${status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{status === 'saving' ? <Loader2 className="w-3 h-3 animate-spin" /> : status === 'saved' ? <Check className="w-3 h-3" /> : null}{l[status]}</span>
         <div className="flex-1" />
@@ -150,6 +151,10 @@ export function DocumentEditor({ draft, notice, onClose, onPdf }: { draft: Edito
         {tool(l.addPage, FilePlus, () => { const page = currentPage(editor); if (page.node) editor.chain().focus().insertContentAt(page.pos + page.node.nodeSize, { type: 'editorPage', content: [{ type: 'paragraph' }] }).run(); })}
         {tool(l.deletePage, Trash2, () => { const page = currentPage(editor); if (page.node && window.confirm(l.pageConfirm)) { if (editor.state.doc.childCount === 1) editor.commands.setContent('<section data-editor-page="true"><p></p></section>'); else editor.chain().focus().deleteRange({ from: page.pos, to: page.pos + page.node.nodeSize }).run(); } })}
         {tool(l.selectAll, Copy, () => editor.chain().focus().selectAll().run())}
+        <Button size="sm" variant="ghost" title={l.copy} disabled={editor.state.selection.empty} onMouseDown={e => e.preventDefault()} onClick={() => {
+          const { from, to } = editor.state.selection;
+          void navigator.clipboard.writeText(editor.state.doc.textBetween(from, to, '\n')).catch(() => toast.error(l.failed));
+        }}>{l.copy}</Button>
         {tool(l.zoom, ZoomOut, () => setZoom(v => Math.max(0.4, v - 0.1)))}<span className="text-xs w-10 text-center">{Math.round(zoom * 100)}%</span>{tool(l.zoom + ' +', ZoomIn, () => setZoom(v => Math.min(2, v + 0.1)))}
       </div>
     </div>
