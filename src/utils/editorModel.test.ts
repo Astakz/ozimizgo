@@ -18,3 +18,11 @@ test('PDF import exposes source text as editable paragraphs in reading order', (
   assert.ok(html.includes('<p>'));
   assert.ok(!html.includes('<canvas'));
 });
+test('original PDF and DOCX uploads are not reconstructed into rich-text drafts', async () => {
+  const { importEditable } = await import('./editorFiles');
+  for (const name of ['source.pdf', 'source.docx']) {
+    const file = new File(['unchanged original bytes'], name);
+    await assert.rejects(importEditable(file), { message: 'NATIVE_EDITING_UNAVAILABLE' });
+    assert.equal(await file.text(), 'unchanged original bytes');
+  }
+});

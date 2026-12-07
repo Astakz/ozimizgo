@@ -1,7 +1,8 @@
 // Universal document loader: converts uploaded file into an array of rendered pages (canvas + natural size).
 // Supports: PDF, JPG/JPEG/PNG, DOCX (mammoth → HTML → canvas), XLSX (SheetJS → HTML → canvas).
-import { loadPdf } from './pdfjsLoader';
-import mammoth from 'mammoth';
+import { loadPdf, pdfjsLib } from './pdfjsLoader';
+import 'pdfjs-dist/web/pdf_viewer.css';
+import html2canvas from 'html2canvas';
 import * as XLSX from 'xlsx';
 
 export interface RenderedPage {
@@ -9,6 +10,7 @@ export interface RenderedPage {
   canvas: HTMLCanvasElement;
   width: number;   // natural (canvas pixel) width
   height: number;
+  sourceElement?: HTMLElement; // Native DOCX page or positioned PDF text layer; never editable HTML.
 }
 
 export type DocKind = 'pdf' | 'image' | 'docx' | 'xlsx' | 'unknown';
@@ -17,7 +19,7 @@ export function detectKind(file: File): DocKind {
   const name = file.name.toLowerCase();
   if (file.type === 'application/pdf' || name.endsWith('.pdf')) return 'pdf';
   if (file.type.startsWith('image/') || /\.(jpe?g|png)$/i.test(name)) return 'image';
-  if (name.endsWith('.docx') || name.endsWith('.doc')) return 'docx';
+  if (name.endsWith('.docx')) return 'docx';
   if (name.endsWith('.xlsx') || name.endsWith('.xls')) return 'xlsx';
   return 'unknown';
 }
@@ -39,16 +41,22 @@ async function renderPdf(file: File): Promise<RenderedPage[]> {
   const buf = await file.arrayBuffer();
   const pdf = await loadPdf(buf.slice(0));
   const out: RenderedPage[] = [];
-  for (let i = 1; i <= pdf.numPages; i++) {
+  try { for (let i = 1; i <= pdf.numPages; i++) {
     const page = await pdf.getPage(i);
     const vp = page.getViewport({ scale: RENDER_SCALE });
     const canvas = document.createElement('canvas');
     canvas.width = vp.width;
     canvas.height = vp.height;
-    const ctx = canvas.getContext('2d')!;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Canvas unavailable');
     await page.render({ canvas, canvasContext: ctx, viewport: vp } as any).promise;
-    out.push({ pageNum: i, canvas, width: canvas.width, height: canvas.height });
-  }
+    const layer = document.createElement('div');
+    layer.className = 'textLayer';
+    layer.style.setProperty('--total-scale-factor', String(vp.scale));
+    const text = new pdfjsLib.TextLayer({ textContentSource: await page.getTextContent(), container: layer, viewport: vp });
+    await text.render();
+    out.push({ pageNum: i, canvas, width: canvas.width, height: canvas.height, sourceElement: layer });
+  } } finally { await pdf.cleanup(); }
   return out;
 }
 
@@ -69,15 +77,37 @@ async function renderImage(file: File): Promise<RenderedPage[]> {
   return [{ pageNum: 1, canvas, width: canvas.width, height: canvas.height }];
 }
 
-// DOCX → HTML → paginated canvas
+// DOCX layout engine: retain entire native pages, including headers/footers.
+// Canvas copies are only for existing thumbnails/signature export, not for display or text editing.
 async function renderDocx(file: File): Promise<RenderedPage[]> {
-  const buf = await file.arrayBuffer();
-  const { value: html } = await mammoth.convertToHtml({ arrayBuffer: buf });
-  return htmlToPagedCanvases(`
-    <div style="padding:60px 70px; font-family: Georgia, 'Times New Roman', serif; font-size:14px; line-height:1.6; color:#111;">
-      ${html}
-    </div>
-  `);
+  const { renderAsync } = await import('docx-preview');
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:absolute;left:-100000px;top:0;';
+  document.body.appendChild(holder);
+  try {
+    const className = `original-docx-${crypto.randomUUID()}`;
+    await renderAsync(await file.arrayBuffer(), holder, undefined, {
+      className, inWrapper: false, ignoreWidth: false, ignoreHeight: false, ignoreFonts: false,
+      breakPages: true, ignoreLastRenderedPageBreak: false, renderHeaders: true,
+      renderFooters: true, renderFootnotes: true, renderEndnotes: true, useBase64URL: true,
+      renderAltChunks: false,
+    });
+    await document.fonts.ready;
+    await Promise.all(Array.from(holder.querySelectorAll('img')).map(img => img.decode().catch(() => undefined)));
+    const styles = Array.from(holder.querySelectorAll('style'));
+    const pages = Array.from(holder.querySelectorAll<HTMLElement>(`section.${className}`));
+    if (!pages.length) throw new Error('DOCX layout unavailable');
+    const result: RenderedPage[] = [];
+    for (const [index, page] of pages.entries()) {
+      const canvas = await html2canvas(page, { scale: 2, logging: false, useCORS: true });
+      const sourceElement = document.createElement('div');
+      sourceElement.className = 'original-docx-page';
+      for (const style of styles) sourceElement.appendChild(style.cloneNode(true));
+      sourceElement.appendChild(page.cloneNode(true));
+      result.push({ pageNum: index + 1, canvas, width: canvas.width, height: canvas.height, sourceElement });
+    }
+    return result;
+  } finally { holder.remove(); }
 }
 
 // XLSX → HTML (each sheet = its own set of pages)

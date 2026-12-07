@@ -1,55 +1,12 @@
-import mammoth from 'mammoth';
 import DOMPurify from 'dompurify';
-import { loadPdf } from './pdfjsLoader';
-import { escapeText, pdfRunsToHtml, type PdfTextRun } from './editorModel';
 import { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, ImageRun, Header, WidthType, AlignmentType, ShadingType, LevelFormat } from 'docx';
 import html2canvas from 'html2canvas';
 import { jsPDF } from 'jspdf';
 
 export async function importEditable(file: File): Promise<string> {
-  if (/\.docx$/i.test(file.name)) {
-    const holder = document.createElement('div');
-    holder.style.cssText = 'position:fixed;left:-10000px;top:0;width:794px';
-    document.body.appendChild(holder);
-    try {
-      const { renderAsync } = await import('docx-preview');
-      await renderAsync(await file.arrayBuffer(), holder, undefined, { inWrapper: false, useBase64URL: true, renderHeaders: false, renderFooters: false, ignoreLastRenderedPageBreak: false });
-      const articles = Array.from(holder.querySelectorAll<HTMLElement>('section.docx > article'));
-      const html = articles.map(article => {
-        for (const el of Array.from(article.querySelectorAll<HTMLElement>('p,span,td,th'))) {
-          const css = getComputedStyle(el);
-          if (el.tagName === 'SPAN') {
-            el.style.fontFamily = css.fontFamily; el.style.fontSize = css.fontSize;
-            el.style.fontWeight = css.fontWeight; el.style.fontStyle = css.fontStyle;
-            el.style.color = css.color; el.style.textDecoration = css.textDecoration;
-          } else if (el.tagName === 'P') {
-            el.style.textAlign = css.textAlign; el.style.marginBottom = css.marginBottom;
-            el.style.textIndent = css.textIndent;
-          }
-        }
-        return `<section data-editor-page="true">${DOMPurify.sanitize(article.innerHTML, { ADD_ATTR: ['style'] }) || '<p></p>'}</section>`;
-      }).join('');
-      if (html) return html;
-    } catch { /* Fall back to semantic DOCX import when layout rendering fails. */ }
-    finally { holder.remove(); }
-    const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() }, { styleMap: ['u => u'] });
-    return `<section data-editor-page="true">${DOMPurify.sanitize(result.value, { ADD_ATTR: ['style'] }) || '<p></p>'}</section>`;
-  }
-  const pdf = await loadPdf(await file.arrayBuffer());
-  const pages: string[] = [];
-  let textCount = 0;
-  try {
-    for (let i = 1; i <= pdf.numPages; i++) {
-      const page = await pdf.getPage(i);
-      const content = await page.getTextContent();
-      const runs = content.items.filter((item): item is typeof item & PdfTextRun => 'str' in item);
-      const html = pdfRunsToHtml(runs);
-      textCount += runs.filter(r => r.str.trim()).length;
-      pages.push(`<section data-editor-page="true">${html || '<p></p>'}</section>`);
-    }
-  } finally { pdf.cleanup(); }
-  if (!textCount) throw new Error('SCANNED_PDF');
-  return pages.join('');
+  // Existing HTML drafts remain editable, but original uploads must never be silently rebuilt.
+  void file;
+  throw new Error('NATIVE_EDITING_UNAVAILABLE');
 }
 
 export async function editorPdf(root: HTMLElement): Promise<Blob> {

@@ -18,7 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { DocumentEditor } from '@/components/editor/DocumentEditor';
 import { EditableDrafts } from '@/components/editor/EditableDrafts';
 import { editorLabels } from '@/components/editor/labels';
-import { importEditable } from '@/utils/editorFiles';
+import { deliverFile } from '@/utils/editorDownload';
 import type { EditorDraft } from '@/utils/editorModel';
 
 export default function Documents() {
@@ -42,23 +42,12 @@ export default function Documents() {
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const openEditor = async (source: File) => {
-    setLoading(true);
-    try {
-      const html = await importEditable(source);
-      setEditing({ version: 1, id: crypto.randomUUID(), name: source.name, html, updatedAt: new Date().toISOString() });
-      setEditorNotice(/\.pdf$/i.test(source.name) ? l.pdfNotice : l.docxNotice);
-    } catch (error) {
-      toast.error(error instanceof Error && error.message === 'SCANNED_PDF' ? l.scanned : l.importError);
-    } finally { setLoading(false); }
-  };
-
   const handleFile = async (f: File) => {
     const kind = detectKind(f);
     if (kind === 'unknown') { toast.error('Unsupported file type'); return; }
     if (f.size > 25 * 1024 * 1024) { toast.error('File too large (max 25MB)'); return; }
-    if (/\.docx$/i.test(f.name)) { await openEditor(f); return; }
     setLoading(true); setFile(f); setSigs([]); setCurrentPage(1); setZoom(1); setRotation(0);
+    setPages([]);
     try {
       const rendered = await renderDocument(f);
       setPages(rendered);
@@ -117,11 +106,15 @@ export default function Documents() {
     try {
       const base = file?.name?.replace(/\.[^.]+$/, '') || 'document';
       if (format === 'pdf') {
-        const bytes = await exportToPdf(pages, sigs);
-        downloadBlob(bytes, `${base}-signed.pdf`, 'application/pdf');
+        if (file && detectKind(file) === 'pdf' && !sigs.length) await deliverFile(file, file.name);
+        else {
+          const bytes = await exportToPdf(pages, sigs);
+          downloadBlob(bytes, `${base}-signed.pdf`, 'application/pdf');
+        }
       } else {
         const mime = format === 'png' ? 'image/png' : 'image/jpeg';
-        const page = pages.find((p) => p.pageNum === currentPage)!;
+        const page = pages.find((p) => p.pageNum === currentPage);
+        if (!page) return;
         const blob = await exportPageToImage(page, sigs, mime as any);
         downloadBlob(blob, `${base}-p${currentPage}.${format}`, mime);
       }
@@ -167,10 +160,7 @@ export default function Documents() {
                   <Button variant="ghost" size="icon" onClick={() => goToPage(Math.min(pages.length, currentPage + 1))} disabled={currentPage >= pages.length}><ChevronRight className="w-4 h-4" /></Button>
                 </div>
                 <div className="flex-1" />
-                {/\.(pdf|docx)$/i.test(file.name) && <Button size="sm" variant="outline" disabled={loading} title={l.edit} onClick={() => {
-                  if (sigs.length && !window.confirm(i18n.language.startsWith('kk') ? 'Қолтаңба орындары өңдеу кезінде сақталмайды. Жалғастыру керек пе?' : i18n.language.startsWith('en') ? 'Signature positions will not carry into text editing. Continue?' : 'Размещённые подписи не переносятся в редактор текста. Продолжить?')) return;
-                  void openEditor(file);
-                }}><Pencil /><span className="hidden sm:inline">{l.edit}</span></Button>}
+                {/\.(pdf|docx)$/i.test(file.name) && <Button size="sm" variant="outline" title={l.edit} onClick={() => toast.info(l.nativeUnavailable, { duration: 8000 })}><Pencil /><span className="hidden sm:inline">{l.edit}</span></Button>}
                 <Button size="sm" variant="outline" onClick={() => setFullscreen((f) => !f)} className="shrink-0 hidden sm:inline-flex">
                   {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </Button>
@@ -185,6 +175,7 @@ export default function Documents() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => void deliverFile(file, file.name)}><Download className="w-4 h-4 mr-2" />{l.original}</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => download('pdf')}><FileText className="w-4 h-4 mr-2" />PDF (all pages)</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => download('png')}><ImageIcon className="w-4 h-4 mr-2" />PNG (current page)</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => download('jpg')}><ImageIcon className="w-4 h-4 mr-2" />JPG (current page)</DropdownMenuItem>
@@ -326,12 +317,14 @@ function UploadPanel({ onFile, loading, onSendToOther }: { onFile: (f: File) => 
 function ThumbnailCanvas({ source }: { source: HTMLCanvasElement }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
-    const c = ref.current!;
+    const c = ref.current;
+    if (!c) return;
     const w = 112;
     const scale = w / source.width;
     c.width = w;
     c.height = source.height * scale;
-    const ctx = c.getContext('2d')!;
+    const ctx = c.getContext('2d');
+    if (!ctx) return;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(source, 0, 0, c.width, c.height);
   }, [source]);
@@ -356,14 +349,33 @@ function PageView({
   const baseW = Math.min(800, page.width) * zoom;
 
   useEffect(() => {
-    const wrap = wrapRef.current!;
-    wrap.querySelector('canvas.doc-canvas')?.remove();
+    const wrap = wrapRef.current;
+    if (!wrap) return;
+    wrap.querySelector('.original-page-content')?.remove();
+    const content = document.createElement('div');
+    content.className = 'original-page-content';
+    content.style.position = 'relative';
+    content.style.height = `${baseW * page.height / page.width}px`;
     const clone = page.canvas.cloneNode(false) as HTMLCanvasElement;
     clone.width = page.canvas.width;
     clone.height = page.canvas.height;
-    clone.getContext('2d')!.drawImage(page.canvas, 0, 0);
+    const ctx = clone.getContext('2d');
+    if (!ctx) return;
+    ctx.drawImage(page.canvas, 0, 0);
     clone.className = 'doc-canvas w-full h-auto block';
-    wrap.prepend(clone);
+    if (!page.sourceElement?.classList.contains('original-docx-page')) content.appendChild(clone);
+    if (page.sourceElement) {
+      const source = page.sourceElement.cloneNode(true) as HTMLElement;
+      source.style.position = 'absolute';
+      source.style.top = '0'; source.style.left = '0';
+      source.style.transformOrigin = 'top left';
+      const nativeScale = source.classList.contains('original-docx-page') ? 2 : 1;
+      source.style.transform = `scale(${baseW / page.width * nativeScale})`;
+      source.style.width = `${page.width / nativeScale}px`;
+      source.style.height = `${page.height / nativeScale}px`;
+      content.appendChild(source);
+    }
+    wrap.prepend(content);
     setDispScale(baseW / page.width);
   }, [page, baseW]);
 

@@ -4,4 +4,8 @@
 - [x] Save editable drafts privately and reopen them.
 - [x] Export PDF/DOCX and hand edited PDFs to the existing signing builder.
 - [x] Verify editing, reopening, exports and signing handoff on desktop/mobile, including recipient signing and sender status.
-- [ ] Exact native PDF/complex DOCX fidelity: blocked on approval of a specialized licensed engine; no purchase authorized.
+- [x] Stop destructive PDF/DOCX rich-text import; keep existing drafts and signing independent.
+- [x] Render complete DOCX pages with headers/footers; display PDF.js pages with selectable positioned text.
+- [x] Download unchanged original files without PDF rasterization.
+- [ ] Native PDF text-object editing, exact Word layout and coordinate-aware scanned-text editing: blocked on access to a dedicated document engine; no license purchase authorized.
+- [ ] Compare one-word native edits against originals: blocked on the native editing engine above.
