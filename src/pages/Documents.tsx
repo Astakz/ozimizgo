@@ -20,6 +20,7 @@ import { EditableDrafts } from '@/components/editor/EditableDrafts';
 import { editorLabels } from '@/components/editor/labels';
 import { deliverFile } from '@/utils/editorDownload';
 import type { EditorDraft } from '@/utils/editorModel';
+import { PdfNativeEditor } from '@/components/pdf/PdfNativeEditor';
 
 export default function Documents() {
   const navigate = useNavigate();
@@ -28,7 +29,9 @@ export default function Documents() {
   const l = editorLabels(i18n.language);
   const [editing, setEditing] = useState<EditorDraft | null>(() => location.state?.editorDraft || null);
   const [editorNotice, setEditorNotice] = useState<string>();
+  const [nativeEditing, setNativeEditing] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [pages, setPages] = useState<RenderedPage[]>([]);
   const [loading, setLoading] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -42,11 +45,11 @@ export default function Documents() {
   const pageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const scrollRef = useRef<HTMLDivElement>(null);
 
-  const handleFile = async (f: File) => {
+  const handleFile = async (f: File, preserveOriginal = false) => {
     const kind = detectKind(f);
     if (kind === 'unknown') { toast.error('Unsupported file type'); return; }
     if (f.size > 25 * 1024 * 1024) { toast.error('File too large (max 25MB)'); return; }
-    setLoading(true); setFile(f); setSigs([]); setCurrentPage(1); setZoom(1); setRotation(0);
+    setLoading(true); setFile(f); if (!preserveOriginal) setOriginalFile(f); setSigs([]); setCurrentPage(1); setZoom(1); setRotation(0);
     setPages([]);
     try {
       const rendered = await renderDocument(f);
@@ -125,13 +128,21 @@ export default function Documents() {
     } finally { setSaving(false); }
   };
 
-  const reset = () => { setFile(null); setPages([]); setSigs([]); };
+  const reset = () => { setFile(null); setOriginalFile(null); setNativeEditing(false); setPages([]); setSigs([]); };
 
   return (
     <div className={`min-h-screen flex flex-col bg-slate-50 dark:bg-background ${fullscreen ? 'fixed inset-0 z-50' : ''}`}>
       {!fullscreen && <Header />}
       <main className="flex-1 flex flex-col">
-        {editing ? (
+        {nativeEditing && file && /\.pdf$/i.test(file.name) ? (
+          <PdfNativeEditor
+            file={file}
+            language={i18n.language}
+            onClose={() => setNativeEditing(false)}
+            onSaved={(edited) => { setNativeEditing(false); void handleFile(edited, true); }}
+            onSend={(edited) => navigate('/sign-builder', { state: { preparedFile: edited } })}
+          />
+        ) : editing ? (
           <DocumentEditor key={editing.id} draft={editing} notice={editorNotice} onClose={() => { setEditing(null); setEditorNotice(undefined); }} onPdf={(prepared, send) => {
             if (send) navigate('/sign-builder', { state: { preparedFile: prepared } });
             else { setEditing(null); void handleFile(prepared); }
@@ -160,7 +171,10 @@ export default function Documents() {
                   <Button variant="ghost" size="icon" onClick={() => goToPage(Math.min(pages.length, currentPage + 1))} disabled={currentPage >= pages.length}><ChevronRight className="w-4 h-4" /></Button>
                 </div>
                 <div className="flex-1" />
-                {/\.(pdf|docx)$/i.test(file.name) && <Button size="sm" variant="outline" title={l.edit} onClick={() => toast.info(l.nativeUnavailable, { duration: 8000 })}><Pencil /><span className="hidden sm:inline">{l.edit}</span></Button>}
+                {/\.(pdf|docx)$/i.test(file.name) && <Button size="sm" variant="outline" title={l.edit} onClick={() => {
+                  if (/\.pdf$/i.test(file.name)) setNativeEditing(true);
+                  else toast.info(l.nativeUnavailable, { duration: 8000 });
+                }}><Pencil /><span className="hidden sm:inline">{l.edit}</span></Button>}
                 <Button size="sm" variant="outline" onClick={() => setFullscreen((f) => !f)} className="shrink-0 hidden sm:inline-flex">
                   {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </Button>
@@ -175,7 +189,7 @@ export default function Documents() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => void deliverFile(file, file.name)}><Download className="w-4 h-4 mr-2" />{l.original}</DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => void deliverFile(originalFile || file, (originalFile || file).name)}><Download className="w-4 h-4 mr-2" />{l.original}</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => download('pdf')}><FileText className="w-4 h-4 mr-2" />PDF (all pages)</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => download('png')}><ImageIcon className="w-4 h-4 mr-2" />PNG (current page)</DropdownMenuItem>
                     <DropdownMenuItem onClick={() => download('jpg')}><ImageIcon className="w-4 h-4 mr-2" />JPG (current page)</DropdownMenuItem>

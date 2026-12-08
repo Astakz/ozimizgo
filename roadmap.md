@@ -7,5 +7,7 @@
 - [x] Stop destructive PDF/DOCX rich-text import; keep existing drafts and signing independent.
 - [x] Render complete DOCX pages with headers/footers; display PDF.js pages with selectable positioned text.
 - [x] Download unchanged original files without PDF rasterization.
-- [ ] Native PDF text-object editing, exact Word layout and coordinate-aware scanned-text editing: blocked on access to a dedicated document engine; no license purchase authorized.
-- [ ] Compare one-word native edits against originals: blocked on the native editing engine above.
+- [ ] Integrate Apryse WebViewer 12.3 native PDF content editing in demo mode; production requires a paid Content Edit license.
+- [ ] Download edited PDFs and pass those exact bytes to the existing signing flow without changing the original upload.
+- [ ] Verify a one-word native edit preserves page geometry, remaining text, images and vector elements.
+- [ ] Exact Word layout editing and coordinate-aware scanned-text editing remain outside this PDF-only integration.
