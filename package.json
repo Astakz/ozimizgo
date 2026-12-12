@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "test:editor": "bun test src/utils/editorModel.test.ts",
+    "test:editor": "bun test src/utils/editorModel.test.ts src/utils/nativePdfEditing.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -112,6 +112,6 @@
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.38.0",
     "vite": "^5.4.19",
-    "vite-plugin-static-copy": "^4.1.1"
+    "vite-plugin-static-copy": "2.3.2"
   }
 }

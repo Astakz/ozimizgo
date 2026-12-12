@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import WebViewer, { type WebViewerInstance } from '@pdftron/webviewer';
-import { ArrowLeft, Download, Loader2, Send } from 'lucide-react';
+import { ArrowLeft, Download, Loader2, Send, Replace } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { editorLabels } from '@/components/editor/labels';
 import { deliverFile } from '@/utils/editorDownload';
+import { replaceNativePdfWord } from '@/utils/nativePdfEditing';
+import { nativeLabels } from './nativeLabels';
 
 interface PdfNativeEditorProps {
   file: File;
@@ -16,12 +21,17 @@ interface PdfNativeEditorProps {
 /** Native PDF object editing is provided by Apryse, not by PDF.js or HTML overlays. */
 export function PdfNativeEditor({ file, language, onClose, onSaved, onSend }: PdfNativeEditorProps) {
   const l = editorLabels(language);
+  const n = nativeLabels(language);
   const host = useRef<HTMLDivElement>(null);
   const instance = useRef<WebViewerInstance | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [dirty, setDirty] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [sourceWord, setSourceWord] = useState('');
+  const [newWord, setNewWord] = useState('');
+  const [replaceError, setReplaceError] = useState('');
 
   useEffect(() => {
     let disposed = false;
@@ -46,13 +56,16 @@ export function PdfNativeEditor({ file, language, onClose, onSaved, onSend }: Pd
       created.UI.enableFeatures([created.UI.Feature.ContentEdit]);
       created.Core.documentViewer.addEventListener('documentLoaded', () => {
         if (disposed) return;
-        setLoading(false);
-        void created.Core.documentViewer.getContentEditManager().startContentEditMode().catch((reason: unknown) => {
+        void created.Core.documentViewer.getContentEditManager().startContentEditMode().then(() => {
+          if (!disposed) setLoading(false);
+        }).catch((reason: unknown) => {
           console.error('Native PDF edit mode failed', reason);
+          setLoading(false);
           setError(l.nativeError);
         });
       });
       created.Core.documentViewer.addEventListener('documentChanged', () => setDirty(true));
+      created.Core.documentViewer.addEventListener('pagesUpdated', () => { if (!disposed) setDirty(true); });
       await created.UI.loadDocument(file, { filename: file.name });
     }).catch((reason: unknown) => {
       console.error('Native PDF editor failed', reason);
@@ -69,6 +82,33 @@ export function PdfNativeEditor({ file, language, onClose, onSaved, onSend }: Pd
       else host.current?.replaceChildren();
     };
   }, [file]);
+
+  useEffect(() => {
+    instance.current?.UI.setLanguage(language.startsWith('ru') ? 'ru' : 'en');
+  }, [language]);
+
+  useEffect(() => {
+    const leave = (event: BeforeUnloadEvent) => {
+      if (dirty) { event.preventDefault(); event.returnValue = ''; }
+    };
+    window.addEventListener('beforeunload', leave);
+    return () => window.removeEventListener('beforeunload', leave);
+  }, [dirty]);
+
+  const replaceWord = async () => {
+    const current = instance.current;
+    if (!current) return;
+    setSaving(true);
+    setReplaceError('');
+    try {
+      await replaceNativePdfWord(current, sourceWord, newWord);
+      setDirty(true);
+      setReplaceOpen(false);
+    } catch (reason) {
+      const code = reason instanceof Error ? reason.message : '';
+      setReplaceError(code === 'WORD_NOT_FOUND' ? n.notFound : code === 'AMBIGUOUS_WORD' ? n.ambiguous : code === 'SINGLE_WORD_REQUIRED' ? n.invalid : n.failed);
+    } finally { setSaving(false); }
+  };
 
   const exportPdf = async (): Promise<File> => {
     const current = instance.current;
@@ -109,20 +149,23 @@ export function PdfNativeEditor({ file, language, onClose, onSaved, onSend }: Pd
   return (
     <div className="flex-1 flex flex-col min-h-0 bg-muted">
       <div className="sticky top-0 z-40 border-b bg-card shadow-sm">
-        <div className="flex items-center gap-2 overflow-x-auto px-3 py-2">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
           <Button variant="ghost" size="sm" onClick={close} disabled={saving}>
             <ArrowLeft /><span className="hidden sm:inline">{l.back}</span>
           </Button>
-          <div className="min-w-0 flex-1 truncate px-1 text-sm font-medium">{file.name}</div>
-          <Button variant="secondary" size="sm" onClick={() => void save(false)} disabled={loading || saving || !!error}>
+          <div className="min-w-0 flex-1 basis-24 truncate px-1 text-sm font-medium">{file.name}</div>
+          <Button variant="outline" size="icon" title={n.replace} aria-label={n.replace} onClick={() => { setReplaceError(''); setReplaceOpen(true); }} disabled={loading || saving}>
+            <Replace />
+          </Button>
+          <Button variant="secondary" size="sm" title={l.downloadEdited} aria-label={l.downloadEdited} onClick={() => void save(false)} disabled={loading || saving}>
             {saving ? <Loader2 className="animate-spin" /> : <Download />}<span className="hidden sm:inline">{l.downloadEdited}</span>
           </Button>
-          <Button size="sm" onClick={() => void save(true)} disabled={loading || saving || !!error}>
+          <Button size="sm" title={l.send} aria-label={l.send} onClick={() => void save(true)} disabled={loading || saving}>
             <Send /><span className="hidden sm:inline">{l.send}</span>
           </Button>
         </div>
         <div className="border-t px-3 py-2 text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">{l.nativeTitle}.</span> {l.nativeHelp} {l.nativeDemo}
+          {n.demo}
         </div>
         {error && <div role="alert" className="border-t bg-destructive/10 px-3 py-2 text-xs text-destructive">{error}</div>}
       </div>
@@ -130,6 +173,18 @@ export function PdfNativeEditor({ file, language, onClose, onSaved, onSend }: Pd
         {loading && <div className="absolute inset-0 z-10 flex items-center justify-center gap-2 bg-card text-sm text-muted-foreground"><Loader2 className="animate-spin" />{l.loading}</div>}
         <div ref={host} className="absolute inset-0 h-full w-full" data-testid="native-pdf-editor" />
       </div>
+      <Dialog open={replaceOpen} onOpenChange={open => { if (!saving) setReplaceOpen(open); }}>
+        <DialogContent>
+          <DialogTitle>{n.replace}</DialogTitle>
+          <form className="space-y-4" onSubmit={event => { event.preventDefault(); void replaceWord(); }}>
+            <div className="space-y-2"><Label htmlFor="pdf-source-word">{n.source}</Label><Input id="pdf-source-word" value={sourceWord} onChange={event => setSourceWord(event.target.value)} disabled={saving} autoComplete="off" /></div>
+            <div className="space-y-2"><Label htmlFor="pdf-new-word">{n.replacement}</Label><Input id="pdf-new-word" value={newWord} onChange={event => setNewWord(event.target.value)} disabled={saving} autoComplete="off" /></div>
+            <p className="text-xs text-muted-foreground">{n.limit}</p>
+            {replaceError && <p role="alert" className="text-sm text-destructive">{replaceError}</p>}
+            <Button type="submit" disabled={saving || !sourceWord.trim()}>{saving ? <Loader2 className="animate-spin" /> : <Replace />}{n.apply}</Button>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

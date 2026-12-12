@@ -14,9 +14,8 @@ export default defineConfig(({ mode }) => ({
     react(),
     viteStaticCopy({
       targets: [{
-        src: "node_modules/@pdftron/webviewer/public",
+        src: "node_modules/@pdftron/webviewer/public/*",
         dest: "lib/webviewer",
-        rename: { stripBase: 4 },
       }],
     }),
     mode === "development" && componentTagger(),

@@ -49,7 +49,7 @@ export default function Documents() {
     const kind = detectKind(f);
     if (kind === 'unknown') { toast.error('Unsupported file type'); return; }
     if (f.size > 25 * 1024 * 1024) { toast.error('File too large (max 25MB)'); return; }
-    setLoading(true); setFile(f); if (!preserveOriginal) setOriginalFile(f); setSigs([]); setCurrentPage(1); setZoom(1); setRotation(0);
+    setLoading(true); setFile(f); if (!preserveOriginal) { setOriginalFile(f); setSigs([]); } setCurrentPage(1); setZoom(1); setRotation(0);
     setPages([]);
     try {
       const rendered = await renderDocument(f);
