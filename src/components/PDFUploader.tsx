@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from 'react';
-import { AlertCircle, CheckCircle2, CloudUpload, FolderOpen, Loader2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, CloudUpload, Loader2, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
 interface PDFUploaderProps {
@@ -61,7 +61,11 @@ export function PDFUploader({ onFileSelect, isProcessing, isProcessed, error }: 
       onDrop={drop}
     >
       <span className="home-upload__icon" aria-hidden="true">
-        <Icon size={30} strokeWidth={1.7} className={isProcessing ? 'animate-spin' : undefined} />
+        {!compact && !message ? (
+          <img src="/folder.svg" alt="" width="116" height="93" />
+        ) : (
+          <Icon size={30} strokeWidth={1.7} className={isProcessing ? 'animate-spin' : undefined} />
+        )}
       </span>
       <div role="status" aria-live="polite" className="home-upload__info">
         <strong>{title}</strong>
@@ -72,7 +76,7 @@ export function PDFUploader({ onFileSelect, isProcessing, isProcessed, error }: 
       {!isProcessing && (
         <>
           <span className="home-upload__button" aria-hidden="true">
-            <FolderOpen size={18} />{action}
+            <Upload size={19} />{action}
           </span>
           <input
             type="file"

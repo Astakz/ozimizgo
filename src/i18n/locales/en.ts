@@ -68,6 +68,9 @@ export const en = {
 
     // Index
     'index.intro': 'Upload the notarial enforcement document, check the details and save your objection as a PDF.',
+    'index.shortIntro': 'Upload the document, check the details and download your objection as a PDF.',
+    'index.privacy': 'Privacy',
+    'index.privacyDetail': 'Your completed objection is saved in your account history.',
     'index.upload': 'Upload',
     'index.review': 'Review',
     'index.result': 'Document',

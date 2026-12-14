@@ -34,9 +34,9 @@ export function Header() {
 
   return (
     <header className="site-header">
-      <div className="site-header__inner">
+      <div className="site-header__inner layout-width">
         <Link to="/" className="site-brand" aria-label={`OzimizGO · ${t('nav.home')}`}>
-          <span className="site-brand__mark"><img src="/watermark-logo.png" alt="" /></span>
+          <span className="site-brand__mark"><img src="/ozimiz.svg" alt="" width="42" height="38" /></span>
           <span>Ozimiz<span className="site-brand__go">GO</span></span>
         </Link>
         {user && (

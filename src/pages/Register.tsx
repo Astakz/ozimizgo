@@ -64,11 +64,11 @@ const Register = () => {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4">
+    <div className="account-page min-h-screen flex items-center justify-center bg-background px-4 py-8">
       <Card className="w-full max-w-md shadow-elevated animate-fade-in">
         <CardHeader className="text-center">
-          <div className="mx-auto mb-3 w-12 h-12 rounded-full bg-primary flex items-center justify-center">
-            <UserPlus className="w-6 h-6 text-primary-foreground" />
+          <div className="mx-auto mb-3 w-12 h-12 rounded-2xl bg-secondary flex items-center justify-center">
+            <UserPlus className="w-6 h-6 text-secondary-foreground" />
           </div>
           <CardTitle className="text-2xl">{t('register.title')}</CardTitle>
           <CardDescription>{t('register.subtitle')}</CardDescription>

@@ -140,8 +140,7 @@ export function LanguageSwitcher({ variant = 'header' }: Props) {
       className="text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 rounded-full h-9 px-3"
     >
       <Globe className="w-4 h-4" />
-      <span className="text-xs font-medium hidden sm:inline">{current.native}</span>
-      <span className="text-xs font-semibold sm:hidden">{current.code === 'kk' ? 'ҚАЗ' : current.code.toUpperCase()}</span>
+      <span className="text-sm font-bold">{current.code === 'kk' ? 'ҚАЗ' : current.code.toUpperCase()}</span>
       <ChevronDown className="w-3.5 h-3.5 opacity-70" />
     </Button>
   );

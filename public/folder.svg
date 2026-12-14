@@ -1,0 +1,23 @@
+<svg width="132" height="106" viewBox="0 0 132 106" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+ <linearGradient id="back" x2=".6" y2="1"><stop stop-color="#6daaff"/><stop offset="1" stop-color="#2a60df"/></linearGradient>
+ <linearGradient id="paper" x2=".4" y2="1"><stop stop-color="white"/><stop offset=".6" stop-color="#edf6ff"/><stop offset="1" stop-color="#b6ceff"/></linearGradient>
+ <linearGradient id="front" x1=".2" y1="0" x2=".45" y2="1"><stop stop-color="#87c4ff"/><stop offset=".55" stop-color="#5599ff"/><stop offset="1" stop-color="#3173f4"/></linearGradient>
+ <linearGradient id="blue" x2=".2" y2="1"><stop stop-color="#3676fa"/><stop offset="1" stop-color="#174ed2"/></linearGradient>
+ <filter id="sh" x="-60%" y="-70%" width="220%" height="260%"><feGaussianBlur stdDeviation="3.3"/></filter>
+</defs>
+<ellipse cx="67" cy="93" rx="45" ry="3.6" fill="#6ba6ff" opacity=".3" filter="url(#sh)"/>
+<path d="M7 36q5 0 5-6 0 6 5 6-5 0-5 6 0-6-5-6zm104-13q7 0 7-8 0 8 7 8-7 0-7 8 0-8-7-8Z" fill="#8bbafa"/>
+<circle cx="8" cy="61" r="2" fill="#609bfa"/><circle cx="98" cy="10" r="2.5" fill="#c1d9ff"/>
+<g transform="rotate(-4 62 54)">
+<path d="M20 33a7 7 0 0 1 7-7h17q5 0 8 4l5 5h43a6 6 0 0 1 6 6v40a8 8 0 0 1-8 8H28a8 8 0 0 1-8-8z" fill="url(#back)"/>
+<g transform="rotate(13 64 45)"><rect x="42" y="12" width="57" height="65" rx="6" fill="#bed7ff" stroke="#92bbff"/><rect x="44" y="13" width="54" height="64" rx="5" fill="#e1edff"/></g>
+<rect x="31" y="15" width="61" height="58" rx="6" fill="url(#paper)" stroke="#c8ddfb" stroke-width="1.5"/>
+<path d="M42 25h24M42 33h39M42 41h33" stroke="#a8c9fc" stroke-width="3.6" stroke-linecap="round"/>
+<path d="M22 51a6 6 0 0 1 6-7h76c5 0 7 3 6 8l-5 29q-1 8-9 8H32q-7 0-8-8Z" fill="url(#front)" stroke="#5795f8" stroke-width=".8"/>
+<path d="M23 51q0-6 6-6h73q5 0 7 4" stroke="#bfe3ff" stroke-width="1.6"/>
+</g>
+<circle cx="98" cy="79" r="17" fill="#2859d3" opacity=".3" filter="url(#sh)"/>
+<circle cx="99" cy="76" r="18" fill="url(#blue)" stroke="#f7faff" stroke-width="3.3"/>
+<path d="M99 84V68m-6.5 6.5L99 68l6.5 6.5" stroke="white" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@200..800&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -6,53 +6,53 @@
 
 @layer base {
   :root {
-    --background: 210 20% 98%;
-    --foreground: 222 47% 11%;
+    --background: 217 46% 97%;
+    --foreground: 219 53% 15%;
 
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 219 53% 15%;
 
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    --popover-foreground: 219 53% 15%;
 
-    --primary: 222 60% 20%;
-    --primary-foreground: 45 100% 96%;
+    --primary: 221 84% 53%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 45 80% 55%;
-    --secondary-foreground: 222 60% 15%;
+    --secondary: 217 97% 95%;
+    --secondary-foreground: 220 74% 42%;
 
     --muted: 210 20% 94%;
-    --muted-foreground: 220 15% 45%;
+    --muted-foreground: 217 17% 42%;
 
-    --accent: 45 90% 60%;
+    --accent: 218 95% 95%;
     --accent-foreground: 222 60% 15%;
 
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 100%;
 
-    --border: 220 20% 88%;
-    --input: 220 20% 88%;
-    --ring: 222 60% 30%;
+    --border: 216 33% 90%;
+    --input: 216 33% 90%;
+    --ring: 221 82% 55%;
 
-    --radius: 0.5rem;
+    --radius: .85rem;
 
     /* Custom tokens */
     --navy-deep: 222 60% 15%;
     --navy-medium: 222 50% 25%;
-    --gold: 45 90% 55%;
-    --gold-light: 45 80% 75%;
-    --gold-dark: 45 90% 40%;
-    --paper: 40 30% 97%;
+    --gold: 218 93% 61%;
+    --gold-light: 215 98% 90%;
+    --gold-dark: 218 70% 42%;
+    --paper: 217 38% 96%;
     --paper-lines: 220 15% 90%;
     
     /* Gradients */
     --gradient-header: linear-gradient(135deg, hsl(222 60% 15%) 0%, hsl(222 50% 25%) 100%);
-    --gradient-gold: linear-gradient(135deg, hsl(45 90% 55%) 0%, hsl(45 80% 65%) 100%);
+    --gradient-gold: hsl(var(--primary));
     
     /* Shadows */
-    --shadow-card: 0 4px 20px -4px hsl(222 60% 15% / 0.1);
-    --shadow-elevated: 0 12px 40px -8px hsl(222 60% 15% / 0.15);
-    --shadow-gold: 0 4px 20px -4px hsl(45 90% 55% / 0.3);
+    --shadow-card: 0 4px 20px -4px hsl(222 60% 15% / .1);
+    --shadow-elevated: 0 12px 40px -8px hsl(222 60% 15% / .15);
+    --shadow-gold: 0 4px 20px -4px hsl(218 93% 61% / .3);
 
     --sidebar-background: 0 0% 98%;
     --sidebar-foreground: 240 5.3% 26.1%;
@@ -65,54 +65,54 @@
   }
 
   .dark {
-    --background: 222 47% 8%;
-    --foreground: 210 40% 98%;
+    --background: 0 0% 0%;
+    --foreground: 0 0% 97%;
 
-    --card: 222 47% 12%;
-    --card-foreground: 210 40% 98%;
+    --card: var(--background);
+    --card-foreground: var(--foreground);
 
-    --popover: 222 47% 12%;
-    --popover-foreground: 210 40% 98%;
+    --popover: var(--background);
+    --popover-foreground: var(--foreground);
 
-    --primary: 222 60% 20%;
-    --primary-foreground: 45 100% 96%;
+    --primary: 221 84% 53%;
+    --primary-foreground: 0 0% 100%;
 
-    --secondary: 222 40% 25%;
-    --secondary-foreground: 210 40% 98%;
+    --secondary: 0 0% 13%;
+    --secondary-foreground: var(--foreground);
 
-    --muted: 222 40% 18%;
-    --muted-foreground: 215 20% 65%;
+    --muted: 0 0% 11%;
+    --muted-foreground: 0 0% 72%;
 
-    --accent: 45 80% 50%;
-    --accent-foreground: 222 60% 10%;
+    --accent: 0 0% 14%;
+    --accent-foreground: var(--foreground);
 
     --destructive: 0 62% 30%;
     --destructive-foreground: 210 40% 98%;
 
-    --border: 222 40% 20%;
-    --input: 222 40% 20%;
-    --ring: 45 90% 55%;
+    --border: 0 0% 20%;
+    --input: 0 0% 34%;
+    --ring: 218 93% 61%;
     
-    --navy-deep: 222 60% 8%;
-    --navy-medium: 222 50% 15%;
-    --gold: 45 90% 55%;
-    --gold-light: 45 70% 65%;
-    --gold-dark: 45 90% 45%;
-    --paper: 222 40% 14%;
-    --paper-lines: 222 30% 25%;
+    --navy-deep: var(--background);
+    --navy-medium: 215 70% 78%;
+    --gold: 218 93% 61%;
+    --gold-light: 215 98% 90%;
+    --gold-dark: 216 95% 75%;
+    --paper: var(--background);
+    --paper-lines: var(--border);
     
-    --gradient-header: linear-gradient(135deg, hsl(222 60% 8%) 0%, hsl(222 50% 15%) 100%);
+    --gradient-header: hsl(var(--background));
     
-    --shadow-card: 0 4px 20px -4px hsl(0 0% 0% / 0.3);
-    --shadow-elevated: 0 12px 40px -8px hsl(0 0% 0% / 0.4);
+    --shadow-card: none;
+    --shadow-elevated: 0 0 0 1px hsl(var(--border));
 
-    --sidebar-background: 240 5.9% 10%;
+    --sidebar-background: var(--background);
     --sidebar-foreground: 240 4.8% 95.9%;
     --sidebar-primary: 224.3 76.3% 48%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 240 3.7% 15.9%;
+    --sidebar-accent: var(--accent);
     --sidebar-accent-foreground: 240 4.8% 95.9%;
-    --sidebar-border: 240 3.7% 15.9%;
+    --sidebar-border: var(--border);
     --sidebar-ring: 217.2 91.2% 59.8%;
   }
 }
@@ -124,11 +124,11 @@
 
   body {
     @apply bg-background text-foreground antialiased;
-    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-family: Manrope, system-ui, sans-serif;
   }
 
   h1, h2, h3, h4, h5, h6 {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: Manrope, system-ui, sans-serif;
   }
 }
 
@@ -157,7 +157,7 @@
 
   .gold-button {
     background: var(--gradient-gold);
-    color: hsl(var(--navy-deep));
+    color: hsl(var(--primary-foreground));
     font-weight: 600;
     transition: all 0.3s ease;
   }
@@ -176,6 +176,11 @@
   .text-balance {
     text-wrap: balance;
   }
+}
+
+/* Match the shared interface while leaving the document typography independent. */
+#root :is(h1, h2, h3, h4, h5, h6).font-serif:not(.document-editor *) {
+  font-family: Manrope, system-ui, sans-serif;
 }
 
 /* Fixed-format paper is independent of the surrounding application's theme. */

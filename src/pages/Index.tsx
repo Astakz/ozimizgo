@@ -11,14 +11,14 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { ParsedDocument, NotarialData } from '@/types/notarial';
 import { Link } from 'react-router-dom';
-import { ArrowUpRight, Check, FilePenLine, Send, Sparkles } from 'lucide-react';
+import { Check, ChevronRight, FilePenLine, ShieldCheck, Signature, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import './Index.css';
 
 const shortcuts = [
   { to: '/documents', icon: FilePenLine, title: 'index.editPdf', detail: 'index.editHint' },
-  { to: '/sign-builder', icon: Send, title: 'documents.action.sendToSigner', detail: 'index.signHint' },
+  { to: '/sign-builder', icon: Signature, title: 'documents.action.sendToSigner', detail: 'index.signHint' },
   { to: '/ai-lawyer', icon: Sparkles, title: 'nav.aiLawyer', detail: 'index.askHint' },
 ];
 
@@ -139,18 +139,22 @@ const Index = () => {
   return (
     <div className="home">
       <Header />
-      <main className="home-main" data-reviewing={!!parsedDocument || undefined}>
+      <main className="layout-width home-main" data-step={step} data-reviewing={!!parsedDocument || undefined}>
         <div className="home-hero">
-          <div className="home-width">
-            <div className="home-hero__text">
-              <h1>{t('header.title')}</h1>
-              {!parsedDocument && <p>{t('index.intro')}</p>}
-            </div>
+          <div className="home-hero__art" aria-hidden="true" />
+          <div className="home-hero__text">
+            <h1>{t('header.title')}</h1>
+            {!parsedDocument && (
+              <p>
+                <span className="wide-intro">{t('index.intro')}</span>
+                <span className="mobile-intro">{t('index.shortIntro')}</span>
+              </p>
+            )}
           </div>
         </div>
 
-        <div className="home-width home-workspace">
-          <section className="home-task" aria-label={t('index.howItWorks')} ref={upload} tabIndex={-1}>
+        <div className="home-workspace">
+          <section className="home-task surface" aria-label={t('index.howItWorks')} ref={upload} tabIndex={-1}>
             <ol className="home-steps">
               {steps.map((key, index) => {
                 const label = (
@@ -181,16 +185,25 @@ const Index = () => {
           </section>
 
           {!parsedDocument && (
-            <nav className="home-shortcuts" aria-labelledby="shortcut-title">
-              <h2 id="shortcut-title">{t('index.shortcuts')}</h2>
-              {shortcuts.map(({ to, icon: Icon, title, detail }) => (
-                <Link to={to} key={to}>
-                  <span className="home-shortcut-icon"><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
-                  <span><strong>{t(title)}</strong><small>{t(detail)}</small></span>
-                  <ArrowUpRight size={18} aria-hidden="true" />
-                </Link>
-              ))}
-            </nav>
+            <aside className="home-aside">
+              <nav className="home-shortcuts surface" aria-labelledby="shortcut-title">
+                <h2 id="shortcut-title">{t('index.shortcuts')}</h2>
+                {shortcuts.map(({ to, icon: Icon, title, detail }) => (
+                  <Link to={to} key={to}>
+                    <span className="shortcut-icon"><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
+                    <span><strong>{t(title)}</strong><small>{t(detail)}</small></span>
+                    <ChevronRight className="shortcut-chevron" size={18} aria-hidden="true" />
+                  </Link>
+                ))}
+              </nav>
+              <section className="home-privacy">
+                <ShieldCheck size={24} strokeWidth={1.8} aria-hidden="true" />
+                <div>
+                  <h2>{t('index.privacy')}</h2>
+                  <p>{t('index.privacyDetail')}</p>
+                </div>
+              </section>
+            </aside>
           )}
 
           {parsedDocument && currentData && (

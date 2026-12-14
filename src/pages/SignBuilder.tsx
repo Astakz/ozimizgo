@@ -169,7 +169,7 @@ export default function SignBuilder() {
       <Header />
       <main className="flex-1 container mx-auto px-3 sm:px-6 py-4 sm:py-8">
         {!file ? (
-          <div className="max-w-2xl mx-auto animate-fade-in">
+          <div className="file-start max-w-2xl mx-auto animate-fade-in">
             <div className="text-center mb-8">
               <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-medium mb-4">
                 <PenLine className="w-3.5 h-3.5" /> {t('signBuilder.badge')}
@@ -178,12 +178,11 @@ export default function SignBuilder() {
               <p className="text-muted-foreground">{t('signBuilder.subtitle')}</p>
             </div>
             <label className="block cursor-pointer">
-              <div className="border-2 border-dashed border-primary/30 hover:border-primary transition-colors rounded-3xl p-12 text-center bg-white dark:bg-card">
-                <div className="w-16 h-16 mx-auto rounded-2xl bg-primary/10 flex items-center justify-center mb-4">
-                  <Upload className="w-8 h-8 text-primary" />
-                </div>
+              <div className="file-drop">
+                <img src="/folder.svg" alt="" width="116" height="93" />
                 <p className="font-semibold text-lg">{t('signBuilder.dropzone')}</p>
                 <p className="text-sm text-muted-foreground mt-1">{t('signBuilder.maxSize')}</p>
+                <span className="home-upload__button"><Upload size={19} aria-hidden="true" />{t('uploader.choose')}</span>
                 <input type="file" accept="application/pdf" className="hidden" onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])} />
               </div>
             </label>

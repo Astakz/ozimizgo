@@ -270,12 +270,9 @@ function UploadPanel({ onFile, loading, onSendToOther }: { onFile: (f: File) => 
   const [drag, setDrag] = useState(false);
   return (
     <div className="flex-1 container mx-auto px-4 py-8 sm:py-12">
-      <div className="max-w-3xl mx-auto animate-fade-in">
+      <div className="file-start max-w-3xl mx-auto animate-fade-in">
         <div className="text-center mb-8">
-          <div className="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-primary/10 text-primary text-xs font-medium mb-4">
-            <FileText className="w-3.5 h-3.5" /> {t('documents.badge')}
-          </div>
-          <h1 className="text-3xl sm:text-5xl font-bold mb-3 tracking-tight">{t('documents.title')}</h1>
+          <h1 className="text-2xl sm:text-4xl font-extrabold mb-3 tracking-tight">{t('documents.title')}</h1>
           <p className="text-muted-foreground text-base sm:text-lg">{t('documents.subtitle')}</p>
         </div>
 
@@ -283,16 +280,19 @@ function UploadPanel({ onFile, loading, onSendToOther }: { onFile: (f: File) => 
           onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
           onDragLeave={() => setDrag(false)}
           onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files?.[0]; if (f) onFile(f); }}
-          className={`block cursor-pointer rounded-3xl border-2 border-dashed transition-all p-8 sm:p-14 text-center bg-white dark:bg-card
+          className={`file-drop
             ${drag ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-primary/30 hover:border-primary'}`}
         >
-          <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-2xl bg-primary/10 flex items-center justify-center mb-4">
-            {loading ? <Loader2 className="w-8 h-8 text-primary animate-spin" /> : <Upload className="w-8 h-8 text-primary" />}
-          </div>
+          {loading ? <Loader2 className="w-8 h-8 text-primary animate-spin" /> : (
+            <img src="/folder.svg" alt="" width="116" height="93" />
+          )}
           <p className="font-semibold text-lg sm:text-xl">
-            {loading ? t('documents.opening') : t('documents.dropzone')}
+            {loading ? t('documents.opening') : t('uploader.drop')}
           </p>
           <p className="text-sm text-muted-foreground mt-2">{t('documents.formats')}</p>
+          {!loading && (
+            <span className="home-upload__button"><Upload size={19} aria-hidden="true" />{t('uploader.choose')}</span>
+          )}
           <input
             type="file"
             accept=".pdf,.docx,.doc,.xlsx,.xls,.jpg,.jpeg,.png,application/pdf,image/*"
@@ -302,7 +302,7 @@ function UploadPanel({ onFile, loading, onSendToOther }: { onFile: (f: File) => 
           />
         </label>
 
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-8">
+        <div className="file-capabilities grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
           {[
             { icon: FileText, label: t('documents.action.view') },
             { icon: PenLine, label: t('documents.action.sign') },
@@ -319,7 +319,7 @@ function UploadPanel({ onFile, loading, onSendToOther }: { onFile: (f: File) => 
         </div>
 
         <div className="mt-8 text-center">
-          <Button variant="outline" onClick={onSendToOther} className="rounded-2xl h-11">
+          <Button variant="ghost" onClick={onSendToOther} className="text-primary rounded-xl min-h-11 h-auto whitespace-normal">
             <Send className="w-4 h-4 mr-2" /> {t('documents.needOther')}
           </Button>
         </div>
