@@ -124,7 +124,7 @@ export function LanguageSwitcher({ variant = 'header' }: Props) {
       <div className="px-1 py-2">
         <div className="flex items-center gap-2 px-3 pb-2 text-xs font-medium text-muted-foreground uppercase tracking-wide">
           <Globe className="w-3.5 h-3.5" />
-          {t('language.title', 'Язык')}
+          {t('language.title')}
         </div>
         {OptionsList}
       </div>
@@ -136,11 +136,12 @@ export function LanguageSwitcher({ variant = 'header' }: Props) {
     <Button
       variant="ghost"
       size="sm"
+      aria-label={`${t('language.title')} · ${current.native}`}
       className="text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 rounded-full h-9 px-3"
     >
       <Globe className="w-4 h-4" />
       <span className="text-xs font-medium hidden sm:inline">{current.native}</span>
-      <span className="text-base sm:hidden leading-none">{current.flag}</span>
+      <span className="text-xs font-semibold sm:hidden">{current.code === 'kk' ? 'ҚАЗ' : current.code.toUpperCase()}</span>
       <ChevronDown className="w-3.5 h-3.5 opacity-70" />
     </Button>
   );
@@ -157,7 +158,7 @@ export function LanguageSwitcher({ variant = 'header' }: Props) {
           <SheetHeader className="mb-4">
             <SheetTitle className="flex items-center gap-2 text-lg">
               <Globe className="w-5 h-5" />
-              {t('language.title', 'Язык')}
+              {t('language.title')}
             </SheetTitle>
           </SheetHeader>
           {OptionsList}

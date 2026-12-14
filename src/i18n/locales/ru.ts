@@ -8,6 +8,11 @@ export const ru = {
     'nav.history': 'История',
     'nav.admin': 'Админ',
     'nav.logout': 'Выйти',
+    'nav.home': 'Главная',
+    'nav.documents': 'Документы',
+    'nav.sign': 'Подпись',
+    'nav.account': 'Меню аккаунта',
+    'language.title': 'Язык',
     'nav.menu': 'Меню',
     'nav.aiLawyer': 'AI-юрист',
 
@@ -62,6 +67,15 @@ export const ru = {
     'register.invalidInvite': 'Неверный или уже использованный инвайт-код',
 
     // Index / Main
+    'index.intro': 'Загрузите исполнительную надпись нотариуса, проверьте данные и сохраните готовое возражение в PDF.',
+    'index.upload': 'Загрузка',
+    'index.review': 'Проверка',
+    'index.result': 'Документ',
+    'index.shortcuts': 'Быстрые действия',
+    'index.editPdf': 'Редактировать PDF',
+    'index.editHint': 'Откройте документ и измените текст',
+    'index.signHint': 'Создайте ссылку для подписания',
+    'index.askHint': 'Задайте вопрос по документу',
     'index.howItWorks': 'Как это работает?',
     'index.step1Title': 'Загрузите документ',
     'index.step1Desc': 'PDF, фото или скриншот исполнительной надписи',
@@ -74,6 +88,12 @@ export const ru = {
     'index.processError': 'Ошибка при обработке файла',
 
     // PDFUploader
+    'uploader.choose': 'Выбрать файл',
+    'uploader.replace': 'Заменить файл',
+    'uploader.retry': 'Выбрать заново',
+    'uploader.unsupported': 'Выберите файл PDF, JPG или PNG.',
+    'uploader.drop': 'Перетащите файл сюда',
+    'uploader.mobile': 'Загрузите документ',
     'uploader.processing': 'Обработка документа...',
     'uploader.extracting': 'Извлечение данных из документа',
     'uploader.processed': 'Документ обработан!',

@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { PDFUploader } from '@/components/PDFUploader';
@@ -10,10 +10,25 @@ import { extractTextFromImage } from '@/utils/imageOcr';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { ParsedDocument, NotarialData } from '@/types/notarial';
-import { Separator } from '@/components/ui/separator';
-import { ArrowDown } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ArrowUpRight, Check, FilePenLine, Send, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
+import './Index.css';
+
+const shortcuts = [
+  { to: '/documents', icon: FilePenLine, title: 'index.editPdf', detail: 'index.editHint' },
+  { to: '/sign-builder', icon: Send, title: 'documents.action.sendToSigner', detail: 'index.signHint' },
+  { to: '/ai-lawyer', icon: Sparkles, title: 'nav.aiLawyer', detail: 'index.askHint' },
+];
+
+const steps = ['index.upload', 'index.review', 'index.result'];
+
+function showStep(section: HTMLElement | null) {
+  if (!section) return;
+  section.focus({ preventScroll: true });
+  section.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+}
 
 function isImageFile(file: File): boolean {
   return /^image\/(jpeg|jpg|png)$/.test(file.type) || /\.(jpe?g|png)$/i.test(file.name);
@@ -29,6 +44,16 @@ const Index = () => {
   const [error, setError] = useState<string | null>(null);
   const extractedTextRef = useRef<string>('');
   const fileInfoRef = useRef<{ name: string; type: string }>({ name: '', type: '' });
+
+  const upload = useRef<HTMLElement>(null);
+  const review = useRef<HTMLElement>(null);
+  const result = useRef<HTMLElement>(null);
+  const step = objectionText ? 2 : parsedDocument ? 1 : 0;
+
+  useEffect(() => {
+    if (step === 1) showStep(review.current);
+    if (step === 2) showStep(result.current);
+  }, [step]);
 
   const handleFileSelect = async (file: File) => {
     setIsProcessing(true);
@@ -112,12 +137,41 @@ const Index = () => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div className="home">
       <Header />
-      
-      <main className="flex-1 container mx-auto px-3 sm:px-4 py-6 sm:py-8 md:py-12">
-        <div className="max-w-4xl mx-auto space-y-6 sm:space-y-8">
-          <section className="animate-fade-in">
+      <main className="home-main" data-reviewing={!!parsedDocument || undefined}>
+        <div className="home-hero">
+          <div className="home-width">
+            <div className="home-hero__text">
+              <h1>{t('header.title')}</h1>
+              {!parsedDocument && <p>{t('index.intro')}</p>}
+            </div>
+          </div>
+        </div>
+
+        <div className="home-width home-workspace">
+          <section className="home-task" aria-label={t('index.howItWorks')} ref={upload} tabIndex={-1}>
+            <ol className="home-steps">
+              {steps.map((key, index) => {
+                const label = (
+                  <>
+                    <span className="home-step-number" aria-hidden="true">
+                      {index < step ? <Check size={16} /> : index + 1}
+                    </span>
+                    {t(key)}
+                  </>
+                );
+                return (
+                  <li key={key} aria-current={index === step ? 'step' : undefined}>
+                    {index <= step && step > 0 ? (
+                      <button type="button" onClick={() => showStep([upload, review, result][index].current)}>
+                        {label}
+                      </button>
+                    ) : <span>{label}</span>}
+                  </li>
+                );
+              })}
+            </ol>
             <PDFUploader
               onFileSelect={handleFileSelect}
               isProcessing={isProcessing}
@@ -126,58 +180,37 @@ const Index = () => {
             />
           </section>
 
+          {!parsedDocument && (
+            <nav className="home-shortcuts" aria-labelledby="shortcut-title">
+              <h2 id="shortcut-title">{t('index.shortcuts')}</h2>
+              {shortcuts.map(({ to, icon: Icon, title, detail }) => (
+                <Link to={to} key={to}>
+                  <span className="home-shortcut-icon"><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
+                  <span><strong>{t(title)}</strong><small>{t(detail)}</small></span>
+                  <ArrowUpRight size={18} aria-hidden="true" />
+                </Link>
+              ))}
+            </nav>
+          )}
+
           {parsedDocument && currentData && (
-            <>
-              <div className="flex justify-center">
-                <ArrowDown className="h-6 w-6 sm:h-8 sm:w-8 text-gold animate-bounce" />
-              </div>
-              
-              <section>
-                <ExtractedDataPreview
-                  data={currentData}
-                  errors={parsedDocument.errors}
-                  onDataChange={handleDataChange}
-                  onGenerate={handleGenerate}
-                />
-              </section>
-            </>
+            <section ref={review} tabIndex={-1} aria-label={t('index.review')}>
+              <ExtractedDataPreview
+                data={currentData}
+                errors={parsedDocument.errors}
+                onDataChange={handleDataChange}
+                onGenerate={handleGenerate}
+              />
+            </section>
           )}
 
           {objectionText && (
-            <>
-              <Separator className="my-6 sm:my-8" />
-              
-              <section>
-                <ObjectionDocument documentText={objectionText} />
-              </section>
-            </>
-          )}
-
-          {!parsedDocument && !isProcessing && (
-            <section className="text-center py-6 sm:py-8 animate-fade-in">
-              <h2 className="text-lg sm:text-xl font-serif font-semibold text-foreground mb-3 sm:mb-4">
-                {t('index.howItWorks')}
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 sm:gap-6 mt-4 sm:mt-6">
-                {[
-                  { step: '1', title: t('index.step1Title'), desc: t('index.step1Desc') },
-                  { step: '2', title: t('index.step2Title'), desc: t('index.step2Desc') },
-                  { step: '3', title: t('index.step3Title'), desc: t('index.step3Desc') },
-                ].map((item) => (
-                  <div key={item.step} className="p-4 sm:p-6 rounded-lg bg-card shadow-card border">
-                    <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-full bg-gold text-navy-deep font-bold flex items-center justify-center mx-auto mb-2 sm:mb-3 text-sm sm:text-base">
-                      {item.step}
-                    </div>
-                    <h3 className="font-semibold text-foreground text-sm sm:text-base">{item.title}</h3>
-                    <p className="text-xs sm:text-sm text-muted-foreground mt-1">{item.desc}</p>
-                  </div>
-                ))}
-              </div>
+            <section ref={result} tabIndex={-1} aria-label={t('index.result')}>
+              <ObjectionDocument documentText={objectionText} />
             </section>
           )}
         </div>
       </main>
-
       <Footer />
     </div>
   );

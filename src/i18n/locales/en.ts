@@ -8,6 +8,11 @@ export const en = {
     'nav.history': 'History',
     'nav.admin': 'Admin',
     'nav.logout': 'Logout',
+    'nav.home': 'Home',
+    'nav.documents': 'Documents',
+    'nav.sign': 'Signatures',
+    'nav.account': 'Account menu',
+    'language.title': 'Language',
     'nav.menu': 'Menu',
     'nav.aiLawyer': 'AI Lawyer',
 
@@ -62,6 +67,15 @@ export const en = {
     'register.invalidInvite': 'Invalid or already used invite code',
 
     // Index
+    'index.intro': 'Upload the notarial enforcement document, check the details and save your objection as a PDF.',
+    'index.upload': 'Upload',
+    'index.review': 'Review',
+    'index.result': 'Document',
+    'index.shortcuts': 'Quick actions',
+    'index.editPdf': 'Edit a PDF',
+    'index.editHint': 'Open a document and edit its text',
+    'index.signHint': 'Create a link for the signer',
+    'index.askHint': 'Ask a question about your document',
     'index.howItWorks': 'How does it work?',
     'index.step1Title': 'Upload document',
     'index.step1Desc': 'PDF, photo or screenshot of the enforcement inscription',
@@ -74,6 +88,12 @@ export const en = {
     'index.processError': 'Error processing file',
 
     // PDFUploader
+    'uploader.choose': 'Choose file',
+    'uploader.replace': 'Replace file',
+    'uploader.retry': 'Choose again',
+    'uploader.unsupported': 'Choose a PDF, JPG or PNG file.',
+    'uploader.drop': 'Drag and drop your file here',
+    'uploader.mobile': 'Upload your document',
     'uploader.processing': 'Processing document...',
     'uploader.extracting': 'Extracting data from document',
     'uploader.processed': 'Document processed!',

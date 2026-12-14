@@ -8,6 +8,11 @@ export const kk = {
     'nav.history': 'Тарих',
     'nav.admin': 'Әкімші',
     'nav.logout': 'Шығу',
+    'nav.home': 'Басты бет',
+    'nav.documents': 'Құжаттар',
+    'nav.sign': 'Қол қою',
+    'nav.account': 'Аккаунт мәзірі',
+    'language.title': 'Тіл',
     'nav.menu': 'Мәзір',
     'nav.aiLawyer': 'AI-заңгер',
 
@@ -62,6 +67,15 @@ export const kk = {
     'register.invalidInvite': 'Қате немесе қолданылған шақыру коды',
 
     // Index
+    'index.intro': 'Нотариустың атқарушылық жазбасын жүктеңіз. Деректерді тексеріп, дайын қарсылықты PDF түрінде сақтаңыз.',
+    'index.upload': 'Жүктеу',
+    'index.review': 'Тексеру',
+    'index.result': 'Дайын құжат',
+    'index.shortcuts': 'Жылдам әрекеттер',
+    'index.editPdf': 'PDF өңдеу',
+    'index.editHint': 'Құжатты ашып, мәтінді өзгертіңіз',
+    'index.signHint': 'Қол қоюға арналған сілтеме жасаңыз',
+    'index.askHint': 'Құжат бойынша сұрақ қойыңыз',
     'index.howItWorks': 'Бұл қалай жұмыс істейді?',
     'index.step1Title': 'Құжатты жүктеңіз',
     'index.step1Desc': 'Атқарушылық жазбаның PDF, фото немесе скриншоты',
@@ -74,6 +88,12 @@ export const kk = {
     'index.processError': 'Файлды өңдеу кезінде қате',
 
     // PDFUploader
+    'uploader.choose': 'Файлды таңдау',
+    'uploader.replace': 'Файлды ауыстыру',
+    'uploader.retry': 'Қайта таңдау',
+    'uploader.unsupported': 'PDF, JPG немесе PNG файлын таңдаңыз.',
+    'uploader.drop': 'Файлды осында сүйреп әкеліңіз',
+    'uploader.mobile': 'Құжатты жүктеңіз',
     'uploader.processing': 'Құжат өңделуде...',
     'uploader.extracting': 'Құжаттан деректер алынуда',
     'uploader.processed': 'Құжат өңделді!',
