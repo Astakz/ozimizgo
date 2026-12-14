@@ -67,21 +67,21 @@ export function PDFPreviewModal({ isOpen, onClose, pdfBlobUrl, onDownload, isLoa
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-4xl w-[95vw] h-[85vh] sm:h-[90vh] flex flex-col p-0">
-        <DialogHeader className="px-4 sm:px-6 py-3 sm:py-4 border-b flex-shrink-0">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <DialogContent className="objection-preview max-w-4xl w-[95vw] h-[85vh] sm:h-[90vh] flex flex-col p-0">
+        <DialogHeader className="objection-preview__header">
+          <div className="objection-preview__toolbar">
             <DialogTitle className="text-base sm:text-lg font-semibold">{t('pdfPreview.title')}</DialogTitle>
-            <div className="flex items-center gap-2">
-              <Button onClick={() => { if (pdfBlobUrl) window.open(pdfBlobUrl, '_blank', 'noopener,noreferrer'); }} variant="secondary" className="gold-button text-xs sm:text-sm flex-1 sm:flex-initial" size="sm" disabled={!pdfBlobUrl}>
+            <div className="objection-preview__controls">
+              <Button onClick={() => { if (pdfBlobUrl) window.open(pdfBlobUrl, '_blank', 'noopener,noreferrer'); }} variant="outline" disabled={!pdfBlobUrl}>
                 <ExternalLink className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />{t('pdfPreview.open')}
               </Button>
-              <Button onClick={onDownload} className="gold-button text-xs sm:text-sm flex-1 sm:flex-initial" size="sm" disabled={!pdfBlobUrl}>
+              <Button onClick={onDownload} className="objection-download" disabled={!pdfBlobUrl}>
                 <Download className="h-3 w-3 sm:h-4 sm:w-4 mr-1 sm:mr-2" />{t('pdfPreview.download')}
               </Button>
             </div>
           </div>
         </DialogHeader>
-        <div className="flex-1 overflow-hidden bg-muted">
+        <div className="objection-preview__stage flex-1 min-h-0 overflow-hidden">
           {isLoading ? (
             <div className="flex items-center justify-center h-full">
               <Loader2 className="h-6 w-6 sm:h-8 sm:w-8 animate-spin text-primary" />
@@ -98,7 +98,7 @@ export function PDFPreviewModal({ isOpen, onClose, pdfBlobUrl, onDownload, isLoa
             <div className="h-full overflow-auto p-2 sm:p-4">
               <div className="mx-auto max-w-[900px] space-y-2 sm:space-y-4">
                 {pageImages.map((src, idx) => (
-                  <img key={idx} src={src} alt={`${t('pdfPreview.page')} ${idx + 1}`} loading="lazy" className="w-full h-auto rounded-md border bg-background" />
+                  <img key={idx} src={src} alt={`${t('pdfPreview.page')} ${idx + 1}`} loading="lazy" className="w-full h-auto border bg-white shadow-sm" />
                 ))}
               </div>
             </div>

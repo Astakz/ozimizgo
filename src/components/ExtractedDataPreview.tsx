@@ -90,8 +90,8 @@ export function ExtractedDataPreview({ data, errors, onDataChange, onGenerate }:
 
   if (isEditing) {
     return (
-      <Card className="shadow-card animate-fade-in">
-        <CardHeader className="border-b bg-muted/30 p-4 sm:p-6">
+      <Card className="objection-review shadow-card animate-fade-in">
+        <CardHeader className="objection-review__header border-b bg-muted/30 p-4 sm:p-6">
           <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
             <Pencil className="h-4 w-4 sm:h-5 sm:w-5 text-gold" />
             {t('extracted.editing')}
@@ -118,8 +118,8 @@ export function ExtractedDataPreview({ data, errors, onDataChange, onGenerate }:
   }
 
   return (
-    <Card className="shadow-card animate-fade-in">
-      <CardHeader className="border-b bg-muted/30 p-4 sm:p-6">
+    <Card className="objection-review shadow-card animate-fade-in">
+      <CardHeader className="objection-review__header border-b bg-muted/30 p-4 sm:p-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <CardTitle className="flex items-center gap-2 text-base sm:text-lg">
             <FileSearch className="h-4 w-4 sm:h-5 sm:w-5 text-gold" />
@@ -132,12 +132,12 @@ export function ExtractedDataPreview({ data, errors, onDataChange, onGenerate }:
       </CardHeader>
       <CardContent className="p-4 sm:p-6">
         {errors.length > 0 && (
-          <div className="mb-4 sm:mb-6 p-3 sm:p-4 rounded-lg bg-amber-50 border border-amber-200">
-            <div className="flex items-center gap-2 text-amber-700 font-medium mb-2 text-sm sm:text-base">
+          <div className="mb-4 sm:mb-6 p-3 sm:p-4 rounded-xl bg-amber-50 dark:bg-amber-400/10 border border-amber-200 dark:border-amber-500/35">
+            <div className="flex items-center gap-2 text-amber-800 dark:text-amber-200 font-medium mb-2 text-sm sm:text-base">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span>{t('extracted.warnings')}</span>
             </div>
-            <ul className="text-xs sm:text-sm text-amber-600 space-y-1">
+            <ul className="text-xs sm:text-sm text-amber-800 dark:text-amber-200 space-y-1">
               {errors.map((error, idx) => (<li key={idx}>• {error}</li>))}
             </ul>
           </div>
@@ -145,7 +145,7 @@ export function ExtractedDataPreview({ data, errors, onDataChange, onGenerate }:
         
         <div className="grid gap-3 sm:gap-4 grid-cols-1 md:grid-cols-2">
           {dataFields.map((field) => (
-            <div key={field.key} className={`p-3 sm:p-4 rounded-lg border ${field.highlight ? 'bg-gold/10 border-gold/30' : 'bg-muted/20 border-border'}`}>
+            <div key={field.key} className={`objection-review__item p-3 sm:p-4 rounded-lg border ${field.highlight ? 'bg-gold/10 border-gold/30' : 'bg-muted/20 border-border'}`}>
               <div className="flex items-start gap-2 sm:gap-3">
                 <field.icon className={`h-4 w-4 sm:h-5 sm:w-5 mt-0.5 shrink-0 ${field.highlight ? 'text-gold-dark' : 'text-navy-medium'}`} />
                 <div className="flex-1 min-w-0">
@@ -175,7 +175,7 @@ export function ExtractedDataPreview({ data, errors, onDataChange, onGenerate }:
           ))}
         </div>
 
-        <div className="mt-4 sm:mt-6 p-3 sm:p-4 rounded-lg border bg-muted/20 border-border">
+        <div className="objection-review__date mt-4 sm:mt-6 p-3 sm:p-4 rounded-lg border bg-muted/20 border-border">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="flex items-center gap-2 sm:gap-3">
               <Calendar className="h-4 w-4 sm:h-5 sm:w-5 text-navy-medium shrink-0" />

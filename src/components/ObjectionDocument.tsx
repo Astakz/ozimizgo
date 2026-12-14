@@ -8,6 +8,7 @@ import { PDFPreviewModal } from './PDFPreviewModal';
 import { generateSelectablePDF } from '@/utils/pdfDocumentGenerator';
 import { useTranslation } from 'react-i18next';
 import type { DocumentSection } from '@/utils/generateObjection';
+import './ObjectionDocument.css';
 
 interface ObjectionDocumentProps {
   documentText: string;
@@ -183,45 +184,51 @@ export function ObjectionDocument({ documentText }: ObjectionDocumentProps) {
 
   return (
     <>
-      <div className="space-y-4 sm:space-y-6">
-        <Card className="shadow-elevated animate-fade-in">
-          <CardHeader className="border-b navy-gradient text-primary-foreground p-4 sm:p-6">
-            <div className="flex flex-col gap-3 sm:gap-4">
-              <CardTitle className="flex items-center gap-2 text-lg sm:text-xl">
-                <FileText className="h-5 w-5 sm:h-6 sm:w-6 text-gold" />
-                {t('objection.title')}
-              </CardTitle>
-              <div className="grid grid-cols-2 sm:flex gap-2 sm:flex-wrap">
-                <Button variant="secondary" size="sm" onClick={handleCopy} className="gold-button text-xs sm:text-sm">
-                  {copied ? <Check className="h-3 w-3 sm:h-4 sm:w-4 mr-1" /> : <Copy className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />}
-                  {copied ? t('objection.copied') : t('objection.copy')}
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handlePreviewPDF} className="gold-button text-xs sm:text-sm" disabled={isGeneratingPDF}>
-                  <Eye className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />
-                  <span className="hidden xs:inline">{t('objection.preview')}</span>
-                  <span className="xs:hidden">{t('objection.previewShort')}</span>
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handleDownloadPDF} className="gold-button text-xs sm:text-sm" disabled={isGeneratingPDF}>
-                  {isGeneratingPDF ? <Loader2 className="h-3 w-3 sm:h-4 sm:w-4 mr-1 animate-spin" /> : <Download className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />}
-                  {isGeneratingPDF ? t('objection.generating') : t('objection.download')}
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handlePrint} className="gold-button text-xs sm:text-sm">
-                  <Printer className="h-3 w-3 sm:h-4 sm:w-4 mr-1" />{t('objection.print')}
-                </Button>
-              </div>
+      <Card className="objection-result">
+        <CardHeader className="objection-result__header">
+          <CardTitle className="objection-result__title">
+            <span><FileText size={21} aria-hidden="true" /></span>
+            {t('objection.title')}
+          </CardTitle>
+          <div className="objection-result__tools">
+            <Button variant="ghost" onClick={handleCopy} className="objection-copy">
+              {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
+              <span aria-live="polite">{copied ? t('objection.copied') : t('objection.copy')}</span>
+            </Button>
+            <Button variant="ghost" onClick={handlePrint}>
+              <Printer aria-hidden="true" />{t('objection.print')}
+            </Button>
+          </div>
+        </CardHeader>
+        <CardContent className="objection-result__body">
+          <section className="objection-sign" aria-label={t('signature.title')}>
+            <SignaturePad onSignatureChange={setSignatureDataUrl} />
+            <div className="objection-sign__note" role="status" data-signed={!!signatureDataUrl}>
+              <span className="objection-sign__hint">{t('signature.footer')}</span>
+              {signatureDataUrl && (
+                <span className="objection-sign__success">
+                  <Check size={17} aria-hidden="true" />{t('signature.added')}
+                </span>
+              )}
             </div>
-          </CardHeader>
-          <CardContent className="p-0">
-            <div className="legal-document p-4 sm:p-6 md:p-10 lg:p-12 max-h-[60vh] sm:max-h-[70vh] overflow-y-auto bg-paper">
-              <div ref={documentRef} className="max-w-[800px] mx-auto bg-white shadow-lg border border-gray-200 p-4 sm:p-8 md:p-12 relative" style={{ fontFamily: "'Times New Roman', Times, serif" }}>
-                <img src="/watermark-logo.png" alt="" className="absolute top-2 left-2 sm:top-4 sm:left-4 w-12 h-12 sm:w-16 sm:h-16 opacity-15 pointer-events-none select-none" aria-hidden="true" />
-                {renderFormattedDocument()}
-              </div>
+            <div className="objection-result__actions">
+              <Button variant="outline" onClick={handlePreviewPDF} disabled={isGeneratingPDF}>
+                <Eye aria-hidden="true" />{t('objection.preview')}
+              </Button>
+              <Button onClick={handleDownloadPDF} disabled={isGeneratingPDF} className="objection-download">
+                {isGeneratingPDF ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
+                {isGeneratingPDF ? t('objection.generating') : t('objection.download')}
+              </Button>
             </div>
-          </CardContent>
-        </Card>
-        <SignaturePad onSignatureChange={setSignatureDataUrl} />
-      </div>
+          </section>
+          <div className="legal-document objection-result__paper">
+            <div ref={documentRef} className="max-w-[800px] mx-auto bg-white shadow-lg border border-gray-200 p-4 sm:p-8 md:p-12 relative" style={{ fontFamily: "'Times New Roman', Times, serif" }}>
+              <img src="/watermark-logo.png" alt="" className="absolute top-2 left-2 sm:top-4 sm:left-4 w-12 h-12 sm:w-16 sm:h-16 opacity-15 pointer-events-none select-none" aria-hidden="true" />
+              {renderFormattedDocument()}
+            </div>
+          </div>
+        </CardContent>
+      </Card>
       <PDFPreviewModal isOpen={isPreviewOpen} onClose={() => setIsPreviewOpen(false)} pdfBlobUrl={pdfBlobUrl} onDownload={handleDownloadFromPreview} isLoading={isGeneratingPDF} />
     </>
   );

@@ -75,10 +75,10 @@ export function SignaturePad({ onSignatureChange }: SignaturePadProps) {
   };
 
   return (
-    <Card className="shadow-elevated border-0 overflow-hidden">
-      <div className="navy-gradient px-4 py-3 sm:px-6 sm:py-4">
+    <Card className="signature-pad shadow-elevated border-0 overflow-hidden">
+      <div className="signature-pad__head navy-gradient px-4 py-3 sm:px-6 sm:py-4">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2 text-primary-foreground">
+          <div className="signature-pad__title flex items-center gap-2 text-primary-foreground">
             <div className="p-1.5 rounded-md bg-gold/20">
               <PenLine className="h-4 w-4 sm:h-5 sm:w-5 text-gold" />
             </div>
@@ -89,11 +89,11 @@ export function SignaturePad({ onSignatureChange }: SignaturePadProps) {
           </div>
           {hasSignature && (
             <div className="flex items-center gap-2">
-              <span className="text-xs text-green-400 flex items-center gap-1">
+              <span className="signature-pad__status text-xs text-green-400 flex items-center gap-1">
                 <Check className="h-3 w-3" />
                 <span className="hidden sm:inline">{t('signature.added')}</span>
               </span>
-              <Button variant="ghost" size="sm" onClick={clearSignature} className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-white/10 h-8 px-2 sm:px-3">
+              <Button variant="ghost" size="sm" onClick={clearSignature} className="signature-pad__clear text-primary-foreground/80 hover:text-primary-foreground hover:bg-white/10 h-8 px-2 sm:px-3">
                 <RotateCcw className="h-4 w-4 sm:mr-1" />
                 <span className="hidden sm:inline text-xs">{t('signature.clear')}</span>
               </Button>
@@ -102,23 +102,23 @@ export function SignaturePad({ onSignatureChange }: SignaturePadProps) {
         </div>
       </div>
       <CardContent className="p-0">
-        <div className="relative bg-gradient-to-b from-gray-50 to-white">
-          <div className="px-4 py-6 sm:px-8 sm:py-8">
-            <div className="relative bg-white rounded-lg border-2 border-dashed border-muted-foreground/20 hover:border-gold/50 transition-colors">
-              <canvas ref={canvasRef} className="w-full cursor-crosshair touch-none rounded-lg"
+        <div className="signature-pad__body relative bg-gradient-to-b from-gray-50 to-white">
+          <div className="signature-pad__inset px-4 py-6 sm:px-8 sm:py-8">
+            <div className="signature-pad__sheet relative bg-white rounded-lg border-2 border-dashed border-muted-foreground/20 hover:border-gold/50 transition-colors">
+              <canvas ref={canvasRef} aria-label={t('signature.draw')} className="w-full cursor-crosshair touch-none rounded-lg"
                 onMouseDown={startDrawing} onMouseMove={draw} onMouseUp={stopDrawing} onMouseLeave={stopDrawing}
                 onTouchStart={startDrawing} onTouchMove={draw} onTouchEnd={stopDrawing} />
-              <div className="absolute bottom-6 left-8 right-8 border-b-2 border-muted-foreground/30 pointer-events-none" />
-              <div className="absolute bottom-2 left-8 text-[10px] text-muted-foreground/50 pointer-events-none">{t('signature.label')}</div>
+              <div className="signature-pad__guide absolute bottom-6 left-8 right-8 border-b-2 border-muted-foreground/30 pointer-events-none" />
+              <div className="signature-pad__label absolute bottom-2 left-8 text-[10px] text-muted-foreground/50 pointer-events-none">{t('signature.label')}</div>
               {!hasSignature && (
-                <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
+                <div className="signature-pad__prompt absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                   <PenLine className="h-8 w-8 text-muted-foreground/20 mb-2" />
                   <p className="text-muted-foreground/40 text-sm">{t('signature.draw')}</p>
                 </div>
               )}
             </div>
           </div>
-          <div className="px-4 pb-4 sm:px-8 sm:pb-6">
+          <div className="signature-pad__tip px-4 pb-4 sm:px-8 sm:pb-6">
             <p className="text-xs text-muted-foreground text-center bg-muted/50 rounded-md py-2 px-3">{t('signature.footer')}</p>
           </div>
         </div>
