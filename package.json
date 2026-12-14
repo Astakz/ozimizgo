@@ -8,7 +8,7 @@
     "build": "vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
-    "test:editor": "bun test src/utils/editorModel.test.ts src/utils/nativePdfEditing.test.ts",
+    "test:editor": "bun test src/utils/editorModel.test.ts src/utils/nativePdfEditing.test.ts src/utils/nativePdfStartup.test.ts",
     "preview": "vite preview"
   },
   "dependencies": {

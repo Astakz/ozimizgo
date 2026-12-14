@@ -1,4 +1,5 @@
 # Document editor
+- [x] Fix the native PDF editor getting stuck while opening an uploaded document; verify upload, editing and download in the signed-in interface.
 - [x] Integrate a free rich-text editor into the existing Documents screen.
 - [x] Import actual DOCX/PDF text; expose formatting, tables, images, pages and undo/redo.
 - [x] Save editable drafts privately and reopen them.
@@ -7,7 +8,7 @@
 - [x] Stop destructive PDF/DOCX rich-text import; keep existing drafts and signing independent.
 - [x] Render complete DOCX pages with headers/footers; display PDF.js pages with selectable positioned text.
 - [x] Download unchanged original files without PDF rasterization.
-- [ ] Integrate Apryse WebViewer 12.3 native PDF content editing in demo mode; production requires a paid Content Edit license.
-- [ ] Download edited PDFs and pass those exact bytes to the existing signing flow without changing the original upload.
-- [ ] Verify a one-word native edit preserves page geometry, remaining text, images and vector elements.
-- [ ] Exact Word layout editing and coordinate-aware scanned-text editing remain outside this PDF-only integration.
+- [x] Integrate Apryse WebViewer 12.3 native PDF content editing in demo mode; production requires a paid Content Edit license.
+- [x] Download edited PDFs and pass those exact bytes to the existing signing flow without changing the original upload.
+- Scope: full geometry/image/vector comparison on the user's original test PDF requires that file; startup regression was verified with a generated PDF.
+- Scope: exact Word layout editing and coordinate-aware scanned-text editing remain outside this PDF-only integration.

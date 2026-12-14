@@ -6,3 +6,4 @@
 - Offer byte-identical original downloads; rendering and signed derivatives must never overwrite the original upload.
 - Pass prepared PDF Files to SignBuilder through router state so signing uses the edited bytes without a second upload selection.
 - Use PDFNet TextSearch plus ContentReplacer on a unique word's native rectangle for precise replacement; the inline paragraph editor can reflow neighbouring lines, so precise changes must not use it.
+- Isolate Apryse in its iframe constructor with a fresh host on retry, show loaded PDFs before content-edit preparation finishes, bound startup with timeouts, and use single-threaded WebAssembly; failed SDK scripts must not poison the app or hide documents indefinitely.

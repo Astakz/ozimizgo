@@ -54,6 +54,7 @@ export default function Documents() {
     try {
       const rendered = await renderDocument(f);
       setPages(rendered);
+      if (kind === 'pdf' && !preserveOriginal) setNativeEditing(true);
       toast.success(`Loaded ${rendered.length} page${rendered.length !== 1 ? 's' : ''}`);
     } catch (e: any) {
       console.error(e);
