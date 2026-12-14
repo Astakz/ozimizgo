@@ -231,10 +231,6 @@ export function LawyerChat({ usedToday, dailyLimit = DEFAULT_DAILY_LIMIT, unlimi
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
   }, [messages, loading]);
 
-  useEffect(() => {
-    taRef.current?.focus();
-  }, []);
-
   const handleFile = async (f: File) => {
     if (!/\.(pdf|jpe?g|png)$/i.test(f.name) && !/^(application\/pdf|image\/)/.test(f.type)) {
       toast.error(t('common.error'));

@@ -84,6 +84,7 @@ export const ru = {
     'index.step3Title': 'Готовый документ',
     'index.step3Desc': 'Возражение в официальном формате РК',
     'index.savedToHistory': 'Документ сохранён в историю',
+    'index.saveError': 'Не удалось сохранить документ в историю. Скачайте PDF с этой страницы.',
     'index.fileEmpty': 'Файл пуст или не содержит достаточно текста',
     'index.processError': 'Ошибка при обработке файла',
 

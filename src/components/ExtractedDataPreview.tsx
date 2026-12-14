@@ -41,13 +41,9 @@ export function ExtractedDataPreview({ data, errors, onDataChange, onGenerate }:
   }, []);
 
   const handleDateSelect = (date: Date | undefined) => {
+    if (!date) return;
     setObjectionDate(date);
-    if (date) {
-      const formattedDate = formatObjectionDate(date);
-      const updated = { ...editedData, objectionDate: formattedDate };
-      setEditedData(updated);
-      onDataChange(updated);
-    }
+    onDataChange({ ...data, objectionDate: formatObjectionDate(date) });
   };
 
   const handleFieldChange = (field: keyof NotarialData, value: string) => {
@@ -55,8 +51,13 @@ export function ExtractedDataPreview({ data, errors, onDataChange, onGenerate }:
     setEditedData(updated);
   };
 
+  const handleEdit = () => {
+    setEditedData(data);
+    setIsEditing(true);
+  };
+
   const handleSave = () => { onDataChange(editedData); setIsEditing(false); };
-  const handleCancel = () => { setEditedData(data); setIsEditing(false); };
+  const handleCancel = () => setIsEditing(false);
 
   const dataFields: { key: keyof NotarialData; icon: any; label: string; sublabelKey?: keyof NotarialData; highlight?: boolean }[] = [
     { key: 'notaryName', icon: User, label: t('field.notaryName'), sublabelKey: 'notaryLicense' },
@@ -124,7 +125,7 @@ export function ExtractedDataPreview({ data, errors, onDataChange, onGenerate }:
             <FileSearch className="h-4 w-4 sm:h-5 sm:w-5 text-gold" />
             {t('extracted.title')}
           </CardTitle>
-          <Button variant="outline" size="sm" onClick={() => setIsEditing(true)} className="gap-2 w-full sm:w-auto">
+          <Button variant="outline" size="sm" onClick={handleEdit} className="gap-2 w-full sm:w-auto">
             <Pencil className="h-4 w-4" />{t('extracted.edit')}
           </Button>
         </div>

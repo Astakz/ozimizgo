@@ -1,7 +1,8 @@
+import { useLayoutEffect } from 'react';
 import {
   ChevronDown, Files, History, House, LogOut, PenLine, Settings, Sparkles, UserRound,
 } from 'lucide-react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/hooks/useAuth';
 import {
@@ -22,7 +23,13 @@ const navigation = [
 export function Header() {
   const { t } = useTranslation();
   const { user, isAdmin, signOut } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
+  const navigationType = useNavigationType();
+
+  useLayoutEffect(() => {
+    if (navigationType === 'PUSH' && !hash) window.scrollTo(0, 0);
+  }, [pathname, hash, navigationType]);
+
   const activeSection = pathname === '/sign-builder' ? '/sign-requests' : pathname;
 
   return (

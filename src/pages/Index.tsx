@@ -101,12 +101,14 @@ const Index = () => {
       setObjectionText(objection);
 
       if (user) {
+        const { name, type } = fileInfoRef.current;
+        const extractedText = extractedTextRef.current;
         try {
           const { generateSelectablePDF } = await import('@/utils/pdfDocumentGenerator');
           const pdfDoc = await generateSelectablePDF(objection, null);
           const pdfBlob = pdfDoc.output('blob');
           
-          const fileName = `${user.id}/${Date.now()}_${fileInfoRef.current.name.replace(/\.[^.]+$/, '')}.pdf`;
+          const fileName = `${user.id}/${crypto.randomUUID()}.pdf`;
           
           const { error: uploadError } = await supabase.storage
             .from('documents')
@@ -117,20 +119,18 @@ const Index = () => {
 
           const { error } = await supabase.from('documents').insert({
             user_id: user.id,
-            original_filename: fileInfoRef.current.name,
-            file_type: fileInfoRef.current.type,
-            extracted_text: extractedTextRef.current,
+            original_filename: name,
+            file_type: type,
+            extracted_text: extractedText,
             generated_objection: objection,
             extracted_data: currentData as any,
             file_url: fileUrl,
           } as any);
-          if (error) {
-            console.error('Error saving document:', error);
-          } else {
-            toast.success(t('index.savedToHistory'));
-          }
+          if (error) throw error;
+          toast.success(t('index.savedToHistory'));
         } catch (saveErr) {
           console.error('Error saving document:', saveErr);
+          toast.error(t('index.saveError'));
         }
       }
     }

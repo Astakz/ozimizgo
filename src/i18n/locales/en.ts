@@ -84,6 +84,7 @@ export const en = {
     'index.step3Title': 'Ready document',
     'index.step3Desc': 'Objection in official RK format',
     'index.savedToHistory': 'Document saved to history',
+    'index.saveError': 'Could not save to history. Download the PDF from this page.',
     'index.fileEmpty': 'File is empty or does not contain enough text',
     'index.processError': 'Error processing file',
 

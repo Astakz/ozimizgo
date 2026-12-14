@@ -84,6 +84,7 @@ export const kk = {
     'index.step3Title': 'Дайын құжат',
     'index.step3Desc': 'ҚР ресми форматындағы қарсылық',
     'index.savedToHistory': 'Құжат тарихқа сақталды',
+    'index.saveError': 'Құжат тарихқа сақталмады. Осы беттен PDF файлын жүктеп алыңыз.',
     'index.fileEmpty': 'Файл бос немесе жеткілікті мәтін жоқ',
     'index.processError': 'Файлды өңдеу кезінде қате',
 
