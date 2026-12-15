@@ -1,7 +1,9 @@
 import type { RenderedPage } from '@/utils/documentLoader';
 
+export type ScanWord = { text: string; bbox: { x0: number; y0: number; x1: number; y1: number } };
+type Block = { paragraphs: { lines: (ScanWord & { words: ScanWord[] })[] }[] };
 type WorkerAPI = {
-  recognize(image: HTMLCanvasElement): Promise<{ data: { text: string } }>;
+  recognize(image: HTMLCanvasElement, options: object, output: { text: true; blocks: boolean }): Promise<{ data: { text: string; blocks?: Block[] } }>;
   terminate(): Promise<void>;
 };
 
@@ -14,7 +16,7 @@ async function ocrAsset(name: string, digest: string, signal: AbortSignal) {
   return URL.createObjectURL(new Blob([await response.arrayBuffer()], { type: 'text/javascript' }));
 }
 
-async function recognize(pages: RenderedPage[], language: string, signal: AbortSignal, progress: (i: number) => void) {
+export async function recognize(pages: RenderedPage[], language: string, signal: AbortSignal, progress: (i: number) => void, collect?: (word: ScanWord) => void) {
   const urls: string[] = [];
   let worker: WorkerAPI | undefined;
   let closed = false;
@@ -41,7 +43,13 @@ async function recognize(pages: RenderedPage[], language: string, signal: AbortS
       for (const page of pages) {
         signal.throwIfAborted();
         progress(results.length + 1);
-        const { data } = await created.recognize(page.canvas);
+        const { data } = await created.recognize(page.canvas, {}, { text: true, blocks: !!collect });
+        if (collect) for (const block of data.blocks ?? []) {
+          for (const paragraph of block.paragraphs) for (const line of paragraph.lines) {
+            if (line.words?.length) line.words.forEach(collect);
+            else collect(line);
+          }
+        }
         results.push(data.text.trim());
       }
       return results;

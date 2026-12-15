@@ -1,12 +1,8 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, lazy, Suspense } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import {
-  Upload, ZoomIn, ZoomOut, Maximize2, Minimize2, RotateCw, PenLine,
-  Download, Send, FileText, Loader2, ChevronLeft, ChevronRight, Trash2, ImageIcon, Pencil, FilePlus2, ScanText,
-} from 'lucide-react';
+import { Upload, ZoomIn, ZoomOut, Maximize2, Minimize2, RotateCw, PenLine, Download, Send, FileText, Loader2, ChevronLeft, ChevronRight, Trash2, ImageIcon, Pencil, FilePlus2, FileSpreadsheet, ShieldCheck } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from 'sonner';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -20,11 +16,13 @@ import { EditableDrafts } from '@/components/editor/EditableDrafts';
 import { editorLabels } from '@/components/editor/labels';
 import { deliverFile } from '@/utils/editorDownload';
 import type { EditorDraft } from '@/utils/editorModel';
-import { TextCopyDialog } from '@/components/editor/TextCopyDialog';
+import { studioLabels } from '@/components/studio/labels';
+import type { Source } from '@/components/studio/model';
+import '@/components/studio/studio.css';
 import { textDocument } from '@/components/editor/textCopy';
 import { workspaceLabels } from '@/components/editor/workspaceLabels';
 import '@/components/editor/workspace.css';
-import { PdfNativeEditor } from '@/components/pdf/PdfNativeEditor';
+const Studio = lazy(() => import('@/components/studio/Studio').then(m => ({ default: m.Studio })));
 
 export default function Documents() {
   const navigate = useNavigate();
@@ -33,12 +31,11 @@ export default function Documents() {
   const l = editorLabels(i18n.language);
   const [editing, setEditing] = useState<EditorDraft | null>(() => location.state?.editorDraft || null);
   const [editorNotice, setEditorNotice] = useState<string>();
-  const [nativeEditing, setNativeEditing] = useState(false);
+  const [source, setSource] = useState<Source | null>(null);
   const w = workspaceLabels(i18n.language);
-  const [copyPage, setCopyPage] = useState<number | null>(null);
-  const [copyFile, setCopyFile] = useState<File | null>(null);
+  const labels = studioLabels(i18n.language);
   const [file, setFile] = useState<File | null>(null);
-  const activeFile = copyFile || (nativeEditing ? file : null);
+  useEffect(() => () => source?.release?.(), [source]);
   const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [pages, setPages] = useState<RenderedPage[]>([]);
   const [loading, setLoading] = useState(false);
@@ -54,34 +51,38 @@ export default function Documents() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const handleFile = async (f: File, preserveOriginal = false) => {
-    if (!preserveOriginal && /\.txt$/i.test(f.name)) {
-      setLoading(true);
-      try {
-        if (f.size > 1024 * 1024) throw new Error('TEXT_SIZE');
-        const content = new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer());
-        const copy = await textDocument(f.name, [content]);
-        setOriginalFile(f);
-        setCopyFile(copy);
-      } catch { toast.error(w.invalid); }
-      finally { setLoading(false); }
-      return;
-    }
+    if (loading) return;
+    const txt = /\.txt$/i.test(f.name);
     if (/\.doc$/i.test(f.name)) { toast.info(w.oldWord); return; }
-    const kind = detectKind(f);
-    if (kind === 'unknown') { toast.error('Unsupported file type'); return; }
-    if (f.size > 25 * 1024 * 1024) { toast.error('File too large (max 25MB)'); return; }
-    setLoading(true); setFile(f); if (!preserveOriginal) { setOriginalFile(f); setSigs([]); } setCurrentPage(1); setZoom(1); setRotation(0);
-    setPages([]);
+    if (!txt && detectKind(f) === 'unknown') { toast.error(labels.unsupported); return; }
+    if (f.size > 25 * 1024 * 1024) { toast.error('25 MB'); return; }
+    setLoading(true);
     try {
-      const rendered = await renderDocument(f);
-      setPages(rendered);
-      if (kind === 'pdf' && !preserveOriginal) setNativeEditing(true);
-      toast.success(`Loaded ${rendered.length} page${rendered.length !== 1 ? 's' : ''}`);
-    } catch (e: any) {
-      console.error(e);
-      toast.error(e?.message || 'Failed to open document');
-      setFile(null);
+      let input = f;
+      if (txt) {
+        if (f.size > 1024 * 1024) throw Error('TEXT_SIZE');
+        const content = new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer());
+        input = await textDocument(f.name, [content]);
+      }
+      const { openSource } = await import('@/components/studio/load');
+      const opened = await openSource(input);
+      if (!opened.sheets.length) { opened.release?.(); throw Error('EMPTY'); }
+      if (!preserveOriginal) { setOriginalFile(f); setSigs([]); }
+      setFile(input); setPages(opened.sheets); setSource(opened);
+      setCurrentPage(1); setZoom(1); setRotation(0);
+    } catch (e) {
+      toast.error(e instanceof Error && e.message === 'PAGE_SIZE' ? labels.area : txt ? w.invalid : l.importError);
     } finally { setLoading(false); }
+  };
+
+  // The existing viewer and signature tools receive only the prepared PDF.
+  const preview = async (prepared: File) => {
+    setLoading(true);
+    try {
+      const next = await renderDocument(prepared);
+      setFile(prepared); setPages(next); setSource(null); setCurrentPage(1); setZoom(1); setRotation(0);
+    } catch { toast.error(l.importError); }
+    finally { setLoading(false); }
   };
 
   const goToPage = (n: number) => {
@@ -150,47 +151,22 @@ export default function Documents() {
     } finally { setSaving(false); }
   };
 
-  const openEditor = async () => {
-    if (!file) return;
-    if (detectKind(file) === 'image') { setCopyPage(currentPage); return; }
-    if (/\.xls$/i.test(file.name)) {
-      setLoading(true);
-      try {
-        const xlsx = await import('xlsx');
-        const book = xlsx.read(await file.arrayBuffer(), { type: 'array', cellStyles: true });
-        const bytes = xlsx.write(book, { type: 'array', bookType: 'xlsx', cellStyles: true });
-        setCopyFile(new File([bytes], file.name + '.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-      } catch { toast.error(l.importError); }
-      finally { setLoading(false); }
-      return;
-    }
-    setNativeEditing(true);
-  };
-
-  const reset = () => { setFile(null); setOriginalFile(null); setNativeEditing(false); setPages([]); setSigs([]); };
+  const reset = () => { setFile(null); setOriginalFile(null); setSource(null); setPages([]); setSigs([]); setFullscreen(false); };
 
   return (
     <div className={`min-h-screen flex flex-col bg-slate-50 dark:bg-background ${fullscreen ? 'fixed inset-0 z-50' : ''}`}>
       {!fullscreen && <Header />}
       <main className="flex-1 flex flex-col min-w-0">
-        {activeFile ? (
-          <PdfNativeEditor
-            key={copyFile ? 'copy' : 'original'}
-            file={activeFile}
-            original={originalFile || activeFile}
-            language={i18n.language}
-            onTextCopy={pages.length ? setCopyPage : undefined}
-            onClose={() => {
-              if (copyFile) { setCopyFile(null); if (!file) setOriginalFile(null); }
-              else setNativeEditing(false);
-            }}
-            onSaved={(edited) => { setNativeEditing(false); void handleFile(edited, true); }}
-            onSend={(edited) => navigate('/sign-builder', { state: { preparedFile: edited } })}
-          />
+        {source ? (
+          <Suspense fallback={<Loader2 className="m-auto animate-spin" />}>
+            <Studio source={source} original={originalFile || source.file} language={i18n.language}
+              startPage={currentPage} onBack={reset} onPreview={preview}
+              onSend={(edited) => navigate('/sign-builder', { state: { preparedFile: edited } })} />
+          </Suspense>
         ) : editing ? (
           <DocumentEditor key={editing.id} draft={editing} notice={editorNotice} onClose={() => { setEditing(null); setEditorNotice(undefined); }} onPdf={(prepared, send) => {
             if (send) navigate('/sign-builder', { state: { preparedFile: prepared } });
-            else { setEditing(null); void handleFile(prepared); }
+            else { setEditing(null); setOriginalFile(prepared); void preview(prepared); }
           }} />
         ) : !file ? (
           <><UploadPanel onCreate={() => setEditing({
@@ -205,9 +181,8 @@ export default function Documents() {
                 <Button variant="ghost" size="sm" onClick={reset} className="shrink-0">
                   <ChevronLeft className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">New</span>
                 </Button>
-                <Button size="sm" className="oz-open-editor shrink-0" title={l.edit} onClick={() => void openEditor()} disabled={loading}>
-                  {loading ? <Loader2 className="animate-spin" /> : detectKind(file) === 'image' ? <ScanText /> : <Pencil />}
-                  {detectKind(file) === 'image' ? w.scan : l.edit}
+                <Button size="sm" className="oz-open-editor shrink-0" title={l.edit} onClick={() => void handleFile(file, true)} disabled={loading}>
+                  {loading ? <Loader2 className="animate-spin" /> : <Pencil />}{l.edit}
                 </Button>
                 <div className="w-px h-6 bg-border shrink-0" />
                 <Button variant="ghost" size="icon" onClick={() => setZoom((z) => Math.max(0.5, z - 0.1))}><ZoomOut className="w-4 h-4" /></Button>
@@ -305,9 +280,7 @@ export default function Documents() {
           </div>
         )}
       </main>
-      {!fullscreen && !file && !editing && !activeFile && <Footer />}
-      {copyPage !== null && file && pages.length > 0 && <TextCopyDialog name={file.name} current={copyPage} pages={pages}
-        language={i18n.language} close={() => setCopyPage(null)} onOpen={copy => { setCopyPage(null); setCopyFile(copy); }} />}
+      {!fullscreen && !file && !editing && <Footer />}
 
       <SignatureModal open={sigModalOpen} onClose={() => setSigModalOpen(false)} onSave={onSignatureSave} />
     </div>
@@ -316,69 +289,33 @@ export default function Documents() {
 
 function UploadPanel({ onFile, loading, onSendToOther, onCreate }: { onCreate: () => void; onFile: (f: File) => void; loading: boolean; onSendToOther: () => void }) {
   const { t, i18n } = useTranslation();
+  const s = studioLabels(i18n.language);
   const [drag, setDrag] = useState(false);
   return (
-    <div className="flex-1 container mx-auto px-4 py-8 sm:py-12">
-      <div className="file-start max-w-3xl mx-auto animate-fade-in">
-        <div className="text-center mb-8">
-          <h1 className="text-2xl sm:text-4xl font-extrabold mb-3 tracking-tight">{t('documents.title')}</h1>
-          <p className="text-muted-foreground text-base sm:text-lg">{t('documents.subtitle')}</p>
-        </div>
-
-        <label
-          onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+    <div className="oz-welcome">
+      <h1>{s.title}</h1><p>{s.lead}</p>
+      <div className="oz-drop-card">
+        <label className={drag ? 'is-dragging' : ''} aria-busy={loading}
+          onDragOver={e => { e.preventDefault(); if (!loading) setDrag(true); }}
           onDragLeave={() => setDrag(false)}
-          onDrop={(e) => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files?.[0]; if (f) onFile(f); }}
-          className={`file-drop
-            ${drag ? 'border-primary bg-primary/5 scale-[1.01]' : 'border-primary/30 hover:border-primary'}`}
-        >
-          {loading ? <Loader2 className="w-8 h-8 text-primary animate-spin" /> : (
-            <img src="/folder.svg" alt="" width="116" height="93" />
-          )}
-          <p className="font-semibold text-lg sm:text-xl">
-            {loading ? t('documents.opening') : t('uploader.drop')}
-          </p>
-          <p className="text-sm text-muted-foreground mt-2">{t('documents.formats')} · TXT</p>
-          {!loading && (
-            <span className="home-upload__button"><Upload size={19} aria-hidden="true" />{t('uploader.choose')}</span>
-          )}
-          <input
-            type="file"
-            accept=".pdf,.txt,.docx,.doc,.xlsx,.xls,.jpg,.jpeg,.png,application/pdf,image/*"
-            className="hidden"
-            disabled={loading}
-            onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
-          />
+          onDrop={e => { e.preventDefault(); setDrag(false); const f = e.dataTransfer.files[0]; if (f && !loading) onFile(f); }}>
+          <input type="file" accept=".pdf,.docx,.xlsx,.xls,.jpg,.jpeg,.png,.txt" disabled={loading}
+            onChange={e => { const f = e.target.files?.[0]; if(f) onFile(f); e.target.value = ''; }}/>
+          {loading ? <Loader2 className="animate-spin" size={40}/> :
+            <div className="oz-files" aria-hidden="true"><FileText/><FileText/><FileSpreadsheet/></div>}
+          <strong>{loading ? t('documents.opening') : s.drop}</strong>
+          <div className="oz-extensions">PDF · DOCX · XLSX · JPG · PNG · TXT <span>{s.limit}</span></div>
+          {!loading && <span className="oz-choose"><Upload size={18}/>{s.browse}</span>}
         </label>
-
-        <Button variant="outline" className="oz-new-doc" disabled={loading} onClick={onCreate}><FilePlus2 />{workspaceLabels(i18n.language).create}</Button>
-
-        <div className="file-capabilities grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
-          {[
-            { icon: FileText, label: t('documents.action.view') },
-            { icon: PenLine, label: t('documents.action.sign') },
-            { icon: Download, label: t('documents.action.download') },
-            { icon: Send, label: t('documents.action.sendToSigner') },
-          ].map((s, i) => (
-            <div key={i} className="bg-white dark:bg-card border rounded-2xl p-4 text-center">
-              <div className="w-10 h-10 mx-auto rounded-xl bg-primary/10 flex items-center justify-center mb-2">
-                <s.icon className="w-5 h-5 text-primary" />
-              </div>
-              <div className="text-sm font-medium">{s.label}</div>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-8 text-center">
-          <Button variant="ghost" onClick={onSendToOther} className="text-primary rounded-xl min-h-11 h-auto whitespace-normal">
-            <Send className="w-4 h-4 mr-2" /> {t('documents.needOther')}
-          </Button>
+        <div className="oz-other">
+          <Button variant="ghost" onClick={onCreate} disabled={loading}><FilePlus2/>{workspaceLabels(i18n.language).create}</Button>
+          <Button variant="ghost" onClick={onSendToOther} disabled={loading}><Send/>{t('documents.action.sendToSigner')}</Button>
         </div>
       </div>
+      <p className="oz-local"><ShieldCheck size={16}/>{s.private}</p>
     </div>
   );
 }
-
 
 function ThumbnailCanvas({ source }: { source: HTMLCanvasElement }) {
   const ref = useRef<HTMLCanvasElement>(null);

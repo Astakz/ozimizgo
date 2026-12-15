@@ -1,0 +1,43 @@
+const ru = {
+  title: 'Откройте документ', lead: 'Измените текст на странице, сохраните копию или отправьте её на подпись.',
+  drop: 'Перетащите файл сюда', browse: 'Выбрать файл', limit: 'До 25 МБ', private: 'Файл открывается в браузере. Оригинал остаётся без изменений.',
+  preview: 'Просмотр', tools: 'Инструменты', compare: 'Показать оригинал', return: 'К правкам', fit: 'По ширине',
+  hint: 'Нажмите на текст и поставьте курсор между буквами. Потяните за значок со стрелками, чтобы переместить строку.',
+  photo: 'Распознайте текст, чтобы изменить слова на изображении. Проверьте каждую правку на сложном фоне.',
+  add: 'Нажмите на страницу в месте, где нужен текст.', move: 'Переместить', pages: 'Страницы', change: 'Изменения',
+  save: 'Скачать', finish: 'Готово', remove: 'Удалить строку', new: 'Другой файл', area: 'Документ слишком большой для этого браузера.',
+  pdf: 'Копия PDF', scan: 'Распознать', unsupported: 'Выберите PDF, DOCX, XLSX, JPG или PNG.',
+  flat: 'Для свободного размещения и правок поверх изображений сохраните PDF. Оригинал доступен отдельно.',
+  office: 'В Office разбиение на строки и страницы зависит от установленных шрифтов. Для сохранения вида выберите PDF.',
+  exportNote: 'В PDF сложные участки могут сохраниться как изображение.', cut: 'Часть текста выходит за край. Переместите строку или уменьшите шрифт.',
+  next: 'Следующий фрагмент', prev: 'Предыдущий фрагмент', empty: 'Страница без доступного текста', current: 'Текущая страница',
+};
+const kk: typeof ru = {
+  title: 'Құжатты ашыңыз', lead: 'Мәтінді беттің өзінде түзетіңіз, көшірмесін сақтаңыз немесе қол қоюға жіберіңіз.',
+  drop: 'Файлды осында сүйреңіз', browse: 'Файл таңдау', limit: '25 МБ дейін', private: 'Файл браузерде ашылады. Түпнұсқа өзгеріссіз қалады.',
+  preview: 'Қарау', tools: 'Құралдар', compare: 'Түпнұсқаны көру', return: 'Өңдеуге оралу', fit: 'Еніне сыйғызу',
+  hint: 'Мәтінді басып, курсорды әріптердің арасына қойыңыз. Жолды жылжыту үшін көрсеткілерден сүйреңіз.',
+  photo: 'Суреттегі сөздерді түзету үшін мәтінді таныңыз. Фоны күрделі жерлерді мұқият тексеріңіз.',
+  add: 'Мәтін жазылатын жерді басыңыз.', move: 'Жылжыту', pages: 'Беттер', change: 'Өзгерістер',
+  save: 'Жүктеп алу', finish: 'Дайын', remove: 'Жолды өшіру', new: 'Басқа файл', area: 'Құжатты осы браузерде ашуға жад жеткіліксіз.',
+  pdf: 'PDF көшірмесі', scan: 'Мәтінді тану', unsupported: 'PDF, DOCX, XLSX, JPG немесе PNG таңдаңыз.',
+  flat: 'Еркін жылжытылған мәтінді және суреттегі түзетулерді PDF түрінде сақтаңыз. Түпнұсқа бөлек жүктеледі.',
+  office: 'Office файлдарының беттері мен жолдары орнатылған қаріптерге байланысты өзгеруі мүмкін. Көріністі сақтау үшін PDF таңдаңыз.',
+  exportNote: 'PDF-те күрделі бөліктер сурет түрінде сақталуы мүмкін.', cut: 'Мәтін бетке сыймай тұр. Жолды жылжытыңыз немесе қаріпті кішірейтіңіз.',
+  next: 'Келесі үзінді', prev: 'Алдыңғы үзінді', empty: 'Бұл бетте оқылатын мәтін жоқ', current: 'Ағымдағы бет',
+};
+const en: typeof ru = {
+  title: 'Open a document', lead: 'Edit text on the page, save a copy or send it for signature.',
+  drop: 'Drop your file here', browse: 'Choose file', limit: 'Up to 25 MB', private: 'Files open in your browser. The original stays unchanged.',
+  preview: 'Preview', tools: 'Tools', compare: 'Show original', return: 'Back to edits', fit: 'Fit width',
+  hint: 'Click between letters to edit. Drag the arrow handle to move the line.',
+  photo: 'Recognize text to edit words on images. Review changes on complex backgrounds.',
+  add: 'Click the page where you want to type.', move: 'Move', pages: 'Pages', change: 'Changes',
+  save: 'Download', finish: 'Done', remove: 'Remove line', new: 'Another file', area: 'This document exceeds the browser’s memory limit.',
+  pdf: 'PDF copy', scan: 'Recognize', unsupported: 'Choose a PDF, DOCX, XLSX, JPG or PNG.',
+  flat: 'Use PDF for freely positioned text and image edits. You can still download the original.',
+  office: 'Installed fonts may affect Office pagination and wrapping. Choose PDF to keep this layout.',
+  exportNote: 'Complex areas may be saved as images in the PDF.', cut: 'Text goes beyond the page. Move the line or reduce font size.',
+  next: 'Next item', prev: 'Previous item', empty: 'No editable text on this page', current: 'Current page',
+};
+export const studioLabels = (lang: string) => lang.startsWith('kk') ? kk : lang.startsWith('en') ? en : ru;
