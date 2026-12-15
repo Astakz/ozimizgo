@@ -101,7 +101,7 @@ export function PdfNativeEditor({ file, language, original, onTextCopy, onClose,
             if (word) {
               const editor = document.getOfficeEditor();
               if (!editor) throw new Error('OFFICE_EDITOR_NOT_READY');
-              editor.addEventListener('officeDocumentEdited', track);
+              (editor as typeof editor & { addEventListener(event: string, listener: () => void): void }).addEventListener('officeDocumentEdited', track);
             } else {
               if (!document.getSpreadsheetEditorDocument()) throw new Error('SPREADSHEET_EDITOR_NOT_READY');
               viewer.getSpreadsheetEditorManager().addEventListener('dataChanged', track);

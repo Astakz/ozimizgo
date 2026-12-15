@@ -103,7 +103,7 @@ export function textBoxes(sdk: WebViewerInstance) {
   const page = documentViewer.getCurrentPage();
   const boxes = annotationManager.getAnnotationsList().filter(box =>
     box.PageNumber === page && box.isContentEditPlaceholder?.() &&
-    ContentEdit?.Types?.TEXT != null && box.getContentEditType?.() === ContentEdit.Types.TEXT
+    ContentEdit?.Types?.TEXT != null && box.getContentEditType?.() === (ContentEdit.Types.TEXT as unknown as string)
   ).sort((a, b) => a.Y - b.Y || a.X - b.X);
   return { boxes, index: Math.max(0, boxes.findIndex(box => selected.includes(box))) };
 }
