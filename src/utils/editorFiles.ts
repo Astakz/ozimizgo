@@ -58,6 +58,7 @@ function runs(node: Node, inherited: Record<string, string | boolean | number> =
   if (['STRONG', 'B'].includes(node.tagName)) style.bold = true;
   if (['EM', 'I'].includes(node.tagName)) style.italics = true;
   if (node.tagName === 'U') style.underline = true;
+  if (['S', 'DEL', 'STRIKE'].includes(node.tagName)) style.strike = true;
   if (node.style.fontFamily) style.font = node.style.fontFamily.replace(/['"]/g, '').split(',')[0];
   if (node.style.fontSize) style.size = Math.round(parseFloat(node.style.fontSize) * (node.style.fontSize.endsWith('px') ? 1.5 : 2));
   if (node.style.color) {

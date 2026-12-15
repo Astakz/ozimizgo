@@ -5,7 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import {
   Upload, ZoomIn, ZoomOut, Maximize2, Minimize2, RotateCw, PenLine,
-  Download, Send, FileText, Loader2, ChevronLeft, ChevronRight, Trash2, ImageIcon, Pencil,
+  Download, Send, FileText, Loader2, ChevronLeft, ChevronRight, Trash2, ImageIcon, Pencil, FilePlus2, ScanText,
 } from 'lucide-react';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { toast } from 'sonner';
@@ -20,6 +20,10 @@ import { EditableDrafts } from '@/components/editor/EditableDrafts';
 import { editorLabels } from '@/components/editor/labels';
 import { deliverFile } from '@/utils/editorDownload';
 import type { EditorDraft } from '@/utils/editorModel';
+import { TextCopyDialog } from '@/components/editor/TextCopyDialog';
+import { textDocument } from '@/components/editor/textCopy';
+import { workspaceLabels } from '@/components/editor/workspaceLabels';
+import '@/components/editor/workspace.css';
 import { PdfNativeEditor } from '@/components/pdf/PdfNativeEditor';
 
 export default function Documents() {
@@ -30,7 +34,11 @@ export default function Documents() {
   const [editing, setEditing] = useState<EditorDraft | null>(() => location.state?.editorDraft || null);
   const [editorNotice, setEditorNotice] = useState<string>();
   const [nativeEditing, setNativeEditing] = useState(false);
+  const w = workspaceLabels(i18n.language);
+  const [copyPage, setCopyPage] = useState<number | null>(null);
+  const [copyFile, setCopyFile] = useState<File | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const activeFile = copyFile || (nativeEditing ? file : null);
   const [originalFile, setOriginalFile] = useState<File | null>(null);
   const [pages, setPages] = useState<RenderedPage[]>([]);
   const [loading, setLoading] = useState(false);
@@ -46,6 +54,19 @@ export default function Documents() {
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const handleFile = async (f: File, preserveOriginal = false) => {
+    if (!preserveOriginal && /\.txt$/i.test(f.name)) {
+      setLoading(true);
+      try {
+        if (f.size > 1024 * 1024) throw new Error('TEXT_SIZE');
+        const content = new TextDecoder('utf-8', { fatal: true }).decode(await f.arrayBuffer());
+        const copy = await textDocument(f.name, [content]);
+        setOriginalFile(f);
+        setCopyFile(copy);
+      } catch { toast.error(w.invalid); }
+      finally { setLoading(false); }
+      return;
+    }
+    if (/\.doc$/i.test(f.name)) { toast.info(w.oldWord); return; }
     const kind = detectKind(f);
     if (kind === 'unknown') { toast.error('Unsupported file type'); return; }
     if (f.size > 25 * 1024 * 1024) { toast.error('File too large (max 25MB)'); return; }
@@ -129,17 +150,40 @@ export default function Documents() {
     } finally { setSaving(false); }
   };
 
+  const openEditor = async () => {
+    if (!file) return;
+    if (detectKind(file) === 'image') { setCopyPage(currentPage); return; }
+    if (/\.xls$/i.test(file.name)) {
+      setLoading(true);
+      try {
+        const xlsx = await import('xlsx');
+        const book = xlsx.read(await file.arrayBuffer(), { type: 'array', cellStyles: true });
+        const bytes = xlsx.write(book, { type: 'array', bookType: 'xlsx', cellStyles: true });
+        setCopyFile(new File([bytes], file.name + '.xlsx', { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      } catch { toast.error(l.importError); }
+      finally { setLoading(false); }
+      return;
+    }
+    setNativeEditing(true);
+  };
+
   const reset = () => { setFile(null); setOriginalFile(null); setNativeEditing(false); setPages([]); setSigs([]); };
 
   return (
     <div className={`min-h-screen flex flex-col bg-slate-50 dark:bg-background ${fullscreen ? 'fixed inset-0 z-50' : ''}`}>
       {!fullscreen && <Header />}
-      <main className="flex-1 flex flex-col">
-        {nativeEditing && file && /\.pdf$/i.test(file.name) ? (
+      <main className="flex-1 flex flex-col min-w-0">
+        {activeFile ? (
           <PdfNativeEditor
-            file={file}
+            key={copyFile ? 'copy' : 'original'}
+            file={activeFile}
+            original={originalFile || activeFile}
             language={i18n.language}
-            onClose={() => setNativeEditing(false)}
+            onTextCopy={pages.length ? setCopyPage : undefined}
+            onClose={() => {
+              if (copyFile) { setCopyFile(null); if (!file) setOriginalFile(null); }
+              else setNativeEditing(false);
+            }}
             onSaved={(edited) => { setNativeEditing(false); void handleFile(edited, true); }}
             onSend={(edited) => navigate('/sign-builder', { state: { preparedFile: edited } })}
           />
@@ -149,7 +193,10 @@ export default function Documents() {
             else { setEditing(null); void handleFile(prepared); }
           }} />
         ) : !file ? (
-          <><UploadPanel onFile={handleFile} loading={loading} onSendToOther={() => navigate('/sign-builder')} /><EditableDrafts onOpen={draft => { setEditorNotice(undefined); setEditing(draft); }} /></>
+          <><UploadPanel onCreate={() => setEditing({
+            version: 1, id: crypto.randomUUID(), name: w.untitled,
+            html: '<section data-editor-page="true"><p></p></section>', updatedAt: new Date().toISOString(),
+          })} onFile={handleFile} loading={loading} onSendToOther={() => navigate('/sign-builder')} /><EditableDrafts onOpen={draft => { setEditorNotice(undefined); setEditing(draft); }} /></>
         ) : (
           <div className="flex-1 flex flex-col min-h-0">
             {/* Toolbar */}
@@ -157,6 +204,10 @@ export default function Documents() {
               <div className="flex items-center gap-1 sm:gap-2 px-2 sm:px-4 py-2 overflow-x-auto">
                 <Button variant="ghost" size="sm" onClick={reset} className="shrink-0">
                   <ChevronLeft className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">New</span>
+                </Button>
+                <Button size="sm" className="oz-open-editor shrink-0" title={l.edit} onClick={() => void openEditor()} disabled={loading}>
+                  {loading ? <Loader2 className="animate-spin" /> : detectKind(file) === 'image' ? <ScanText /> : <Pencil />}
+                  {detectKind(file) === 'image' ? w.scan : l.edit}
                 </Button>
                 <div className="w-px h-6 bg-border shrink-0" />
                 <Button variant="ghost" size="icon" onClick={() => setZoom((z) => Math.max(0.5, z - 0.1))}><ZoomOut className="w-4 h-4" /></Button>
@@ -172,10 +223,6 @@ export default function Documents() {
                   <Button variant="ghost" size="icon" onClick={() => goToPage(Math.min(pages.length, currentPage + 1))} disabled={currentPage >= pages.length}><ChevronRight className="w-4 h-4" /></Button>
                 </div>
                 <div className="flex-1" />
-                {/\.(pdf|docx)$/i.test(file.name) && <Button size="sm" variant="outline" title={l.edit} onClick={() => {
-                  if (/\.pdf$/i.test(file.name)) setNativeEditing(true);
-                  else toast.info(l.nativeUnavailable, { duration: 8000 });
-                }}><Pencil /><span className="hidden sm:inline">{l.edit}</span></Button>}
                 <Button size="sm" variant="outline" onClick={() => setFullscreen((f) => !f)} className="shrink-0 hidden sm:inline-flex">
                   {fullscreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
                 </Button>
@@ -258,15 +305,17 @@ export default function Documents() {
           </div>
         )}
       </main>
-       {!fullscreen && !file && !editing && <Footer />}
+      {!fullscreen && !file && !editing && !activeFile && <Footer />}
+      {copyPage !== null && file && pages.length > 0 && <TextCopyDialog name={file.name} current={copyPage} pages={pages}
+        language={i18n.language} close={() => setCopyPage(null)} onOpen={copy => { setCopyPage(null); setCopyFile(copy); }} />}
 
       <SignatureModal open={sigModalOpen} onClose={() => setSigModalOpen(false)} onSave={onSignatureSave} />
     </div>
   );
 }
 
-function UploadPanel({ onFile, loading, onSendToOther }: { onFile: (f: File) => void; loading: boolean; onSendToOther: () => void }) {
-  const { t } = useTranslation();
+function UploadPanel({ onFile, loading, onSendToOther, onCreate }: { onCreate: () => void; onFile: (f: File) => void; loading: boolean; onSendToOther: () => void }) {
+  const { t, i18n } = useTranslation();
   const [drag, setDrag] = useState(false);
   return (
     <div className="flex-1 container mx-auto px-4 py-8 sm:py-12">
@@ -289,18 +338,20 @@ function UploadPanel({ onFile, loading, onSendToOther }: { onFile: (f: File) => 
           <p className="font-semibold text-lg sm:text-xl">
             {loading ? t('documents.opening') : t('uploader.drop')}
           </p>
-          <p className="text-sm text-muted-foreground mt-2">{t('documents.formats')}</p>
+          <p className="text-sm text-muted-foreground mt-2">{t('documents.formats')} · TXT</p>
           {!loading && (
             <span className="home-upload__button"><Upload size={19} aria-hidden="true" />{t('uploader.choose')}</span>
           )}
           <input
             type="file"
-            accept=".pdf,.docx,.doc,.xlsx,.xls,.jpg,.jpeg,.png,application/pdf,image/*"
+            accept=".pdf,.txt,.docx,.doc,.xlsx,.xls,.jpg,.jpeg,.png,application/pdf,image/*"
             className="hidden"
             disabled={loading}
             onChange={(e) => e.target.files?.[0] && onFile(e.target.files[0])}
           />
         </label>
+
+        <Button variant="outline" className="oz-new-doc" disabled={loading} onClick={onCreate}><FilePlus2 />{workspaceLabels(i18n.language).create}</Button>
 
         <div className="file-capabilities grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6">
           {[

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { EditorContent, useEditor, type Editor } from '@tiptap/react';
+import { Selection } from '@tiptap/pm/state';
 import { Node, Extension } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
 import { TextStyleKit } from '@tiptap/extension-text-style';
@@ -10,11 +11,12 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { ArrowLeft, Bold, Italic, Underline, Undo2, Redo2, AlignLeft, AlignCenter, AlignRight, AlignJustify, Table2, ImagePlus, FilePlus, Trash2, ArrowUp, ArrowDown, Download, Send, PenLine, Save, Loader2, List, ListOrdered, Copy, Check, ZoomIn, ZoomOut } from 'lucide-react';
+import { ArrowLeft, Bold, Italic, Underline, Undo2, Redo2, AlignLeft, AlignCenter, AlignRight, AlignJustify, Table2, ImagePlus, FilePlus, Trash2, ArrowUp, ArrowDown, Download, Send, PenLine, Save, Loader2, List, ListOrdered, Copy, Check, ZoomIn, ZoomOut, Strikethrough, RemoveFormatting, Delete } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/hooks/useAuth';
 import { supabase } from '@/integrations/supabase/client';
 import { toast } from 'sonner';
+import { workspaceLabels, documentFonts, typeSizes } from './workspaceLabels';
 import { editorLabels } from './labels';
 import { editorDocx, editorPdf, sanitizeEditable } from '@/utils/editorFiles';
 import { encodeDraft, type EditorDraft } from '@/utils/editorModel';
@@ -47,12 +49,18 @@ function moveBlock(editor: Editor, direction: -1 | 1) {
   const nodes = Array.from({ length: parent.childCount }, (_, i) => parent.child(i));
   [nodes[index], nodes[otherIndex]] = [nodes[otherIndex], nodes[index]];
   const tr = editor.state.tr.replaceWith(start, start + parent.content.size, nodes);
-  editor.view.dispatch(tr); editor.commands.focus();
+  // Keep the caret in the moved block so repeated moves operate on the same text.
+  const target = start + nodes.slice(0, otherIndex).reduce((n, node) => n + node.nodeSize, 0);
+  const offset = $from.pos - $from.before(depth);
+  tr.setSelection(Selection.near(tr.doc.resolve(target + offset)));
+  editor.view.dispatch(tr.scrollIntoView());
+  editor.commands.focus();
 }
 export function DocumentEditor({ draft, notice, onClose, onPdf }: { draft: EditorDraft; notice?: string; onClose: () => void; onPdf: (file: File, send: boolean) => void }) {
   const { user } = useAuth();
   const { i18n } = useTranslation();
   const l = editorLabels(i18n.language);
+  const w = workspaceLabels(i18n.language);
   const [name, setName] = useState(draft.name);
   const [revision, setRevision] = useState(0);
   const [status, setStatus] = useState<'saved' | 'saving' | 'unsaved' | 'failed'>('unsaved');
@@ -119,10 +127,12 @@ export function DocumentEditor({ draft, notice, onClose, onPdf }: { draft: Edito
     reader.onerror = () => toast.error(l.imageError);
     reader.readAsDataURL(file);
   };
-  const select = (label: string, value: string, choices: string[], change: (value: string) => void) => <select aria-label={label} title={label} className="h-9 max-w-40 rounded-md border border-input bg-background text-foreground px-2 text-xs" value={value} onChange={e => change(e.target.value)}>{choices.map(v => <option key={v} value={v}>{v}</option>)}</select>;
-  return <div className="flex-1 flex flex-col min-w-0">
-    <div className="sticky top-0 z-40 bg-card border-b">
-      <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+  const select = (label: string, value: string, choices: string[], change: (value: string) => void) => <select aria-label={label} title={label} className="h-9 max-w-40 rounded-md border border-input bg-background text-foreground px-2 text-xs" value={value} onChange={e => change(e.target.value)}>{choices.map(v => <option key={v} value={v} style={label === l.font ? { fontFamily: v } : undefined}>{v}</option>)}</select>;
+  const selectedFamily = (editor.getAttributes('textStyle').fontFamily || 'Times New Roman').replace(/['"]/g, '');
+  return <div className="oz-document-workspace oz-draft">
+    <link rel="stylesheet" referrerPolicy="no-referrer" href="https://fonts.googleapis.com/css2?family=Arimo:wght@400;700&family=Cousine:wght@400;700&family=Inter:wght@400;700&family=Montserrat:wght@400;700&family=Noto+Sans:wght@400;700&family=Noto+Serif:wght@400;700&family=Open+Sans:wght@400;700&family=PT+Sans:wght@400;700&family=PT+Serif:wght@400;700&family=Roboto:wght@400;700&family=Tinos:wght@400;700&display=swap" />
+    <div className="oz-document-bar">
+      <div className="oz-edit-row oz-file-actions">
         {tool(l.back, ArrowLeft, async () => { const saved = await persist(); if (!saved) { toast.error(l.failed); return; } onClose(); })}
         <Input aria-label={l.name} value={name} onChange={e => setName(e.target.value)} className="w-40 sm:w-64" />
         <span role="status" className={`text-xs flex items-center gap-1 ${status === 'failed' ? 'text-destructive' : 'text-muted-foreground'}`}>{status === 'saving' ? <Loader2 className="w-3 h-3 animate-spin" /> : status === 'saved' ? <Check className="w-3 h-3" /> : null}{l[status]}</span>
@@ -132,11 +142,14 @@ export function DocumentEditor({ draft, notice, onClose, onPdf }: { draft: Edito
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void prepare('pdf', 'sign')} title={l.sign}><PenLine /><span className="hidden sm:inline">{l.sign}</span></Button>
         <Button size="sm" disabled={busy} onClick={() => void prepare('pdf', 'send')} title={l.send}>{busy ? <Loader2 className="animate-spin" /> : <Send />}<span className="hidden sm:inline">{l.send}</span></Button>
       </div>
-      <div className="flex flex-wrap gap-1 items-center px-3 pb-2 border-t pt-2">
+      <div className="oz-edit-row oz-draft-tools" role="group" aria-label={w.styling}>
         {tool(l.undo, Undo2, () => editor.chain().focus().undo().run(), false, !editor.can().undo())}{tool(l.redo, Redo2, () => editor.chain().focus().redo().run(), false, !editor.can().redo())}
-        {select(l.font, editor.getAttributes('textStyle').fontFamily || 'Times New Roman', ['Times New Roman', 'Arial', 'Calibri', 'Georgia', 'Verdana', 'Courier New'], v => editor.chain().focus().setFontFamily(v).run())}
-        {select(l.size, (editor.getAttributes('textStyle').fontSize || '14pt').replace('pt', ''), ['8','10','11','12','14','16','18','20','24','28','32','36','48','72'], v => editor.chain().focus().setFontSize(`${v}pt`).run())}
+        {select(l.font, selectedFamily, documentFonts.includes(selectedFamily) ? documentFonts : [selectedFamily, ...documentFonts], v => editor.chain().focus().setFontFamily(v).run())}
+        {select(l.size, (editor.getAttributes('textStyle').fontSize || '14pt').replace('pt', ''), typeSizes, v => editor.chain().focus().setFontSize(`${v}pt`).run())}
         {tool(l.bold, Bold, () => editor.chain().focus().toggleBold().run(), editor.isActive('bold'))}{tool(l.italic, Italic, () => editor.chain().focus().toggleItalic().run(), editor.isActive('italic'))}{tool(l.underline, Underline, () => editor.chain().focus().toggleUnderline().run(), editor.isActive('underline'))}
+        {tool(w.strike, Strikethrough, () => editor.chain().focus().toggleStrike().run(), editor.isActive('strike'))}
+        {tool(w.clearFormat, RemoveFormatting, () => editor.chain().focus().unsetAllMarks().run())}
+        {tool(w.deleteText, Delete, () => editor.chain().focus().deleteSelection().run(), false, editor.state.selection.empty)}
         <input type="color" aria-label={l.color} title={l.color} className="w-8 h-8 cursor-pointer bg-transparent" onChange={e => editor.chain().focus().setColor(e.target.value).run()} />
         {tool(l.left, AlignLeft, () => editor.chain().focus().setTextAlign('left').run())}{tool(l.center, AlignCenter, () => editor.chain().focus().setTextAlign('center').run())}{tool(l.right, AlignRight, () => editor.chain().focus().setTextAlign('right').run())}{tool(l.justify, AlignJustify, () => editor.chain().focus().setTextAlign('justify').run())}
         {select(l.spacing, String(editor.getAttributes('paragraph').lineHeight || '1.8'), ['1','1.15','1.5','1.8','2','2.5','3'], v => formatParagraph('lineHeight', v))}
@@ -155,7 +168,7 @@ export function DocumentEditor({ draft, notice, onClose, onPdf }: { draft: Edito
           const { from, to } = editor.state.selection;
           void navigator.clipboard.writeText(editor.state.doc.textBetween(from, to, '\n')).catch(() => toast.error(l.failed));
         }}>{l.copy}</Button>
-        {tool(l.zoom, ZoomOut, () => setZoom(v => Math.max(0.4, v - 0.1)))}<span className="text-xs w-10 text-center">{Math.round(zoom * 100)}%</span>{tool(l.zoom + ' +', ZoomIn, () => setZoom(v => Math.min(2, v + 0.1)))}
+        {tool(l.zoom + ' −', ZoomOut, () => setZoom(v => Math.max(0.4, v - 0.1)))}<span className="text-xs w-10 text-center">{Math.round(zoom * 100)}%</span>{tool(l.zoom + ' +', ZoomIn, () => setZoom(v => Math.min(2, v + 0.1)))}
       </div>
     </div>
     {notice && <div className="px-4 py-2 text-xs text-muted-foreground border-b bg-muted">{notice}</div>}
