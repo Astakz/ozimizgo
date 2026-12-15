@@ -33,5 +33,6 @@ export interface SignatureRequestPublic {
   status: string;
   expiresAt: string | null;
   createdAt: string;
+  signedAt?: string | null;
   pdfUrl: string | null;
 }

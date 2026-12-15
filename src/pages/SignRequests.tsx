@@ -14,6 +14,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
 import { useNavigate } from 'react-router-dom';
+import { signingUrl, copySigningLink } from '@/utils/signingLink';
 import { QRCodeSVG } from 'qrcode.react';
 
 interface SigReq {
@@ -54,24 +55,38 @@ export default function SignRequests() {
       .select('*')
       .order('created_at', { ascending: false });
     if (error) { toast.error('Не удалось загрузить'); console.error(error); }
-    else setItems((data || []) as any);
+    else setItems(data || []);
     setLoading(false);
   };
-  useEffect(() => { if (user) load(); }, [user]);
+  useEffect(() => {
+    if (!user) return;
+    void load();
+    const refresh = () => { if (!document.hidden) void load(); };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, [user]);
 
-  const copyLink = (token: string) => {
-    const url = `${window.location.origin}/sign/${token}`;
-    navigator.clipboard.writeText(url);
-    toast.success('Ссылка скопирована');
+  const withLink = (r: SigReq, action: (url: string) => void) => {
+    try {
+      action(signingUrl(r.token));
+    } catch (error) {
+      toast.error((error as Error).message);
+    }
   };
 
-  const openShare = (r: SigReq) => {
-    setShare({ url: `${window.location.origin}/sign/${r.token}`, title: r.title });
+  const copyLink = async (r: Pick<SigReq, 'title'>, url: string) => {
+    if (await copySigningLink(url)) {
+      toast.success('Ссылка скопирована');
+    } else {
+      setShare({ url, title: r.title });
+      toast.error('Выделите ссылку и скопируйте её вручную');
+    }
   };
 
   const downloadSigned = async (r: SigReq) => {
     if (!r.signed_file_path) { toast.error('Документ ещё не подписан'); return; }
-    const { data, error } = await supabase.storage.from('documents').createSignedUrl(r.signed_file_path, 300);
+    const { data, error } = await supabase.storage.from('documents')
+      .createSignedUrl(r.signed_file_path, 300, { download: `${r.title}.pdf` });
     if (error || !data?.signedUrl) { toast.error('Не удалось скачать'); return; }
     const a = document.createElement('a');
     a.href = data.signedUrl; a.download = `${r.title}.pdf`; a.target = '_blank';
@@ -85,8 +100,6 @@ export default function SignRequests() {
     setItems((s) => s.filter((x) => x.id !== r.id));
     toast.success('Удалено');
   };
-
-  const openLink = (r: SigReq) => window.open(`/sign/${r.token}`, '_blank');
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-background">
@@ -144,13 +157,13 @@ export default function SignRequests() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2 flex-wrap">
-                      <Button size="sm" variant="outline" onClick={() => copyLink(r.token)} className="rounded-xl">
+                      <Button size="sm" variant="outline" onClick={() => withLink(r, url => copyLink(r, url))} className="rounded-xl">
                         <Copy className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Ссылка</span>
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => openShare(r)} className="rounded-xl">
+                      <Button size="sm" variant="outline" onClick={() => withLink(r, url => setShare({ url, title: r.title }))} className="rounded-xl">
                         <LinkIcon className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Поделиться</span>
                       </Button>
-                      <Button size="sm" variant="outline" onClick={() => openLink(r)} className="rounded-xl">
+                      <Button size="sm" variant="outline" onClick={() => withLink(r, url => window.open(url, '_blank', 'noopener,noreferrer'))} className="rounded-xl">
                         <ExternalLink className="w-4 h-4 sm:mr-1" /><span className="hidden sm:inline">Открыть</span>
                       </Button>
                       {r.signed_file_path && (
@@ -184,8 +197,8 @@ export default function SignRequests() {
               {share && <QRCodeSVG value={share.url} size={180} level="M" />}
             </div>
             <div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-muted rounded-xl">
-              <Input readOnly value={share?.url || ''} className="border-0 bg-transparent text-xs font-mono h-8 p-0 focus-visible:ring-0" />
-              <Button size="sm" variant="ghost" onClick={() => share && (navigator.clipboard.writeText(share.url), toast.success('Скопировано'))}>
+              <Input readOnly aria-label="Ссылка для подписи" onFocus={e => e.target.select()} value={share?.url || ''} className="border-0 bg-transparent text-xs font-mono h-8 p-0 focus-visible:ring-0" />
+              <Button size="sm" variant="ghost" aria-label="Скопировать ссылку" onClick={() => share && copyLink(share, share.url)}>
                 <Copy className="w-4 h-4" />
               </Button>
             </div>

@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { Button } from '@/components/ui/button';
@@ -11,13 +11,14 @@ import { Upload, PenLine, Type, Calendar, Hash, Mail, Phone, CheckSquare, User, 
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { toast } from 'sonner';
+import { signingUrl, copySigningLink } from '@/utils/signingLink';
 import { loadPdf } from '@/utils/pdfjsLoader';
 import type { SignField, SignFieldType } from '@/types/sign';
 import { QRCodeSVG } from 'qrcode.react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 
-const FIELD_TYPES: { type: SignFieldType; label: string; icon: any; w: number; h: number }[] = [
+const FIELD_TYPES: { type: SignFieldType; label: string; icon: typeof PenLine; w: number; h: number }[] = [
   { type: 'signature', label: 'Signature', icon: PenLine, w: 180, h: 60 },
   { type: 'initials', label: 'Initials', icon: PenLine, w: 80, h: 40 },
   { type: 'name', label: 'Full name', icon: User, w: 200, h: 32 },
@@ -40,6 +41,14 @@ const EXPIRY_OPTIONS = [
 ];
 
 interface PageInfo { pageNum: number; canvas: HTMLCanvasElement; pdfWidth: number; pdfHeight: number; }
+
+function keepOnPage(field: SignField, page: PageInfo): SignField {
+  const w = Math.min(field.w, page.pdfWidth);
+  const h = Math.min(field.h, page.pdfHeight);
+  const x = Math.max(0, Math.min(field.x, page.pdfWidth - w));
+  const y = Math.max(0, Math.min(field.y, page.pdfHeight - h));
+  return { ...field, x, y, w, h };
+}
 
 export default function SignBuilder() {
   const { user } = useAuth();
@@ -74,7 +83,7 @@ export default function SignBuilder() {
         const vp = page.getViewport({ scale: RENDER_SCALE });
         const canvas = document.createElement('canvas');
         canvas.width = vp.width; canvas.height = vp.height;
-        await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport: vp } as any).promise;
+        await page.render({ canvas, canvasContext: canvas.getContext('2d')!, viewport: vp }).promise;
         const raw = page.getViewport({ scale: 1 });
         out.push({ pageNum: i, canvas, pdfWidth: raw.width, pdfHeight: raw.height });
       }
@@ -91,12 +100,15 @@ export default function SignBuilder() {
     const page = pages.find((p) => p.pageNum === pageNum);
     if (!spec || !page) return;
     const rect = target.getBoundingClientRect();
-    const scaleFactor = rect.width / page.canvas.width; // display px per canvas px
-    const pdfX = ((clientX - rect.left) / scaleFactor) / RENDER_SCALE;
-    const pdfY = ((clientY - rect.top) / scaleFactor) / RENDER_SCALE;
+    const pdfX = (clientX - rect.left) * page.pdfWidth / rect.width;
+    const pdfY = (clientY - rect.top) * page.pdfHeight / rect.height;
     setFields((prev) => [
       ...prev,
-      { id: crypto.randomUUID(), type, page: pageNum, x: Math.max(0, pdfX - spec.w / 2), y: Math.max(0, pdfY - spec.h / 2), w: spec.w, h: spec.h, required: true, label: spec.label },
+      keepOnPage({
+        id: crypto.randomUUID(), type, page: pageNum,
+        x: pdfX - spec.w / 2, y: pdfY - spec.h / 2, w: spec.w, h: spec.h,
+        required: true, label: spec.label,
+      }, page),
     ]);
   };
 
@@ -121,7 +133,7 @@ export default function SignBuilder() {
     preparedLoaded.current = true;
     void handleFile(prepared);
     navigate(location.pathname, { replace: true, state: null });
-  }, [location.state]);
+  }, [location.state, location.pathname, navigate]);
 
   const generateToken = () =>
     Array.from(crypto.getRandomValues(new Uint8Array(48)))
@@ -132,13 +144,18 @@ export default function SignBuilder() {
       toast.error('Add fields and title first');
       return;
     }
+    if (!fields.some(f => f.type === 'signature' || f.type === 'initials')) {
+      toast.error('Отметьте место для подписи на документе');
+      return;
+    }
     setLoading(true);
     try {
+      const token = generateToken();
+      const url = signingUrl(token);
       const id = crypto.randomUUID();
       const path = `${user.id}/sign/${id}.pdf`;
       const { error: upErr } = await supabase.storage.from('documents').upload(path, file, { contentType: 'application/pdf' });
       if (upErr) throw upErr;
-      const token = generateToken();
       const expSec = parseInt(expiry, 10);
       const expiresAt = expSec > 0 ? new Date(Date.now() + expSec * 1000).toISOString() : null;
       const { error } = await supabase.from('signature_requests').insert({
@@ -146,20 +163,25 @@ export default function SignBuilder() {
         original_file_path: path,
         page_count: pages.length, file_size: file.size,
         token, status: 'sent', expires_at: expiresAt,
-        fields: fields as any,
-      } as any);
-      if (error) throw error;
+        fields: fields.map(field => ({ ...field })),
+      });
+      if (error) {
+        await supabase.storage.from('documents').remove([path]);
+        throw error;
+      }
       await supabase.from('signature_audit').insert({ request_id: id, event: 'created' });
-      const url = `${window.location.origin}/sign/${token}`;
       setShareUrl(url);
       setShareOpen(true);
-    } catch (e: any) {
-      console.error(e);
-      toast.error(e?.message || 'Failed to create link');
+    } catch (error) {
+      const message = error && typeof error === 'object' && 'message' in error ? String(error.message) : '';
+      toast.error(message || 'Не удалось создать ссылку');
     } finally { setLoading(false); }
   };
 
-  const copyLink = () => { navigator.clipboard.writeText(shareUrl); toast.success('Link copied'); };
+  const copyLink = async () => {
+    if (await copySigningLink(shareUrl)) toast.success('Ссылка скопирована');
+    else toast.error('Выделите ссылку и скопируйте её вручную');
+  };
   const shareWA = () => window.open(`https://wa.me/?text=${encodeURIComponent('Please sign: ' + shareUrl)}`);
   const shareTG = () => window.open(`https://t.me/share/url?url=${encodeURIComponent(shareUrl)}&text=${encodeURIComponent('Please sign')}`);
   const shareEmail = () => window.open(`mailto:?subject=${encodeURIComponent('Signature request')}&body=${encodeURIComponent('Please sign: ' + shareUrl)}`);
@@ -241,12 +263,11 @@ export default function SignBuilder() {
                   onTapPlace={(e) => onTapPlace(e, p.pageNum)}
                   onRemove={removeField}
                   onMove={(id, dx, dy) => {
-                    setFields((prev) => prev.map((f) => f.id === id ? { ...f, x: f.x + dx, y: f.y + dy } : f));
+                    setFields((prev) => prev.map((f) => f.id === id ? keepOnPage({ ...f, x: f.x + dx, y: f.y + dy }, p) : f));
                   }}
                   onResize={(id, w, h) => {
-                    setFields((prev) => prev.map((f) => f.id === id ? { ...f, w, h } : f));
+                    setFields((prev) => prev.map((f) => f.id === id ? keepOnPage({ ...f, w, h }, p) : f));
                   }}
-                  renderScale={RENDER_SCALE}
                 />
               ))}
             </div>
@@ -268,8 +289,8 @@ export default function SignBuilder() {
               {shareUrl && <QRCodeSVG value={shareUrl} size={180} level="M" />}
             </div>
             <div className="flex items-center gap-2 p-3 bg-slate-100 dark:bg-muted rounded-xl">
-              <div className="flex-1 text-xs font-mono truncate">{shareUrl}</div>
-              <Button size="sm" variant="ghost" onClick={copyLink}><Copy className="w-4 h-4" /></Button>
+              <Input readOnly aria-label="Ссылка для подписи" value={shareUrl} onFocus={e => e.target.select()} className="min-w-0 flex-1 border-0 bg-transparent text-xs font-mono h-8 p-0" />
+              <Button size="sm" variant="ghost" aria-label="Скопировать ссылку" onClick={copyLink}><Copy className="w-4 h-4" /></Button>
             </div>
             <div className="grid grid-cols-3 gap-2">
               <Button variant="outline" onClick={shareWA} className="rounded-xl h-11"><MessageCircle className="w-4 h-4 mr-1" />WhatsApp</Button>
@@ -287,7 +308,7 @@ export default function SignBuilder() {
 }
 
 function PageCanvas({
-  info, fields, onDropField, onTapPlace, onRemove, onMove, onResize, renderScale,
+  info, fields, onDropField, onTapPlace, onRemove, onMove, onResize,
 }: {
   info: PageInfo;
   fields: SignField[];
@@ -296,7 +317,6 @@ function PageCanvas({
   onRemove: (id: string) => void;
   onMove: (id: string, dx: number, dy: number) => void;
   onResize: (id: string, w: number, h: number) => void;
-  renderScale: number;
 }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [displayW, setDisplayW] = useState(0);
@@ -316,8 +336,7 @@ function PageCanvas({
     return () => ro.disconnect();
   }, [info]);
 
-  const dispScale = displayW / info.canvas.width; // display px per canvas px
-  const pdfToDisp = dispScale * renderScale;
+  const pdfToDisp = displayW / info.pdfWidth;
 
   return (
     <Card className="rounded-2xl overflow-hidden shadow-md border-0">

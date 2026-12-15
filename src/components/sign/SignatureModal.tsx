@@ -24,6 +24,8 @@ interface Props {
   format?: 'svg' | 'png';
   /** Return type: object (default, richer) or string (legacy). */
   legacy?: boolean;
+  /** Keep the controls reachable in the public mobile signing flow. */
+  publicSigning?: boolean;
 }
 
 const THICKNESS_PRESETS = [
@@ -40,7 +42,7 @@ const COLORS = [
   { key: 'black',    label: 'Black',     value: '#111111' },
 ];
 
-export function SignatureModal({ open, onClose, onSave, format = 'svg', legacy = false }: Props) {
+export function SignatureModal({ open, onClose, onSave, format = 'svg', legacy = false, publicSigning = false }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // Strokes stored in CSS-pixel coordinates (device-independent)
   const [undoStack, setUndoStack] = useState<Point[][]>([]);
@@ -105,7 +107,7 @@ export function SignatureModal({ open, onClose, onSave, format = 'svg', legacy =
 
   const point = (e: React.PointerEvent): Point => {
     const rect = canvasRef.current!.getBoundingClientRect();
-    const pressure = (e as any).pressure && (e as any).pressure > 0 ? (e as any).pressure : 0.5;
+    const pressure = e.pressure > 0 ? e.pressure : 0.5;
     return [e.clientX - rect.left, e.clientY - rect.top, pressure];
   };
 
@@ -118,7 +120,7 @@ export function SignatureModal({ open, onClose, onSave, format = 'svg', legacy =
   const onMove = (e: React.PointerEvent) => {
     if (!current) return;
     // coalesced events for smoother capture
-    const evts: PointerEvent[] = (e.nativeEvent as any).getCoalescedEvents?.() ?? [e.nativeEvent];
+    const evts = e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent];
     const rect = canvasRef.current!.getBoundingClientRect();
     const pts: Point[] = evts.map((ev) => [ev.clientX - rect.left, ev.clientY - rect.top, ev.pressure && ev.pressure > 0 ? ev.pressure : 0.5]);
     setCurrent((s) => (s ? [...s, ...pts] : s));
@@ -190,11 +192,13 @@ export function SignatureModal({ open, onClose, onSave, format = 'svg', legacy =
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-w-2xl p-0 overflow-hidden">
+      <DialogContent className={publicSigning
+        ? 'max-w-2xl p-0 max-h-[95dvh] overflow-y-auto overflow-x-hidden'
+        : 'max-w-2xl p-0 overflow-hidden'}>
         <DialogHeader className="px-6 pt-6">
           <DialogTitle className="text-2xl">Your signature</DialogTitle>
         </DialogHeader>
-        <Tabs value={tab} onValueChange={setTab} className="px-6 pb-6">
+        <Tabs value={tab} onValueChange={setTab} className={publicSigning ? 'min-w-0 px-3 sm:px-6 pb-4' : 'px-6 pb-6'}>
           <TabsList className="grid grid-cols-3 w-full mb-4">
             <TabsTrigger value="draw"><PenLine className="w-4 h-4 mr-2" />Draw</TabsTrigger>
             <TabsTrigger value="type"><TypeIcon className="w-4 h-4 mr-2" />Type</TabsTrigger>
@@ -218,7 +222,7 @@ export function SignatureModal({ open, onClose, onSave, format = 'svg', legacy =
                   ))}
                 </div>
                 <div className="hidden sm:block w-px h-6 bg-border" />
-                <div className="flex items-center gap-1.5">
+                <div className={publicSigning ? 'flex flex-wrap items-center gap-1.5' : 'flex items-center gap-1.5'}>
                   {THICKNESS_PRESETS.map((p) => (
                     <button
                       key={p.key}
@@ -290,7 +294,7 @@ export function SignatureModal({ open, onClose, onSave, format = 'svg', legacy =
             )}
           </TabsContent>
 
-          <div className="flex justify-end gap-2 mt-6">
+          <div className={publicSigning ? 'sticky bottom-0 flex justify-end gap-2 mt-3 py-2 bg-background' : 'flex justify-end gap-2 mt-6'}>
             <Button variant="outline" onClick={onClose}>Cancel</Button>
             <Button onClick={handleSave} disabled={!hasContent} className="bg-gradient-to-r from-primary to-primary/80">
               <Check className="w-4 h-4 mr-1" />Apply signature
