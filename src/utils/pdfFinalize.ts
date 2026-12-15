@@ -1,4 +1,5 @@
-import { PDFDocument, StandardFonts, rgb, PDFFont } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb, PDFFont, pushGraphicsState, popGraphicsState, concatTransformationMatrix } from 'pdf-lib';
+import type { PDFDocumentProxy } from 'pdfjs-dist';
 import fontkit from '@pdf-lib/fontkit';
 import type { SignField, FieldValueMap } from '@/types/sign';
 
@@ -15,10 +16,12 @@ let fontCache: { regular: ArrayBuffer; bold: ArrayBuffer } | null = null;
 
 async function fetchFirst(urls: string[]): Promise<ArrayBuffer | null> {
   for (const url of urls) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 4000);
     try {
-      const res = await fetch(url);
+      const res = await fetch(url, { signal: controller.signal });
       if (res.ok) return await res.arrayBuffer();
-    } catch { /* try next */ }
+    } catch { /* try next */ } finally { clearTimeout(timeout); }
   }
   return null;
 }
@@ -63,6 +66,7 @@ function safeText(text: string, font: PDFFont): string {
 // Fields carry x, y, w, h in PDF-page space (points), page index (1-based).
 export async function finalizeSignedPdf(
   originalBytes: ArrayBuffer,
+  preview: PDFDocumentProxy,
   fields: SignField[],
   values: FieldValueMap,
   audit: {
@@ -80,19 +84,23 @@ export async function finalizeSignedPdf(
 
   for (const f of fields) {
     const page = pages[f.page - 1];
-    if (!page) continue;
+    if (!page) throw new Error('Signing page not found');
     const val = values[f.id];
     if (val == null || val === '') continue;
 
-    const pageHeight = page.getHeight();
-    // Convert top-left (y from top) to bottom-left (pdf-lib uses bottom-left)
+    // Map the visible page back to the source PDF. PDF.js already accounts
+    // for /Rotate, /CropBox and /UserUnit when building this viewport.
+    const viewport = (await preview.getPage(f.page)).getViewport({ scale: 1 });
+    const [ox, oy] = viewport.convertToPdfPoint(0, viewport.height);
+    const [xx, xy] = viewport.convertToPdfPoint(1, viewport.height);
+    const [yx, yy] = viewport.convertToPdfPoint(0, viewport.height - 1);
+    page.pushOperators(pushGraphicsState(), concatTransformationMatrix(xx - ox, xy - oy, yx - ox, yy - oy, ox, oy));
     const x = f.x;
-    const y = pageHeight - f.y - f.h;
+    const y = viewport.height - f.y - f.h;
 
-    if ((f.type === 'signature' || f.type === 'initials') && typeof val === 'string' && val.startsWith('data:image/png')) {
-      const base64 = val.split(',')[1];
-      const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-      const img = await pdf.embedPng(bytes);
+    if (f.type === 'signature' || f.type === 'initials') {
+      if (typeof val !== 'string' || !/^data:image\/(png|jpeg);base64,/.test(val)) throw new Error('Invalid signature image');
+      const img = val.startsWith('data:image/jpeg') ? await pdf.embedJpg(val) : await pdf.embedPng(val);
       const dims = img.scaleToFit(f.w, f.h);
       page.drawImage(img, {
         x: x + (f.w - dims.width) / 2,
@@ -118,6 +126,7 @@ export async function finalizeSignedPdf(
         maxWidth: f.w - 8,
       });
     }
+    page.pushOperators(popGraphicsState());
   }
 
   // Audit page
