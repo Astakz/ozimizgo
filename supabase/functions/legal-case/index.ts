@@ -112,6 +112,7 @@ Deno.serve(async (req) => {
         const charge = await meter.success();
         // Keep usage accounting. Do not copy source files, user answers or drafts to shared consultation history.
         const { error: failed } = await db.from('ai_consultations').insert({
+          id: charge.id,
           user_id: user.id,
           question: '[LEGAL] ' + input.mode,
           answer: input.action,

@@ -249,6 +249,7 @@ RULES:
         : (question || "(құжатты талдау)");
 
     await supabase.from("ai_consultations").insert({
+      id: result.id,
       user_id: user.id,
       question: logQuestion,
       answer,

@@ -21,7 +21,7 @@ create function auth.uid() returns uuid language sql as $$select nullif(current_
 create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb,created_at timestamptz default now(),last_sign_in_at timestamptz,deleted_at timestamptz);
 create table public.profiles(user_id uuid primary key,name text, full_name text,email text, ai_daily_limit integer,ai_unlimited_access boolean, ai_unlimited_expires_at timestamptz,ai_updated_at timestamptz,blocked_at timestamptz,blocked_until timestamptz,blocked_reason text);
 create table public.user_roles(user_id uuid,role text);
-create table public.ai_consultations(user_id uuid, question text,answer text,document_excerpt text,created_at timestamptz);
+create table public.ai_consultations(id uuid primary key default gen_random_uuid(),user_id uuid, question text,answer text,document_excerpt text,created_at timestamptz default now());
 create table storage.objects(id text);create table public.documents(id int);alter table public.documents enable row level security;
 grant all on public.documents to authenticated; create policy existing on public.documents for all to authenticated using(true) with check(true);
 alter table public.profiles add column nickname text;
@@ -30,7 +30,14 @@ create table public.signature_requests(id uuid,owner_id uuid,title text,page_cou
 insert into public.invite_codes(code,is_used,disabled) values('fixture',false,false);
 insert into auth.users(id,email) values('${admin}','admin@demo.test'),('${member}','member@demo.test');
 insert into public.user_roles values ('${admin}','admin'); insert into public.documents values(1);`);
+  const legacyConsultation = "insert into public.ai_consultations(user_id,question,answer) values($1,'[LEGAL] test','draft')";
+  await db.query(legacyConsultation, [admin]);
   await db.exec(fs.readFileSync('supabase/migrations/20261216071500_admin_controls.sql', 'utf8'));
+  await db.query(legacyConsultation, [admin]);
+  await db.exec(fs.readFileSync('supabase/migrations/20261216120500_admin_usage_compat.sql', 'utf8'));
+  await db.query(legacyConsultation, [admin]);
+  await change(admin);
+  assert.equal((await rpc('profile', {}, admin)).user.used.generation, 3);
   await change(member);
   await db.exec('set role authenticated');
   await assert.rejects(rpc('list'));
@@ -78,6 +85,7 @@ insert into public.user_roles values ('${admin}','admin'); insert into public.do
   assert.equal((await ai('charge', first.id, 120)).remaining, 380);
   await ai('charge', first.id, 60);
   await ai('success', first.id);
+  await db.query("insert into public.ai_consultations(id,user_id,question) values ($1,$2,'[LEGAL] test')", [first.id, member]);
   assert.equal((await ai('start')).error, 'daily');
   const account = (await rpc('profile')).user;
   assert.equal((await rpc('profile')).week.length, 7);
