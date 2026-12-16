@@ -88,7 +88,7 @@ export function CaseReport({ input, result }: { input: Input; result: Report }) 
     if (!s) return '';
     if (s.file < 0) return s.part ? t('user') + ' · ' + s.part : t('user');
     const name = input.files[s.file].name;
-    return name + ' · ' + t(/\.docx$/i.test(name) ? 'part' : 'page') + ' ' + s.part +
+    return name + ' · ' + t(/\.(docx|xlsx|txt|csv)$/i.test(name) ? 'part' : 'page') + ' ' + s.part +
       (s.method === 'corrected' ? ' · ' + t('changed') : s.method === 'ocr' ? ' · OCR' : '');
   };
   const basis = (ids: string[]) =>
@@ -150,7 +150,7 @@ export function CaseReport({ input, result }: { input: Input; result: Report }) 
   }
   return (
     <div className='space-y-3'>
-      <Section t={t} title={t('overview')} icon={FileSearch} open>
+      <Section t={t} title={t('overview')} icon={FileSearch} open={!result.hearing}>
         {provisional(result.overview, !lawGap && planVerified, lang)}
         {!!result.gaps.length &&
           pair(
@@ -167,7 +167,7 @@ export function CaseReport({ input, result }: { input: Input; result: Report }) 
         )}
       </Section>
       {!!input.files.length && (
-        <Section t={t} title={t('findings')} icon={ListChecks} open={input.mode === 'court'}>
+        <Section t={t} title={t('findings')} icon={ListChecks} open={!result.hearing && input.mode === 'court'}>
           <dl className='divide-y'>
             {fields.map((f, i) => {
               const matching = result.facts.filter((a) =>
@@ -264,7 +264,7 @@ export function CaseReport({ input, result }: { input: Input; result: Report }) 
           );
         })}
       </Section>
-      <Section t={t} title={t('plan')} icon={Scale} open>
+      <Section t={t} title={t('plan')} icon={Scale} open={!result.hearing}>
         <h4 className='font-semibold text-base'>{result.strategy.document}</h4>
         <p className='mt-1'>{provisional(result.strategy.why, planVerified, lang)}</p>
         {pair(t('basis'), basis(result.strategy.basis))}

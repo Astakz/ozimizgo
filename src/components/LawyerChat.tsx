@@ -1,50 +1,68 @@
 import { useAccess } from '@/components/admin/context';
 import { reached } from '@/components/admin/control';
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, type ReactNode, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
+  ArrowUp,
   BookOpen,
   Check,
   ChevronDown,
-  CircleHelp,
   FileSearch,
   FileText,
   FolderOpen,
   Gavel,
   GitCompareArrows,
+  Info,
   Languages,
   Loader2,
   type LucideIcon,
   MessageSquareText,
+  Paperclip,
   PenLine,
-  Plus,
+  RotateCcw,
   Save,
   Scale,
-  Send,
   ShieldAlert,
+  SlidersHorizontal,
+  Square,
+  SquarePen,
+  X,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { useAuth } from '@/hooks/useAuth';
 import {
-  type Input,
   inputSchema,
   type Language,
   languages,
-  type LegalDocument,
-  maxFiles,
   type Mode,
   modes,
-  type Result,
   type SourceFile,
 } from '../../supabase/functions/legal-case/schema';
 import { ask, list, restore, save, toDocument } from './legal/data';
 import { locale, type T } from './legal/labels';
-import { readFile } from './legal/reader';
-import { Materials } from './legal/Materials';
-import { CaseReport } from './legal/Report';
+import { accepted, readFile } from './legal/reader';
+import { Attachment } from './legal/Materials';
+import { ChatReply, Mark } from './legal/ChatReply';
+import {
+  type Action,
+  copy,
+  fileLimit,
+  needsCheck,
+  nextTurn,
+  requestAction,
+  restoreTurns,
+  type Turn,
+} from './legal/conversation';
 
 const Draft = lazy(() => import('./legal/Draft'));
 const icons: Record<Mode, LucideIcon> = {
@@ -58,18 +76,6 @@ const icons: Record<Mode, LucideIcon> = {
   compare: GitCompareArrows,
   consult: MessageSquareText,
 };
-const initial = (language: Language, mode: Mode = 'court'): Input => ({
-  language,
-  mode,
-  files: [],
-  answers: [],
-  note: '',
-  target: language === 'kk' ? 'ru' : 'kk',
-  action: 'review',
-});
-const needsCheck = (files: SourceFile[]) =>
-  files.some((f) => f.pages.some((p) => p.method === 'ocr' || p.method === 'corrected'));
-const modeLimit = (mode: Mode) => mode === 'translate' ? 1 : mode === 'compare' ? 2 : maxFiles;
 function SavedList(
   { owner, t, open, fail }: { owner: string; t: T; open: (name: string) => void; fail: string },
 ) {
@@ -126,6 +132,8 @@ function SavedList(
 }
 
 interface LawyerChatProps {
+  title: string;
+  usage: ReactNode;
   usedToday: number;
   dailyLimit: number;
   unlimited: boolean;
@@ -136,451 +144,734 @@ export function LawyerChat(props: LawyerChatProps) {
   return user ? <Workspace key={user.id} {...props} owner={user.id} /> : null;
 }
 function Workspace(
-  { usedToday, dailyLimit, unlimited, onUsageChange, owner }: LawyerChatProps & { owner: string },
+  { title, usage, usedToday, dailyLimit, unlimited, onUsageChange, owner }: LawyerChatProps & {
+    owner: string;
+  },
 ) {
-  const { i18n } = useTranslation();
+  const { i18n, t: translate } = useTranslation();
   const lang = languages.find((l) => i18n.language.startsWith(l)) ?? 'ru';
   const { t, error } = locale(lang);
-  const [input, setInput] = useState<Input>(() => initial(lang));
+  const say = copy(lang);
+  const { access, refresh } = useAccess()!;
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [message, setMessage] = useState('');
+  const [picked, setPicked] = useState<SourceFile[]>([]);
   const [reviewed, setReviewed] = useState(false);
-  const [result, setResult] = useState<Result>();
-  const [doc, setDoc] = useState<LegalDocument>();
-  const [answer, setAnswer] = useState('');
+  const [mode, setMode] = useState<Mode>('consult');
+  const [target, setTarget] = useState<Language>(lang === 'kk' ? 'ru' : 'kk');
   const [busy, setBusy] = useState('');
-  const [problem, setProblem] = useState('');
+  const [pending, setPending] = useState<Turn>();
+  const [failure, setFailure] = useState('');
+  const [retry, setRetry] = useState<Action>();
+  const [saved, setSaved] = useState(false);
   const [library, setLibrary] = useState(false);
-  const [dirty, setDirty] = useState(false);
-  const [edited, setEdited] = useState(false);
-  const [stored, setStored] = useState(false);
-  const [mobileMenu, setMobileMenu] = useState(false);
-  const [revision, setRevision] = useState(0);
-  const current = useRef<AbortController>();
-  const output = useRef<HTMLDivElement>(null);
-  const next = useRef<HTMLDivElement>(null);
-  const { mode, files } = input;
-  const report = result?.report;
-  const question = report?.question;
-  const {access,refresh} = useAccess()!;
-  const atLimit = (!unlimited && usedToday >= dailyLimit) || reached(access,'monthly') ||
-    reached(access,'total') || reached(access,'tokens');
-  const unavailable = (action:Input['action']) => atLimit ||
-    (action==='draft' ? reached(access,'generation') : input.files.length>0 && reached(access,'analysis'));
-  const hasContent = !!(files.length || input.note.trim() || result);
-  const ready = !needsCheck(files) || reviewed;
-  useEffect(() => () => current.current?.abort(), []);
-  const clearReport = () => {
-    setEdited(false);
-    setResult(undefined);
-    setDoc(undefined);
-    setAnswer('');
-    setStored(false);
-    setRevision((r) => r + 1);
+  const [drag, setDrag] = useState(false);
+  const [privacy, setPrivacy] = useState(false);
+  const [epoch, setEpoch] = useState(0);
+  const [far, setFar] = useState(false);
+  const controller = useRef<AbortController>();
+  const box = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const thread = useRef<HTMLDivElement>(null);
+  const tail = useRef<HTMLDivElement>(null);
+  const latest = turns[turns.length - 1];
+  const current = latest?.input;
+  const report = latest?.result?.report;
+  const active = !!turns.length || !!pending;
+  const hasChanges = !!(picked.length || message.trim() || (!saved && latest));
+  const total = (current?.files.length ?? 0) + picked.length;
+  const askOCR = needsCheck(picked);
+  const atLimit = (!unlimited && usedToday >= dailyLimit) || reached(access, 'monthly') ||
+    reached(access, 'total') || reached(access, 'tokens');
+  const unavailable = (action: Action) =>
+    atLimit ||
+    (action === 'draft' ? reached(access, 'generation') : total > 0 && reached(access, 'analysis'));
+  const waiting = report?.question && mode === current?.mode;
+  const nextAction = waiting
+    ? current.action
+    : requestAction(message, !!report && !picked.length && mode === current?.mode);
+  const hasText = !!message.trim();
+  const canSend = !busy &&
+    (hasText || picked.length > 0 ||
+      !!(latest && total && (mode === 'translate' || (mode !== current.mode && mode !== 'consult')))) &&
+    (!askOCR || reviewed) && !unavailable(nextAction);
+  const titleNew = say('Жаңа чат', 'Новый чат', 'New chat');
+  const attach = say('Құжат тіркеу', 'Прикрепить документ', 'Attach document');
+  const send = say('Жіберу', 'Отправить', 'Send');
+  const tools = say('Құралдар', 'Инструменты', 'Tools');
+  const thinking = say('Ойланып жатырмын', 'Обдумываю ответ', 'Thinking');
+  const showFiles = () => picker.current?.click();
+  const clearError = () => {
+    setFailure('');
+    setRetry(undefined);
   };
-  const scroll = (target: 'top' | 'next') =>
-    requestAnimationFrame(() => {
-      (target === 'top' ? output : next).current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
-  const reset = () => {
-    if (dirty && !window.confirm(t('reset'))) return;
-    setInput(initial(lang));
-    clearReport();
-    setDirty(false);
-    setReviewed(false);
-    setLibrary(false);
-    setProblem('');
-    setMobileMenu(false);
+  const scrollEnd = () => {
+    if (thread.current) thread.current.scrollTop = thread.current.scrollHeight;
   };
-  const modify = (patch: Partial<Input>) => {
-    if (result && !window.confirm(t('invalidate'))) return false;
-    if (result) clearReport();
-    setInput((prev) => ({ ...prev, ...patch, action: 'review' }));
-    setDirty(true);
-    setProblem('');
-    if (patch.files) setReviewed(false);
-    return true;
-  };
-  const select = (m: Mode) => {
-    setMobileMenu(false);
-    if (m !== mode) {
-      if (files.length > modeLimit(m)) {
-        setLibrary(false);
-        setProblem(error(m === 'translate' ? 'one' : 'two'));
-        return;
-      }
-      if (!modify({ mode: m })) return;
+  useEffect(() => () => controller.current?.abort(), []);
+  useLayoutEffect(() => {
+    if (!box.current) return;
+    box.current.style.height = 'auto';
+    box.current.style.height = Math.min(145, box.current.scrollHeight) + 'px';
+  }, [message, active, mode]);
+  useLayoutEffect(() => {
+    if (pending || failure) scrollEnd();
+    else if (turns.length && thread.current && tail.current) {
+      const pane = thread.current;
+      const top = tail.current.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+      pane.scrollTop += top - 24;
     }
+  }, [pending, turns.length, epoch, failure]);
+  function reset() {
+    if (busy || (hasChanges && !window.confirm(t('reset')))) return;
+    setTurns([]);
+    setMessage('');
+    setPicked([]);
+    setReviewed(false);
+    setMode('consult');
+    setSaved(false);
+    clearError();
     setLibrary(false);
-  };
-  async function execute(title: string, job: (signal: AbortSignal) => Promise<void>) {
-    if (current.current) return;
-    const ctl = new AbortController();
-    current.current = ctl;
-    setProblem('');
-    setBusy(title);
+    setEpoch((n) => n + 1);
+    setFar(false);
+    requestAnimationFrame(() => box.current?.focus());
+  }
+  async function perform(label: string, work: (signal: AbortSignal) => Promise<void>, again?: Action) {
+    if (controller.current) return;
+    const c = new AbortController();
+    controller.current = c;
+    clearError();
+    setBusy(label);
     try {
-      await job(ctl.signal);
-    } catch (err) {
-      if (!ctl.signal.aborted) {
-        const message = error(err);
-        setProblem(message);
-        toast.error(message);
+      await work(c.signal);
+    } catch (e) {
+      if (!c.signal.aborted) {
+        setFailure(error(e));
+        if (again) setRetry(again);
       }
     } finally {
-      refresh();
-      if (current.current === ctl) {
+      if (controller.current === c) {
+        controller.current = undefined;
         setBusy('');
-        current.current = undefined;
+        setPending(undefined);
+        refresh();
       }
     }
   }
-  function upload(added: File[]) {
-    if (added.length + files.length > modeLimit(mode)) {
-      setProblem(error(mode === 'compare' ? 'two' : mode === 'translate' ? 'one' : 'size'));
+  function stop() {
+    controller.current?.abort();
+    controller.current = undefined;
+    setBusy('');
+    setPending(undefined);
+    refresh();
+  }
+  function choose(m: Mode) {
+    if (busy) return;
+    if (m === 'translate' && message.trim()) {
+      setFailure(
+        say(
+          'Аудармаға көшу үшін мәтінді алып тастаңыз.',
+          'Перед переводом уберите текст сообщения.',
+          'Clear the message before translating.',
+        ),
+      );
       return;
     }
-    if (result && !window.confirm(t('invalidate'))) return;
-    execute(t('read'), async (signal) => {
+    if (total > fileLimit(m)) {
+      setFailure(error(m === 'translate' ? 'one' : 'two'));
+      return;
+    }
+    setMode(m);
+    clearError();
+    if (!total && (m === 'translate' || m === 'compare' || m === 'contract' || m === 'court')) showFiles();
+    else requestAnimationFrame(() => box.current?.focus());
+  }
+  function add(files: File[]) {
+    if (!files.length || busy) return;
+    clearError();
+    if (total + files.length > fileLimit(mode)) {
+      setFailure(error(mode === 'translate' ? 'one' : mode === 'compare' ? 'two' : 'size'));
+      return;
+    }
+    void perform(t('read'), async (signal) => {
       const batch: SourceFile[] = [];
-      for (const file of added) {
+      for (const file of files) {
         try {
           batch.push(
-            await readFile(file, (p, total, ocr) => {
-              if (!signal.aborted) {
-                setBusy(t(ocr ? 'ocr' : 'read') + ' · ' + file.name + ' · ' + p + '/' + total);
-              }
+            await readFile(file, (n, count, ocr) => {
+              if (!signal.aborted) setBusy(t(ocr ? 'ocr' : 'read') + ' · ' + n + '/' + count);
             }, signal),
           );
         } catch (e) {
-          if (e instanceof Error && ['size', 'type', 'ocr'].includes(e.message)) throw e;
+          if (e instanceof Error && ['ocr', 'size', 'type', 'limit', 'unreadable'].includes(e.message)) {
+            throw e;
+          }
           throw Error('unreadable');
         }
       }
       signal.throwIfAborted();
-      clearReport();
+      setPicked((prev) => [...prev, ...batch]);
       setReviewed(false);
-      setDirty(true);
-      setInput((prev) => ({ ...prev, files: [...files, ...batch], action: 'review' }));
     });
   }
-  function analyze(action: Input['action'], follow = false) {
-    if (!ready) {
-      setProblem(t('checkOCR'));
-      return;
-    }
+  function submit(action: Action = nextAction) {
+    if (busy || controller.current) return;
     if (unavailable(action)) {
-      setProblem(error('limit'));
+      setFailure(error('limit'));
       return;
     }
-
-    const updated: Input = {
-      ...input,
-      action,
-      language: lang,
-      note: mode === 'translate' ? '' : input.note,
-      answers: mode === 'translate'
-        ? []
-        : follow
-        ? [...input.answers, { question: question || t('follow'), answer: answer.trim() }]
-        : input.answers,
-    };
-    const checked = inputSchema.safeParse(updated);
-    if (!checked.success) {
-      const message = error(
-        checked.error.issues.find((issue) => issue.code === 'custom')?.message ?? 'invalid',
+    if (askOCR && !reviewed) {
+      setFailure(t('checkOCR'));
+      return;
+    }
+    if (mode === 'translate' && hasText) {
+      setFailure(
+        say(
+          'Аудару үшін файлды ғана жіберіңіз.',
+          'Для перевода отправьте только файл.',
+          'Send the file alone to translate it.',
+        ),
       );
-      setProblem(message);
-      toast.error(message);
       return;
     }
-    if (doc && edited && action !== 'prepare' && !window.confirm(t('invalidate'))) return;
-    execute(t('read'), async (signal) => {
-      const response = await ask(checked.data, signal, (stage, p, total) => {
-        if (!signal.aborted) setBusy(t(stage) + (p ? ' · ' + p + '/' + total : ''));
+    const turn = nextTurn({
+      previous: latest,
+      mode,
+      target,
+      language: lang,
+      added: picked,
+      text: message,
+      action,
+    });
+    const validated = inputSchema.safeParse(turn.input);
+    if (!validated.success) {
+      setFailure(error(validated.error.issues.find((i) => i.code === 'custom')?.message ?? 'invalid'));
+      return;
+    }
+    turn.input = validated.data;
+    setPending(turn);
+    void perform(thinking, async (signal) => {
+      const response = await ask(turn.input, signal, (stage, n, count) => {
+        if (!signal.aborted) setBusy(t(stage) + (n ? ' · ' + n + '/' + count : ''));
       });
       signal.throwIfAborted();
-      const fresh = response.result;
-      if (!follow && action === 'draft' && fresh.report && report?.hearing && lang === input.language) {
-        fresh.report.hearing = report.hearing;
-      }
-      setInput(checked.data);
-      setResult(fresh);
-      setAnswer('');
-      setDirty(true);
-      setStored(false);
-      if (action !== 'prepare' || follow || !doc) {
-        setDoc(toDocument(checked.data, fresh, t('translation')));
-        setEdited(false);
-      }
-      setRevision((r) => r + 1);
+      const document = toDocument(turn.input, response.result, locale(turn.input.language).t('translation'));
+      const context = turn.input.mode === 'translate' && current
+        ? { ...turn.input, note: current.note, answers: current.answers }
+        : turn.input;
+      setTurns((prev) => [...prev, { ...turn, input: context, result: response.result, document }]);
+      setMessage('');
+      setPicked([]);
+      setReviewed(false);
+      setSaved(false);
+      if (mode === 'translate') setMode('consult');
       onUsageChange(response.used);
-      scroll(
-        response.result.report?.question || response.result.report?.draft || response.result.translation
-          ? 'next'
-          : 'top',
-      );
+    }, action);
+  }
+  function saveChat() {
+    if (!current) return;
+    void perform(t('save'), async (signal) => {
+      const withDoc = [...turns].reverse().find((turn) => turn.document && !turn.document.translation);
+      await save({
+        owner,
+        version: 1,
+        input: current,
+        result: latest.result,
+        document: latest.document ?? withDoc?.document,
+        reviewed: true,
+      });
+      signal.throwIfAborted();
+      setSaved(true);
+      toast.success(t('stored'), { position: 'top-center', duration: 1600 });
     });
   }
   function open(name: string) {
-    if (dirty && !window.confirm(t('reset'))) return;
-    execute(t('read'), async (signal) => {
-      const state = await restore(owner, name);
+    if (hasChanges && !window.confirm(t('reset'))) return;
+    setLibrary(false);
+    void perform(t('read'), async (signal) => {
+      const data = await restore(owner, name);
       signal.throwIfAborted();
-      setInput(state.input);
-      setDoc(state.document);
-      setResult(state.result);
-      setReviewed(state.reviewed);
-      setAnswer('');
-      setDirty(false);
-      setEdited(!!state.document);
-      setStored(true);
-      setLibrary(false);
-      setRevision((r) => r + 1);
-      scroll('top');
-    });
-  }
-  function storeCase() {
-    execute(t('save'), async (signal) => {
-      await save({ version: 1, owner, input, reviewed, result, document: doc });
-      signal.throwIfAborted();
-      setStored(true);
-      setDirty(false);
-      toast.success(t('stored'));
+      setEpoch((i) => i + 1);
+      setMode(data.input.mode === 'translate' ? 'consult' : data.input.mode);
+      setTarget(data.input.target);
+      if (data.result || data.document) {
+        setTurns(restoreTurns(data.input, data.result, data.document));
+        setPicked([]);
+        setMessage('');
+      } else {
+        setTurns([]);
+        setPicked(data.input.files);
+        setMessage(data.input.note);
+      }
+      setSaved(true);
+      setReviewed(data.reviewed);
     });
   }
 
-  const Active = library ? FolderOpen : icons[mode];
-  const saveButton = (
-    <Button
-      type='button'
-      variant='outline'
-      size='sm'
-      onClick={storeCase}
-      disabled={!!busy || !hasContent || (stored && !dirty)}
-    >
-      {stored && !dirty ? <Check className='size-4' /> : <Save className='size-4' />}
-      {t(stored && dirty ? 'newCopy' : 'save')}
-    </Button>
+  const placeholder = waiting
+    ? t('answer')
+    : mode === 'translate'
+    ? say('Аударылатын файлды таңдаңыз', 'Выберите файл для перевода', 'Select a file to translate')
+    : picked.length
+    ? say(
+      'Құжатты жіберіңіз немесе сұрақ қосыңыз…',
+      'Отправьте документ или добавьте вопрос…',
+      'Send the document or add a question…',
+    )
+    : mode !== 'consult'
+    ? t(mode) + '…'
+    : active
+    ? say('Хабарлама жазыңыз…', 'Напишите сообщение…', 'Write a message…')
+    : say(
+      'Сұрағыңызды жазыңыз немесе құжат тіркеңіз…',
+      'Задайте вопрос или прикрепите документ…',
+      'Ask a question or attach a document…',
+    );
+  const starters: [Mode, string][] = [
+    ['consult', say('Құжатты талдау', 'Разобрать документ', 'Review a document')],
+    ['response', say('Қарсылық жазу', 'Составить возражение', 'Draft an objection')],
+    ['contract', t('contract')],
+  ];
+  function sent(turn: Turn) {
+    return (
+      <div className='lc-out'>
+        {!!turn.added.length && (
+          <div className='lc-files'>
+            {turn.added.map((file, i) => <Attachment key={i} file={file} language={lang} />)}
+          </div>
+        )}
+        {turn.text && <p>{turn.text}</p>}
+      </div>
+    );
+  }
+  const working = busy && (
+    <div className='lc-working' role='status'>
+      <Mark thinking />
+      <span>{busy}</span>
+      <i aria-hidden='true'>
+        <b />
+        <b />
+        <b />
+      </i>
+    </div>
   );
+  const disabled = !!busy;
+  const modeLabel = mode === 'consult' ? tools : t(mode);
   return (
-    <div className='grid items-start gap-4 lg:grid-cols-[270px_minmax(0,1fr)] lg:gap-6'>
-      <aside className='min-w-0 rounded-2xl border bg-card p-2 shadow-sm lg:sticky lg:top-24 lg:p-3'>
-        <button
-          type='button'
-          disabled={!!busy}
-          className='flex w-full items-center gap-2 p-2 text-left font-semibold lg:hidden'
-          aria-expanded={mobileMenu}
-          onClick={() => setMobileMenu(!mobileMenu)}
-        >
-          <Active className='size-5 shrink-0 text-primary' />
-          <span className='flex-1'>{t(library ? 'saved' : mode)}</span>
-          <ChevronDown className='size-4' />
-        </button>
-        <nav aria-label={t('service')} className={(mobileMenu ? 'block' : 'hidden') + ' space-y-1 lg:block'}>
-          <p className='px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground'>
-            {t('service')}
-          </p>
-          {modes.map((m) => {
-            const Icon = icons[m];
-            return (
-              <button
-                type='button'
-                key={m}
-                disabled={!!busy}
-                aria-pressed={!library && m === mode}
-                onClick={() => select(m)}
-                className='flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary'
-              >
-                <Icon className='size-[18px] shrink-0' />
-                {t(m)}
-              </button>
-            );
-          })}
-          <div className='mt-2 border-t pt-2'>
+    <div
+      className={'lc-work' + (active ? ' has-chat' : '')}
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes('Files')) {
+          e.preventDefault();
+          setDrag(true);
+        }
+      }}
+      onDragLeave={(e) => {
+        if (!(e.relatedTarget instanceof Node) || !e.currentTarget.contains(e.relatedTarget)) {
+          setDrag(
+            false,
+          );
+        }
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        setDrag(false);
+        add(Array.from(e.dataTransfer.files));
+      }}
+    >
+      <div className='lc-bar layout-width'>
+        <div className='lc-identity'>
+          <h1>{title}</h1>
+          {usage}
+        </div>
+        <div className='lc-controls'>
+          {latest && (
             <button
-              disabled={!!busy}
-              aria-pressed={library}
-              className='flex w-full items-center gap-3 rounded-xl p-3 text-left text-sm font-semibold hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary'
-              onClick={() => {
-                setLibrary(true);
-                setProblem('');
-                setMobileMenu(false);
-              }}
+              className='lc-action'
+              aria-label={saved ? t('stored') : t('save')}
+              title={saved ? t('stored') : t('save')}
+              disabled={disabled || saved}
+              onClick={saveChat}
             >
-              <FolderOpen className='size-5' />
-              {t('saved')}
+              {saved ? <Check size={17} /> : <Save size={17} />}
+              <span>{saved ? t('stored') : t('save')}</span>
+            </button>
+          )}
+          <button
+            className='lc-action'
+            aria-label={t('saved')}
+            title={t('saved')}
+            disabled={disabled}
+            onClick={() => setLibrary(true)}
+          >
+            <FolderOpen size={18} />
+            <span>{t('saved')}</span>
+          </button>
+          <button
+            className='lc-action lc-new'
+            aria-label={titleNew}
+            title={titleNew}
+            disabled={disabled}
+            onClick={reset}
+          >
+            <SquarePen size={16} />
+            <span>{titleNew}</span>
+          </button>
+        </div>
+      </div>
+
+      {active && (
+        <div
+          className='lc-thread'
+          ref={thread}
+          role='log'
+          aria-label={title}
+          aria-live='polite'
+          onScroll={(e) => {
+            const node = e.currentTarget;
+            setFar(node.scrollHeight - node.scrollTop - node.clientHeight > 360);
+          }}
+        >
+          <div className='lc-width'>
+            {turns.map((turn, index) => (
+              <div key={epoch + '-' + index} className='lc-turn'>
+                {turn.previousQuestion && (
+                  <div className='lc-answer'>
+                    <Mark />
+                    <p>{turn.previousQuestion}</p>
+                  </div>
+                )}
+                {sent(turn)}
+                {(turn.result || turn.document) && (
+                  <div className='lc-answer' ref={index === turns.length - 1 ? tail : undefined}>
+                    <Mark />
+                    <div className='lc-answer-body'>
+                      <ChatReply turn={turn} first={index === 0 || !!turn.previousQuestion} />
+                      {turn.document && (
+                        <Suspense fallback={<Loader2 className='animate-spin' />}>
+                          <fieldset className='min-w-0' disabled={disabled}>
+                            <Draft
+                              doc={turn.document}
+                              lang={turn.input.language}
+                              ui={lang}
+                              files={turn.input.files.map((f) => f.name)}
+                              update={(document) => {
+                                setTurns((all) =>
+                                  all.map((a, i) =>
+                                    i === index ? { ...a, document } : a
+                                  )
+                                );
+                                setSaved(false);
+                              }}
+                            />
+                          </fieldset>
+                        </Suspense>
+                      )}
+                      {index === turns.length - 1 && turn.result?.report && !turn.result.report.question &&
+                        mode === current.mode && !pending && !picked.length && !hasText &&
+                        (
+                          <div className='lc-suggestions'>
+                            {!turn.document && (
+                              <button
+                                disabled={disabled || unavailable('draft')}
+                                onClick={() => submit('draft')}
+                              >
+                                <PenLine />
+                                {t('draft')}
+                              </button>
+                            )}
+                            {!turn.result.report.hearing && (
+                              <button
+                                disabled={disabled || unavailable('prepare')}
+                                onClick={() => submit('prepare')}
+                              >
+                                <Gavel />
+                                {t('hearing')}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+            {pending && sent(pending)}
+            {working}
+          </div>
+        </div>
+      )}
+
+      <div className='lc-dock'>
+        <div className='lc-width'>
+          {!active && (
+            <>
+              <div className='lc-intro'>
+                <Mark />
+                <h2>{say('Қалай көмектесейін?', 'Чем могу помочь?', 'How can I help?')}</h2>
+                <p>
+                  {say(
+                    'Құжат жіберіңіз. Кімнен келгенін, не талап етілетінін және қалай жауап беруге болатынын түсіндіремін.',
+                    'Пришлите документ. Я объясню, от кого он, что от вас требуют и как ответить.',
+                    'Send a document. I’ll explain who it’s from, what it asks of you and how to respond.',
+                  )}
+                </p>
+              </div>
+              {working}
+            </>
+          )}
+          {active && far && (
+            <button
+              className='lc-down'
+              title={say('Соңына', 'Вниз', 'Latest')}
+              aria-label={say('Соңына', 'Вниз', 'Latest')}
+              onClick={scrollEnd}
+            >
+              <ChevronDown size={19} />
+            </button>
+          )}
+          {failure && (
+            <div role='alert' className='lc-error'>
+              <span>{failure}</span>
+              {retry && (
+                <button onClick={() => submit(retry)}>
+                  <RotateCcw size={15} />
+                  {say('Қайталау', 'Повторить', 'Retry')}
+                </button>
+              )}
+              <button aria-label={t('remove')} onClick={clearError}>
+                <X size={16} />
+              </button>
+            </div>
+          )}
+
+          <div className={'lc-composer' + (drag ? ' dragging' : '')}>
+            {!pending && !!picked.length && (
+              <div className='lc-files'>
+                {picked.map((file, i) => (
+                  <Attachment
+                    key={i + '-' + file.name}
+                    file={file}
+                    language={lang}
+                    remove={disabled ? undefined : () => {
+                      setPicked(picked.filter((_, j) => i !== j));
+                      setReviewed(false);
+                      clearError();
+                    }}
+                    change={disabled ? undefined : (f) => {
+                      setPicked(picked.map((p, j) => i === j ? f : p));
+                      setReviewed(false);
+                      clearError();
+                    }}
+                  />
+                ))}
+              </div>
+            )}
+            {!pending && askOCR && (
+              <label className='lc-check' title={t('checkOCR')}>
+                <input type='checkbox' checked={reviewed} onChange={(e) => setReviewed(e.target.checked)} />
+                {t('reviewed')}
+              </label>
+            )}
+            {mode !== 'consult' && !pending && (
+              <div className='lc-selected'>
+                <button
+                  onClick={() => choose('consult')}
+                  disabled={disabled}
+                  aria-label={t('remove') + ' ' + t(mode)}
+                >
+                  {t(mode)}
+                  <X size={14} />
+                </button>
+                {mode === 'compare' && <span>{t('two')} · {total}/2</span>}
+                {mode === 'translate' && (
+                  <label>
+                    {t('target')}{' '}
+                    <select
+                      disabled={disabled}
+                      value={target}
+                      onChange={(e) => setTarget(e.target.value as Language)}
+                    >
+                      {languages.map((l) => (
+                        <option key={l} value={l}>
+                          {l === 'kk' ? 'Қазақша' : l === 'ru' ? 'Русский' : 'English'}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+              </div>
+            )}
+            <textarea
+              ref={box}
+              rows={1}
+              aria-label={t('note')}
+              value={pending ? '' : message}
+              readOnly={!!pending || mode === 'translate'}
+              placeholder={pending ? thinking + '…' : placeholder}
+              maxLength={20000}
+              onChange={(e) => {
+                setMessage(e.target.value);
+                clearError();
+              }}
+              onKeyDown={(e) => {
+                if (
+                  e.key === 'Enter' && !e.nativeEvent.isComposing && !e.shiftKey &&
+                  (!window.matchMedia('(pointer: coarse)').matches || e.ctrlKey || e.metaKey)
+                ) {
+                  e.preventDefault();
+                  if (canSend) submit();
+                }
+              }}
+              onPaste={(e) => {
+                const added = Array.from(e.clipboardData.files);
+                if (added.length) {
+                  e.preventDefault();
+                  add(added);
+                }
+              }}
+            />
+            <div className='lc-toolbar'>
+              <input
+                type='file'
+                hidden
+                multiple={mode !== 'translate'}
+                ref={picker}
+                accept={accepted}
+                onChange={(e) => {
+                  add(Array.from(e.target.files ?? []));
+                  e.target.value = '';
+                }}
+              />
+              <button
+                className='lc-attach'
+                type='button'
+                aria-label={attach}
+                title={attach}
+                disabled={disabled || total >= fileLimit(mode)}
+                onClick={showFiles}
+              >
+                <Paperclip size={18} />
+                <span>{say('Файл қосу', 'Прикрепить', 'Attach')}</span>
+              </button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <button className='lc-tools' title={modeLabel} aria-label={tools} disabled={disabled}>
+                    <SlidersHorizontal size={16} />
+                    <span>{tools}</span>
+                    <ChevronDown size={13} />
+                  </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  align='start'
+                  side='top'
+                  sideOffset={10}
+                  className='max-h-[min(60dvh,420px)] overflow-y-auto rounded-2xl p-1.5'
+                >
+                  {modes.map((m) => {
+                    const Icon = icons[m];
+                    return (
+                      <DropdownMenuItem
+                        key={m}
+                        className='cursor-pointer gap-3 rounded-xl p-2.5'
+                        onSelect={() => choose(m)}
+                      >
+                        <Icon size={17} />
+                        {t(m)}
+                        {mode === m && <Check size={15} className='ml-auto text-primary' />}
+                      </DropdownMenuItem>
+                    );
+                  })}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              {busy
+                ? (
+                  <button
+                    className='lc-send stop'
+                    onClick={stop}
+                    aria-label={t('cancel')}
+                    title={t('cancel')}
+                  >
+                    <Square size={14} fill='currentColor' />
+                  </button>
+                )
+                : (
+                  <button
+                    className='lc-send'
+                    aria-label={send}
+                    title={send}
+                    disabled={!canSend}
+                    onClick={() => submit()}
+                  >
+                    <ArrowUp size={22} strokeWidth={2.4} />
+                  </button>
+                )}
+            </div>
+          </div>
+
+          {!active && !picked.length && mode === 'consult' && (
+            <div className='lc-suggestions lc-starters'>
+              {starters.map(([m, label]) => {
+                const Icon = m === 'consult' ? FileSearch : icons[m];
+                return (
+                  <button
+                    key={m}
+                    disabled={disabled}
+                    onClick={() => m === 'consult' ? showFiles() : choose(m)}
+                  >
+                    <Icon />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+          <div className='lc-meta'>
+            {!active && <span>PDF · DOCX · XLSX · TXT · CSV · JPG · PNG · WEBP</span>}
+            <button onClick={() => setPrivacy(true)}>
+              <Info size={13} />
+              {say(
+                'Фото мен скан жүктелгенде AI-ға жіберіледі',
+                'Фото и сканы передаются ИИ при загрузке',
+                'Photos and scans go to AI on upload',
+              )}
             </button>
           </div>
-        </nav>
-      </aside>
-      <div className='min-w-0 space-y-4'>
-        {library ? <SavedList owner={owner} t={t} open={open} fail={error('storage')} /> : (
-          <>
-            <section className='rounded-2xl border bg-card shadow-sm'>
-              <div className='flex flex-wrap items-center justify-end gap-2 border-b px-3 py-1 lg:justify-between lg:px-6 lg:py-3'>
-                <h2 className='hidden items-center gap-2 font-semibold lg:flex'>
-                  <Active className='size-5 text-primary' />
-                  {t(mode)}
-                </h2>
-                <Button type='button' disabled={!!busy} variant='ghost' size='sm' onClick={reset}>
-                  <Plus className='size-4' />
-                  {t('start')}
-                </Button>
-              </div>
-              <details open={!result} className='p-4 sm:p-6'>
-                <summary className='mb-3 cursor-pointer text-sm font-semibold text-muted-foreground'>
-                  {t('files')} · {files.length}
-                </summary>
-                <fieldset disabled={!!busy} className='min-w-0 space-y-4'>
-                  <Materials
-                    input={input}
-                    t={t}
-                    upload={upload}
-                    reviewed={reviewed}
-                    onCheck={(v) => {
-                      setReviewed(v);
-                      setDirty(true);
-                    }}
-                    update={(files) => modify({ files })}
-                  />
-                  <p className='text-xs leading-5 text-muted-foreground'>{t('privacy')}</p>
-                  {mode === 'translate'
-                    ? (
-                      <label className='block text-sm font-medium'>
-                        {t('target')}
-                        <select
-                          value={input.target}
-                          onChange={(e) => modify({ target: e.target.value as Language })}
-                          className='ml-3 rounded-lg border bg-background p-2'
-                        >
-                          <option value='kk'>Қазақша</option>
-                          <option value='ru'>Русский</option>
-                          <option value='en'>English</option>
-                        </select>
-                      </label>
-                    )
-                    : (
-                      <label className='block space-y-2 text-sm font-semibold'>
-                        {t('note')}
-                        <Textarea
-                          value={input.note}
-                          maxLength={20000}
-                          className='mt-2 min-h-24 resize-y rounded-xl bg-background font-normal leading-6'
-                          onChange={(e) => modify({ note: e.target.value })}
-                          placeholder={t('placeholder')}
-                        />
-                      </label>
-                    )}
-                  <div className='flex flex-wrap items-center justify-between gap-3'>
-                    {saveButton}
-                    <Button
-                      className='h-11 w-full rounded-xl px-6 sm:w-auto'
-                      disabled={!ready || unavailable('review')}
-                      onClick={() => analyze('review')}
-                    >
-                      {t(mode === 'translate' ? 'translate' : 'run')}
-                      <ArrowRight className='size-4' />
-                    </Button>
-                  </div>
-                </fieldset>
-              </details>
-            </section>
-
-            <div ref={output} className='scroll-mt-24 space-y-3'>
-              {report && <CaseReport key={revision} input={input} result={report} />}
-            </div>
-            <div ref={next} className='scroll-mt-24 space-y-4'>
-              {report && (
-                <section className='space-y-3 rounded-2xl border border-primary/25 bg-primary/[.04] p-4 sm:p-5'>
-                  {question
-                    ? (
-                      <h3 className='flex gap-2 font-semibold'>
-                        <CircleHelp className='mt-0.5 size-5 shrink-0 text-primary' />
-                        {question}
-                      </h3>
-                    )
-                    : (
-                      <div className='flex flex-wrap gap-2'>
-                        <Button
-                          disabled={!!busy || unavailable('draft')}
-                          onClick={() => analyze('draft')}
-                        >
-                          <PenLine className='size-4' />
-                          {t('draft')}
-                        </Button>
-                        <Button
-                          variant='outline'
-                          disabled={!!busy || unavailable('prepare')}
-                          onClick={() => analyze('prepare')}
-                        >
-                          <Gavel className='size-4' />
-                          {t('hearing')}
-                        </Button>
-                      </div>
-                    )}
-                  <div className='flex flex-wrap items-end gap-2'>
-                    <Textarea
-                      rows={2}
-                      className='min-h-16 flex-1 basis-48 rounded-xl bg-card'
-                      value={answer}
-                      maxLength={20000}
-                      placeholder={t(question ? 'answer' : 'follow')}
-                      disabled={!!busy}
-                      onChange={(e) => setAnswer(e.target.value)}
-                    />
-                    <Button
-                      disabled={!answer.trim() || !!busy || unavailable(question ? input.action : 'review')}
-                      onClick={() => analyze(question ? input.action : 'review', true)}
-                    >
-                      <Send className='size-4' />
-                      {t('send')}
-                    </Button>
-                  </div>
-                </section>
-              )}
-              {doc && (
-                <Suspense fallback={<Loader2 className='animate-spin' />}>
-                  <fieldset disabled={!!busy} className='min-w-0'>
-                    <Draft
-                      key={revision}
-                      doc={doc}
-                      files={files.map((f) => f.name)}
-                      lang={input.language}
-                      ui={lang}
-                      update={(d) => {
-                        setDoc(d);
-                        setDirty(true);
-                        setEdited(true);
-                      }}
-                    />
-                  </fieldset>
-                </Suspense>
-              )}
-              {result && (
-                <div className='flex flex-wrap items-center justify-between gap-2'>
-                  {saveButton}
-                  <span className='max-w-lg text-xs leading-5 text-muted-foreground'>{t('savedNote')}</span>
-                </div>
-              )}
-            </div>
-          </>
-        )}
-        {problem && (
-          <p role='alert' className='rounded-xl border border-destructive/30 p-3 text-sm text-destructive'>
-            {problem}
-          </p>
-        )}
-        {busy && (
-          <div
-            className='fixed left-3 right-3 bottom-20 z-40 mx-auto max-w-2xl shadow-lg lg:bottom-5 flex items-center gap-3 rounded-xl border border-primary/30 bg-card p-3 shadow-lg'
-            role='status'
-          >
-            <Loader2 className='size-5 shrink-0 animate-spin text-primary' />
-            <span className='min-w-0 flex-1 break-words text-sm font-medium'>{busy}</span>
-            <Button variant='ghost' size='sm' onClick={() => current.current?.abort()}>{t('cancel')}</Button>
-          </div>
-        )}
-        <p className='text-xs leading-5 text-muted-foreground'>{t('disclaimer')}</p>
+        </div>
       </div>
+      {!active && (
+        <p className='lc-foot'>
+          {say(
+            'AI қателесуі мүмкін. Маңызды деректерді тексеріңіз.',
+            'AI может ошибаться. Проверяйте важные сведения.',
+            'AI can make mistakes. Check important information.',
+          )}
+        </p>
+      )}
+      {drag && (
+        <div className='lc-drop'>
+          <Paperclip />
+          {attach}
+        </div>
+      )}
+
+      <Dialog open={library} onOpenChange={setLibrary}>
+        <DialogContent className='max-h-[80dvh] w-[94vw] max-w-xl overflow-auto rounded-2xl'>
+          <DialogTitle className='sr-only'>{t('saved')}</DialogTitle>
+          <DialogDescription className='sr-only'>{t('savedNote')}</DialogDescription>
+          <SavedList owner={owner} t={t} open={open} fail={error('storage')} />
+        </DialogContent>
+      </Dialog>
+      <Dialog open={privacy} onOpenChange={setPrivacy}>
+        <DialogContent className='w-[94vw] rounded-2xl'>
+          <DialogTitle>{t('files')}</DialogTitle>
+          <DialogDescription className='leading-6'>{t('privacy')}</DialogDescription>
+          <p className='text-sm'>{t('limits')} · {say('8 файлға дейін', 'До 8 файлов', 'Up to 8 files')}</p>
+          <p className='text-sm text-muted-foreground'>{t('savedNote')}</p>
+          <p className='text-sm'>{t('disclaimer')}</p>
+          <Link to='/terms' className='text-sm text-primary underline'>{translate('terms.link')}</Link>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

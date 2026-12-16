@@ -7,7 +7,7 @@ import { maxChars } from '../../../supabase/functions/legal-case/schema';
 type Page = SourceFile['pages'][number];
 type Notify = (index: number, total: number, ocr: boolean) => void;
 export const accepted =
-  '.pdf,.docx,.png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
+  '.pdf,.docx,.xlsx,.txt,.csv,.png,.jpg,.jpeg,.webp,text/plain,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,image/png,image/jpeg,image/webp,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
 
 async function recognize(canvas: HTMLCanvasElement, signal: AbortSignal) {
   signal.throwIfAborted();
@@ -17,7 +17,7 @@ async function recognize(canvas: HTMLCanvasElement, signal: AbortSignal) {
   try {
     text = (await extractTextFromImage(new File([blob], 'scan.jpg', { type: 'image/jpeg' }))).trim();
   } catch (err) {
-    if(err instanceof Error && /лимит|limit/i.test(err.message)) throw Error('limit');
+    if (err instanceof Error && /лимит|limit/i.test(err.message)) throw Error('limit');
     throw Error('ocr');
   }
   signal.throwIfAborted();
@@ -101,7 +101,9 @@ async function word(file: File, notify: Notify, signal: AbortSignal) {
   if (!zip.file(base)) throw Error('unreadable');
   const paths = [
     base,
-    ...Object.keys(zip.files).filter((p) => /^word\/(?:header\d*|footer\d*|footnotes|endnotes)\.xml$/i.test(p)),
+    ...Object.keys(zip.files).filter((p) =>
+      /^word\/(?:header\d*|footer\d*|footnotes|endnotes)\.xml$/i.test(p)
+    ),
   ];
   const pages: Page[] = [];
   const images = new Set<string>();
@@ -139,7 +141,8 @@ async function word(file: File, notify: Notify, signal: AbortSignal) {
     };
     for (const el of Array.from(doc.getElementsByTagName('*'))) {
       if (['blip', 'imagedata'].includes(el.localName)) {
-        const id = Array.from(el.attributes).find((a) => ['embed', 'id', 'link'].includes(a.localName))?.value;
+        const id = Array.from(el.attributes).find((a) => ['embed', 'id', 'link'].includes(a.localName))
+          ?.value;
         if (!id || !links.has(id)) throw Error('unreadable');
         images.add(links.get(id)!);
       }
@@ -176,6 +179,23 @@ export async function readFile(file: File, notify: Notify, signal: AbortSignal):
   else if (/\.(png|jpe?g|webp)$/i.test(name)) {
     notify(1, 1, true);
     pages = [{ part: 1, method: 'ocr', text: await photo(file, signal) }];
+  } else if (/\.xlsx$/i.test(name)) {
+    notify(1, 1, false);
+    const { sheetText } = await import('./tables');
+    pages = await sheetText(await file.arrayBuffer(), signal);
+  } else if (/\.(txt|csv)$/i.test(name)) {
+    if (file.size > maxChars * 4) throw Error('size');
+    notify(1, 1, false);
+    const raw = new Uint8Array(await file.arrayBuffer());
+    const charset = raw[0] === 255 && raw[1] === 254
+      ? 'utf-16le'
+      : raw[0] === 254 && raw[1] === 255
+      ? 'utf-16be'
+      : 'utf-8';
+    const text = new TextDecoder(charset, { fatal: true }).decode(raw);
+    if (text.includes('\0')) throw Error('unreadable');
+    // v1 identifies non-paginated text parts with the docx method.
+    pages = [{ part: 1, method: 'docx', text }];
   } else throw Error('type');
   if (!pages.some((p) => p.text.trim())) throw Error('unreadable');
   if (pages.length > 300 || pages.reduce((n, p) => n + p.text.length, 0) > maxChars) throw Error('size');
