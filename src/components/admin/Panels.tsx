@@ -24,6 +24,8 @@ import {
   Wrench,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { supabase } from '@/integrations/supabase/client';
+import type { Tables } from '@/integrations/supabase/types';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import {
   admin,
@@ -261,6 +263,179 @@ function Stats({ data: d }: { data: Directory }) {
   );
 }
 
+type StoredProfile = Pick<Tables<'profiles'>, 'user_id' | 'email' | 'name' | 'created_at'> &
+  Partial<
+    Pick<
+      Tables<'profiles'>,
+      | 'full_name'
+      | 'blocked_until'
+      | 'blocked_reason'
+      | 'ai_daily_limit'
+      | 'ai_unlimited_access'
+      | 'ai_unlimited_expires_at'
+    >
+  >;
+
+// Only for the interval when the frontend has shipped but oz_admin is still absent.
+// The existing admin route and the caller's profiles RLS policy both remain in effect.
+function ExistingProfiles({ refresh, checking }: { refresh: () => void; checking: boolean }) {
+  const t = useCopy();
+  const [search, setSearch] = useState('');
+  const [status, setStatus] = useState('all');
+  const [page, setPage] = useState(0);
+  const { data, isError, isFetching, refetch } = useQuery({
+    queryKey: ['oz-admin', 'existing-profiles'],
+    queryFn: async ({ signal }) => {
+      let basic = false;
+      const rows: StoredProfile[] = [];
+      let offset = 0;
+      while (true) {
+        const profiles = supabase.from('profiles');
+        const request = basic
+          ? profiles.select('user_id,name,email,created_at', { count: 'exact' })
+          : profiles.select(
+              'user_id,full_name,name,email,created_at,blocked_until,blocked_reason,ai_daily_limit,ai_unlimited_access,ai_unlimited_expires_at',
+              { count: 'exact' },
+            );
+        const { data, count, error } = await request
+          .order('created_at', { ascending: false })
+          .order('user_id')
+          .range(offset, offset + 499)
+          .abortSignal(signal);
+        // Early projects only have the original profile columns. Never retry access denials as schema errors.
+        if (offset === 0 && !basic && error?.code === '42703') {
+          basic = true;
+          continue;
+        }
+        if (error || !data) throw error ?? new Error('Profiles unavailable');
+        rows.push(...data);
+        offset += data.length;
+        if (!data.length || offset >= (count ?? Infinity)) return rows;
+      }
+    },
+    retry: 1,
+    gcTime: 0,
+  });
+  const query = search.trim().toLowerCase();
+  const hasStatus = !!data?.length && 'blocked_until' in data[0];
+  const isBlocked = (p: StoredProfile) => !!p.blocked_until && Date.parse(p.blocked_until) > Date.now();
+  const matches = data?.filter(
+    (p) =>
+      (!hasStatus || status === 'all' || isBlocked(p) === (status === 'blocked')) &&
+      [p.user_id, p.name, p.full_name, p.email].some((v) => v?.toLowerCase().includes(query)),
+  );
+  const current = Math.min(page, Math.max(0, Math.ceil((matches?.length ?? 0) / 20) - 1));
+  const reload = () => {
+    refresh();
+    void refetch();
+  };
+  return (
+    <div className="oz-admin">
+      <section className="oz-card">
+        <div className="oz-between">
+          <h2>
+            {t('Қолданушылар', 'Пользователи', 'Users')} <small>{matches?.length}</small>
+          </h2>
+          <button className="oz-button" onClick={reload} disabled={checking || isFetching}>
+            <RefreshCw className={checking || isFetching ? 'animate-spin' : ''} />
+            {t('Жаңарту', 'Обновить', 'Refresh')}
+          </button>
+        </div>
+        <p className="oz-note">
+          {t(
+            'Сервер жаңартылғанша бұрынғы профильдерді тек көруге болады.',
+            'До обновления сервера сохранённые профили доступны только для просмотра.',
+            'Saved profiles are read-only until the server update.',
+          )}
+        </p>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <input
+            type="search"
+            value={search}
+            placeholder={t('ID, аты-жөні немесе email', 'ID, имя или email', 'ID, name or email')}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(0);
+            }}
+          />
+          {hasStatus && (
+            <select
+              aria-label={t('Сүзгі', 'Фильтр', 'Filter')}
+              value={status}
+              onChange={(e) => {
+                setStatus(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="all">{t('Барлығы', 'Все статусы', 'All statuses')}</option>
+              <option value="active">{t('Белсенді', 'Активные', 'Active')}</option>
+              <option value="blocked">{t('Бұғатталған', 'Заблокированные', 'Blocked')}</option>
+            </select>
+          )}
+        </div>
+        {isError || !matches ? (
+          <Feedback error={isError} refresh={reload} />
+        ) : !matches.length ? (
+          <p className="oz-empty">
+            {query || status !== 'all'
+              ? t('Іздеу бойынша нәтиже жоқ', 'Нет совпадений', 'No matches')
+              : t(
+                  'Бұл аккаунтқа көрінетін профильдер жоқ.',
+                  'Нет доступных профилей для этого аккаунта.',
+                  'No profiles visible to this account.',
+                )}
+          </p>
+        ) : (
+          matches.slice(current * 20, (current + 1) * 20).map((p) => {
+            const blocked = isBlocked(p);
+            const unlimited =
+              p.ai_unlimited_access &&
+              (!p.ai_unlimited_expires_at || Date.parse(p.ai_unlimited_expires_at) > Date.now());
+            return (
+              <article key={p.user_id} className="oz-between border-b py-4">
+                <div>
+                  <b>{p.full_name || p.name || '—'}</b>
+                  <small>{p.email}</small>
+                  <code>{p.user_id}</code>
+                </div>
+                <div>
+                  <small>
+                    {t('Тіркелді', 'Регистрация', 'Joined')} · {formatDate(p.created_at)}
+                  </small>
+                  {'ai_daily_limit' in p && (
+                    <small>
+                      {t('Күндік AI лимиті', 'Лимит ИИ в день', 'Daily AI limit')} ·{' '}
+                      {unlimited ? '∞' : (p.ai_daily_limit ?? '—')}
+                      {unlimited &&
+                        p.ai_unlimited_expires_at &&
+                        ' · ' + formatDate(p.ai_unlimited_expires_at)}
+                    </small>
+                  )}
+                </div>
+                {hasStatus && (
+                  <div>
+                    <span className={'oz-tag ' + (blocked ? 'red' : 'green')}>
+                      {blocked
+                        ? t('Бұғатталған', 'Заблокирован', 'Blocked')
+                        : t('Белсенді', 'Активен', 'Active')}
+                    </span>
+                    {blocked && (
+                      <small>
+                        {formatDate(p.blocked_until)} · {p.blocked_reason}
+                      </small>
+                    )}
+                  </div>
+                )}
+              </article>
+            );
+          })
+        )}
+        <Pager page={current} set={setPage} more={(current + 1) * 20 < (matches?.length ?? 0)} />
+      </section>
+    </div>
+  );
+}
+
 export function UsersPanel({ onDelete }: { onDelete: Delete }) {
   const t = useCopy();
   const [input, setInput] = useState('');
@@ -279,12 +454,22 @@ export function UsersPanel({ onDelete }: { onDelete: Delete }) {
   }, [input]);
   const { data, error, isError, isFetching, refetch } = useQuery({
     queryKey: ['oz-admin', 'list', search, filter, sort, page],
-    queryFn: () => admin<Directory>('list', undefined, { search, filter, sort, page }),
+    queryFn: async () => {
+      try {
+        return await admin<Directory>('list', undefined, { search, filter, sort, page });
+      } catch (err) {
+        if (err instanceof Error && err.message === 'pending-migration') return null;
+        throw err;
+      }
+    },
     refetchInterval: 30000,
     placeholderData: (old) => old,
     retry: 1,
     gcTime: 0,
   });
+  if (!isError && data === null) {
+    return <ExistingProfiles refresh={refetch} checking={isFetching} />;
+  }
   const controls = (
     <div className="oz-tools">
       <label>
