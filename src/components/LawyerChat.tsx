@@ -1,443 +1,578 @@
-import { useState, useRef, useEffect, useCallback } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Loader2, Send, Download, FileText, RotateCcw, User as UserIcon, Bot, Paperclip, X, CheckCircle2 } from 'lucide-react';
+import {
+  ArrowRight,
+  BookOpen,
+  Check,
+  ChevronDown,
+  CircleHelp,
+  FileSearch,
+  FileText,
+  FolderOpen,
+  Gavel,
+  GitCompareArrows,
+  Languages,
+  Loader2,
+  type LucideIcon,
+  MessageSquareText,
+  PenLine,
+  Plus,
+  Save,
+  Scale,
+  Send,
+  ShieldAlert,
+} from 'lucide-react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { Card, CardContent } from '@/components/ui/card';
-import { toast } from 'sonner';
-import { supabase } from '@/integrations/supabase/client';
-import { SignaturePad } from '@/components/SignaturePad';
-import { extractTextFromPDF } from '@/utils/pdfParser';
-import { extractTextFromImage } from '@/utils/imageOcr';
-import html2canvas from 'html2canvas';
-import { jsPDF } from 'jspdf';
+import { useAuth } from '@/hooks/useAuth';
+import {
+  type Input,
+  inputSchema,
+  type Language,
+  languages,
+  type LegalDocument,
+  maxFiles,
+  type Mode,
+  modes,
+  type Result,
+  type SourceFile,
+} from '../../supabase/functions/legal-case/schema';
+import { ask, list, restore, save, toDocument } from './legal/data';
+import { locale, type T } from './legal/labels';
+import { readFile } from './legal/reader';
+import { Materials } from './legal/Materials';
+import { CaseReport } from './legal/Report';
 
-const DEFAULT_DAILY_LIMIT = 5;
-
-type Attachment = { name: string; text: string };
-type ChatMessage = {
-  id: string;
-  role: 'user' | 'assistant';
-  content: string;
-  attachment?: Attachment;
+const Draft = lazy(() => import('./legal/Draft'));
+const icons: Record<Mode, LucideIcon> = {
+  court: FileSearch,
+  issues: ShieldAlert,
+  response: Scale,
+  hearing: Gavel,
+  application: PenLine,
+  contract: BookOpen,
+  translate: Languages,
+  compare: GitCompareArrows,
+  consult: MessageSquareText,
 };
-
-const DOC_START = '===DOCUMENT_START===';
-const DOC_END = '===DOCUMENT_END===';
-
-function extractDocument(text: string): { before: string; doc: string | null; after: string } {
-  const i = text.indexOf(DOC_START);
-  const j = text.indexOf(DOC_END);
-  if (i === -1 || j === -1 || j < i) return { before: text, doc: null, after: '' };
-  return {
-    before: text.slice(0, i).trim(),
-    doc: text.slice(i + DOC_START.length, j).trim(),
-    after: text.slice(j + DOC_END.length).trim(),
-  };
-}
-
-function isImage(file: File) {
-  return /^image\//.test(file.type) || /\.(jpe?g|png)$/i.test(file.name);
-}
-
-interface SigState { x: number; y: number; dragging: boolean; offsetX: number; offsetY: number }
-
-function DocumentPreview({ text }: { text: string }) {
-  const { t } = useTranslation();
-  const [signature, setSignature] = useState<string | null>(null);
-  const [sig, setSig] = useState<SigState>({ x: 60, y: 0, dragging: false, offsetX: 0, offsetY: 0 });
-  const sheetRef = useRef<HTMLDivElement>(null);
-  const [sheetH, setSheetH] = useState(0);
-
+const initial = (language: Language, mode: Mode = 'court'): Input => ({
+  language,
+  mode,
+  files: [],
+  answers: [],
+  note: '',
+  target: language === 'kk' ? 'ru' : 'kk',
+  action: 'review',
+});
+const needsCheck = (files: SourceFile[]) =>
+  files.some((f) => f.pages.some((p) => p.method === 'ocr' || p.method === 'corrected'));
+const modeLimit = (mode: Mode) => mode === 'translate' ? 1 : mode === 'compare' ? 2 : maxFiles;
+function SavedList(
+  { owner, t, open, fail }: { owner: string; t: T; open: (name: string) => void; fail: string },
+) {
+  const [files, setFiles] = useState<Awaited<ReturnType<typeof list>>>();
+  const [failed, setFailed] = useState(false);
+  const [offset, setOffset] = useState(0);
   useEffect(() => {
-    if (!sheetRef.current) return;
-    const ro = new ResizeObserver(() => {
-      if (sheetRef.current) setSheetH(sheetRef.current.clientHeight);
+    let alive = true;
+    setFiles(undefined);
+    setFailed(false);
+    list(owner, offset).then((rows) => {
+      if (alive) setFiles(rows);
+    }).catch(() => {
+      if (alive) setFailed(true);
     });
-    ro.observe(sheetRef.current);
-    setSheetH(sheetRef.current.clientHeight);
-    return () => ro.disconnect();
-  }, [text]);
-
-  useEffect(() => {
-    if (signature && sheetH > 0 && sig.y === 0) {
-      setSig((s) => ({ ...s, y: Math.max(0, sheetH - 140) }));
-    }
-  }, [signature, sheetH, sig.y]);
-
-  const onPointerDown = (e: React.PointerEvent) => {
-    if (!sheetRef.current || !signature) return;
-    const rect = sheetRef.current.getBoundingClientRect();
-    setSig((s) => ({
-      ...s,
-      dragging: true,
-      offsetX: e.clientX - rect.left - s.x,
-      offsetY: e.clientY - rect.top - s.y,
-    }));
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
-  };
-  const onPointerMove = (e: React.PointerEvent) => {
-    if (!sig.dragging || !sheetRef.current) return;
-    const rect = sheetRef.current.getBoundingClientRect();
-    const x = Math.max(0, Math.min(rect.width - 180, e.clientX - rect.left - sig.offsetX));
-    const y = Math.max(0, Math.min(rect.height - 60, e.clientY - rect.top - sig.offsetY));
-    setSig((s) => ({ ...s, x, y }));
-  };
-  const onPointerUp = () => setSig((s) => ({ ...s, dragging: false }));
-
-  const downloadPDF = async () => {
-    if (!sheetRef.current) return;
-    try {
-      const canvas = await html2canvas(sheetRef.current, {
-        scale: 2, backgroundColor: '#ffffff', useCORS: true, logging: false,
-      });
-      const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-      const pageW = 210, pageH = 297;
-      const imgW = pageW;
-      const imgH = (canvas.height * pageW) / canvas.width;
-      const imgData = canvas.toDataURL('image/jpeg', 0.95);
-      if (imgH <= pageH) {
-        pdf.addImage(imgData, 'JPEG', 0, 0, imgW, imgH);
-      } else {
-        let left = imgH; let pos = 0; let page = 0;
-        while (left > 0) {
-          if (page > 0) pdf.addPage();
-          pdf.addImage(imgData, 'JPEG', 0, pos, imgW, imgH);
-          left -= pageH; pos -= pageH; page++;
-        }
-      }
-      pdf.save(`document-${Date.now()}.pdf`);
-      toast.success(t('common.success'));
-    } catch (e) {
-      console.error(e);
-      toast.error(t('common.error'));
-    }
-  };
-
-  const downloadDOC = () => {
-    const sigImg = signature
-      ? `<div style="position:absolute;left:${sig.x}px;top:${sig.y}px;"><img src="${signature}" style="max-height:60px;"/></div>`
-      : '';
-    const escaped = text
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Document</title>
-<style>body{font-family:'Times New Roman',serif;font-size:14pt;line-height:1.8;padding:2cm;position:relative;}pre{white-space:pre-wrap;font-family:inherit;margin:0;}</style>
-</head><body><div style="position:relative;">${sigImg}<pre>${escaped}</pre></div></body></html>`;
-    const blob = new Blob(['\ufeff', html], { type: 'application/msword' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url; a.download = `document-${Date.now()}.doc`;
-    document.body.appendChild(a); a.click(); document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    toast.success(t('common.success'));
-  };
-
+    return () => {
+      alive = false;
+    };
+  }, [owner, offset]);
   return (
-    <Card className="border-gold/40 shadow-elevated">
-      <CardContent className="p-3 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-gold" />
-            <span className="font-semibold">{t('lawyerChat.readyDoc')}</span>
-          </div>
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={downloadDOC}>
-              <Download className="h-4 w-4 mr-1" /> DOC
-            </Button>
-            <Button size="sm" className="gold-button" onClick={downloadPDF}>
-              <Download className="h-4 w-4 mr-1" /> PDF
-            </Button>
-          </div>
-        </div>
-
-        <div className="space-y-2">
-          <p className="text-xs text-muted-foreground">{t('lawyerChat.sigHint')}</p>
-          <SignaturePad onSignatureChange={(s) => { setSignature(s); if (!s) setSig((st) => ({ ...st, y: 0 })); }} />
-        </div>
-
-        <div className="overflow-auto bg-muted/30 rounded-md p-2">
-          <div
-            ref={sheetRef}
-            onPointerMove={onPointerMove}
-            onPointerUp={onPointerUp}
-            className="relative bg-white text-black mx-auto"
-            style={{
-              width: 'min(100%, 794px)',
-              minHeight: '600px',
-              padding: '20mm 15mm 20mm 30mm',
-              fontFamily: '"Times New Roman", Times, serif',
-              fontSize: '14pt',
-              lineHeight: 1.8,
-              whiteSpace: 'pre-wrap',
-              boxShadow: '0 1px 4px rgba(0,0,0,0.1)',
-            }}
+    <section className='space-y-3 rounded-2xl border bg-card p-5'>
+      <h2 className='text-xl font-semibold'>{t('saved')}</h2>
+      <p className='text-sm text-muted-foreground'>{t('savedNote')}</p>
+      {failed
+        ? <p role='alert'>{fail}</p>
+        : !files
+        ? <Loader2 className='animate-spin' />
+        : !files.length && <p>{t('emptyList')}</p>}
+      {files?.map((file) => {
+        const m = modes.find((mode) => file.name.startsWith(mode + '_'));
+        return (
+          <button
+            key={file.name}
+            className='flex w-full items-center gap-3 rounded-xl border p-4 text-left hover:bg-muted'
+            onClick={() => open(file.name)}
           >
-            {text}
-            {signature && (
-              <img
-                src={signature}
-                alt="signature"
-                onPointerDown={onPointerDown}
-                draggable={false}
-                style={{
-                  position: 'absolute',
-                  left: sig.x,
-                  top: sig.y,
-                  maxHeight: 60,
-                  cursor: sig.dragging ? 'grabbing' : 'grab',
-                  touchAction: 'none',
-                  userSelect: 'none',
-                }}
-              />
-            )}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+            <FileText className='size-5 shrink-0 text-primary' />
+            <span className='flex-1 text-sm font-semibold'>
+              {t(m ?? 'saved')}
+              <span className='mt-1 block text-xs font-normal text-muted-foreground'>
+                {new Date(file.created_at).toLocaleString()}
+              </span>
+            </span>
+            <ArrowRight className='size-4' />
+          </button>
+        );
+      })}
+      <div className='flex justify-between'>
+        {offset > 0 && <Button variant='outline' onClick={() => setOffset(offset - 30)}>←</Button>}
+        {files?.length === 30 && <Button variant='outline' onClick={() => setOffset(offset + 30)}>→</Button>}
+      </div>
+    </section>
   );
 }
 
 interface LawyerChatProps {
   usedToday: number;
-  dailyLimit?: number;
-  unlimited?: boolean;
-  onUsageChange?: (used: number) => void;
+  dailyLimit: number;
+  unlimited: boolean;
+  onUsageChange: (n: number) => void;
 }
-
-export function LawyerChat({ usedToday, dailyLimit = DEFAULT_DAILY_LIMIT, unlimited = false, onUsageChange }: LawyerChatProps) {
-  const { t, i18n } = useTranslation();
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [pendingFile, setPendingFile] = useState<File | null>(null);
-  const [pendingText, setPendingText] = useState('');
-  const [extracting, setExtracting] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const taRef = useRef<HTMLTextAreaElement>(null);
-
-  const greetings: Record<string, string> = {
-    kk: 'Сәлеметсіз бе! Мен сіздің AI-заңгеріңізбін. Мәселеңізді жазыңыз немесе құжатты тіркеңіз — Қазақстан Республикасының заңнамасына сәйкес көмектесемін.',
-    ru: 'Здравствуйте! Я — ваш AI-юрист. Опишите вашу ситуацию или прикрепите документ, и я помогу вам в соответствии с законодательством Республики Казахстан.',
-    en: "Hello! I'm your AI lawyer. Describe your situation or attach a document and I'll help you under the laws of the Republic of Kazakhstan.",
+export function LawyerChat(props: LawyerChatProps) {
+  const { user } = useAuth();
+  return user ? <Workspace key={user.id} {...props} owner={user.id} /> : null;
+}
+function Workspace(
+  { usedToday, dailyLimit, unlimited, onUsageChange, owner }: LawyerChatProps & { owner: string },
+) {
+  const { i18n } = useTranslation();
+  const lang = languages.find((l) => i18n.language.startsWith(l)) ?? 'ru';
+  const { t, error } = locale(lang);
+  const [input, setInput] = useState<Input>(() => initial(lang));
+  const [reviewed, setReviewed] = useState(false);
+  const [result, setResult] = useState<Result>();
+  const [doc, setDoc] = useState<LegalDocument>();
+  const [answer, setAnswer] = useState('');
+  const [busy, setBusy] = useState('');
+  const [problem, setProblem] = useState('');
+  const [library, setLibrary] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [edited, setEdited] = useState(false);
+  const [stored, setStored] = useState(false);
+  const [mobileMenu, setMobileMenu] = useState(false);
+  const [revision, setRevision] = useState(0);
+  const current = useRef<AbortController>();
+  const output = useRef<HTMLDivElement>(null);
+  const next = useRef<HTMLDivElement>(null);
+  const { mode, files } = input;
+  const report = result?.report;
+  const question = report?.question;
+  const atLimit = !unlimited && usedToday >= dailyLimit;
+  const hasContent = !!(files.length || input.note.trim() || result);
+  const ready = !needsCheck(files) || reviewed;
+  useEffect(() => () => current.current?.abort(), []);
+  const clearReport = () => {
+    setEdited(false);
+    setResult(undefined);
+    setDoc(undefined);
+    setAnswer('');
+    setStored(false);
+    setRevision((r) => r + 1);
   };
-
-  useEffect(() => {
-    setMessages([{ id: 'sys-greet', role: 'assistant', content: greetings[i18n.language] ?? greetings.ru }]);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [i18n.language]);
-
-  useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' });
-  }, [messages, loading]);
-
-  const handleFile = async (f: File) => {
-    if (!/\.(pdf|jpe?g|png)$/i.test(f.name) && !/^(application\/pdf|image\/)/.test(f.type)) {
-      toast.error(t('common.error'));
-      return;
-    }
-    setPendingFile(f);
-    setExtracting(true);
-    try {
-      const text = isImage(f) ? await extractTextFromImage(f) : await extractTextFromPDF(f);
-      setPendingText(text);
-    } catch (e) {
-      console.error(e);
-      toast.error(t('common.error'));
-      setPendingFile(null);
-      setPendingText('');
-    } finally {
-      setExtracting(false);
-    }
+  const scroll = (target: 'top' | 'next') =>
+    requestAnimationFrame(() => {
+      (target === 'top' ? output : next).current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  const reset = () => {
+    if (dirty && !window.confirm(t('reset'))) return;
+    setInput(initial(lang));
+    clearReport();
+    setDirty(false);
+    setReviewed(false);
+    setLibrary(false);
+    setProblem('');
+    setMobileMenu(false);
   };
-
-  const clearPending = () => {
-    setPendingFile(null);
-    setPendingText('');
-    if (fileRef.current) fileRef.current.value = '';
+  const modify = (patch: Partial<Input>) => {
+    if (result && !window.confirm(t('invalidate'))) return false;
+    if (result) clearReport();
+    setInput((prev) => ({ ...prev, ...patch, action: 'review' }));
+    setDirty(true);
+    setProblem('');
+    if (patch.files) setReviewed(false);
+    return true;
   };
-
-  const send = useCallback(async () => {
-    const text = input.trim();
-    if ((!text && !pendingFile) || loading || extracting) return;
-    if (!unlimited && usedToday >= dailyLimit) {
-      toast.error(t('aiLawyer.limitReached'));
-      return;
-    }
-
-    const attachment: Attachment | undefined = pendingFile
-      ? { name: pendingFile.name, text: pendingText }
-      : undefined;
-
-    const displayContent = text || (attachment ? `📄 ${attachment.name}` : '');
-    const userMsg: ChatMessage = {
-      id: crypto.randomUUID(),
-      role: 'user',
-      content: displayContent,
-      attachment,
-    };
-    const next = [...messages, userMsg];
-    setMessages(next);
-    setInput('');
-    clearPending();
-    setLoading(true);
-    try {
-      const payload = next
-        .filter((m) => m.id !== 'sys-greet')
-        .map((m) => {
-          if (m.role === 'user' && m.attachment) {
-            const body = m.content && m.content !== `📄 ${m.attachment.name}` ? m.content : '';
-            return {
-              role: 'user' as const,
-              content: `${body ? body + '\n\n' : ''}[Тіркелген құжат / Attached document: ${m.attachment.name}]\n"""\n${m.attachment.text.slice(0, 12000)}\n"""`,
-            };
-          }
-          return { role: m.role, content: m.content };
-        });
-      const { data, error } = await supabase.functions.invoke('ai-lawyer', {
-        body: { mode: 'chat', messages: payload, language: 'auto' },
-      });
-      if (error) {
-        const ctx: any = (error as any).context;
-        if (ctx?.status === 429) toast.error(t('aiLawyer.limitReached'));
-        else toast.error(t('common.error'));
+  const select = (m: Mode) => {
+    setMobileMenu(false);
+    if (m !== mode) {
+      if (files.length > modeLimit(m)) {
+        setLibrary(false);
+        setProblem(error(m === 'translate' ? 'one' : 'two'));
         return;
       }
-      setMessages((m) => [...m, { id: crypto.randomUUID(), role: 'assistant', content: data.answer ?? '' }]);
-      if (typeof data.used === 'number') onUsageChange?.(data.used);
-    } catch (e) {
-      console.error(e);
-      toast.error(t('common.error'));
-    } finally {
-      setLoading(false);
-      setTimeout(() => taRef.current?.focus(), 0);
+      if (!modify({ mode: m })) return;
     }
-  }, [input, loading, extracting, messages, usedToday, dailyLimit, unlimited, pendingFile, pendingText, t, onUsageChange]);
-
-  const reset = () => {
-    setMessages([{ id: 'sys-greet', role: 'assistant', content: greetings[i18n.language] ?? greetings.ru }]);
-    setInput('');
-    clearPending();
+    setLibrary(false);
   };
-
-  const remaining = unlimited ? Infinity : dailyLimit - usedToday;
-
-  return (
-    <Card className="shadow-elevated overflow-hidden flex flex-col">
-      <div className="border-b px-4 py-2 flex items-center justify-end bg-background">
-        <Button size="sm" variant="ghost" onClick={reset} title={t('lawyerChat.reset')}>
-          <RotateCcw className="h-4 w-4 mr-1" /> {t('lawyerChat.reset')}
-        </Button>
-      </div>
-
-      <div ref={scrollRef} className="h-[60vh] overflow-y-auto p-3 sm:p-5 space-y-5 bg-muted/10">
-        {messages.map((m) => {
-          const { before, doc, after } = m.role === 'assistant'
-            ? extractDocument(m.content)
-            : { before: m.content, doc: null, after: '' };
-          const isUser = m.role === 'user';
-          return (
-            <div key={m.id} className={`flex gap-3 ${isUser ? 'flex-row-reverse' : ''}`}>
-              <div className={`shrink-0 h-8 w-8 rounded-full flex items-center justify-center ${isUser ? 'bg-primary text-primary-foreground' : 'bg-gold/20 text-gold'}`}>
-                {isUser ? <UserIcon className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
-              </div>
-              <div className={`flex-1 max-w-[85%] space-y-2 ${isUser ? 'flex flex-col items-end' : ''}`}>
-                {isUser && m.attachment && (
-                  <div className="inline-flex items-center gap-2 text-xs px-3 py-2 rounded-xl border bg-card">
-                    <FileText className="h-4 w-4 text-gold" />
-                    <span className="font-medium truncate max-w-[200px]">{m.attachment.name}</span>
-                  </div>
-                )}
-                {before && (
-                  <div className={`px-4 py-2.5 rounded-2xl whitespace-pre-wrap text-sm sm:text-base leading-relaxed ${isUser ? 'bg-primary text-primary-foreground rounded-tr-sm' : 'bg-card border rounded-tl-sm'}`}>
-                    {before}
-                  </div>
-                )}
-                {doc && (
-                  <div className="w-full">
-                    <DocumentPreview text={doc} />
-                  </div>
-                )}
-                {after && (
-                  <div className="px-4 py-2.5 rounded-2xl bg-card border text-sm sm:text-base whitespace-pre-wrap leading-relaxed">
-                    {after}
-                  </div>
-                )}
-              </div>
-            </div>
-          );
-        })}
-        {loading && (
-          <div className="flex gap-3 items-center text-muted-foreground text-sm">
-            <div className="h-8 w-8 rounded-full bg-gold/20 flex items-center justify-center">
-              <Bot className="h-4 w-4 text-gold" />
-            </div>
-            <Loader2 className="h-4 w-4 animate-spin" /> {t('lawyerChat.typing')}
-          </div>
-        )}
-      </div>
-
-      <div className="border-t bg-background p-3 space-y-2">
-        {pendingFile && (
-          <div className="flex items-center gap-2 px-3 py-2 rounded-lg border bg-muted/40">
-            <FileText className="h-4 w-4 text-gold shrink-0" />
-            <span className="text-sm truncate flex-1">{pendingFile.name}</span>
-            {extracting ? (
-              <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-            ) : (
-              <CheckCircle2 className="h-4 w-4 text-green-500" />
-            )}
-            <Button size="icon" variant="ghost" className="h-6 w-6" onClick={clearPending}>
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-        )}
-        <div className="flex items-end gap-2 rounded-2xl border bg-card p-2 focus-within:ring-2 focus-within:ring-ring/50 transition">
-          <input
-            ref={fileRef}
-            type="file"
-            accept=".pdf,image/jpeg,image/jpg,image/png"
-            className="hidden"
-            onChange={(e) => e.target.files?.[0] && handleFile(e.target.files[0])}
-          />
-          <Button
-            type="button"
-            size="icon"
-            variant="ghost"
-            className="h-9 w-9 shrink-0"
-            onClick={() => fileRef.current?.click()}
-            disabled={loading || extracting || !!pendingFile}
-            title={t('lawyerChat.attach')}
-          >
-            <Paperclip className="h-5 w-5" />
-          </Button>
-          <Textarea
-            ref={taRef}
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' && !e.shiftKey) {
-                e.preventDefault();
-                send();
+  async function execute(title: string, job: (signal: AbortSignal) => Promise<void>) {
+    if (current.current) return;
+    const ctl = new AbortController();
+    current.current = ctl;
+    setProblem('');
+    setBusy(title);
+    try {
+      await job(ctl.signal);
+    } catch (err) {
+      if (!ctl.signal.aborted) {
+        const message = error(err);
+        setProblem(message);
+        toast.error(message);
+      }
+    } finally {
+      if (current.current === ctl) {
+        setBusy('');
+        current.current = undefined;
+      }
+    }
+  }
+  function upload(added: File[]) {
+    if (added.length + files.length > modeLimit(mode)) {
+      setProblem(error(mode === 'compare' ? 'two' : mode === 'translate' ? 'one' : 'size'));
+      return;
+    }
+    if (result && !window.confirm(t('invalidate'))) return;
+    execute(t('read'), async (signal) => {
+      const batch: SourceFile[] = [];
+      for (const file of added) {
+        try {
+          batch.push(
+            await readFile(file, (p, total, ocr) => {
+              if (!signal.aborted) {
+                setBusy(t(ocr ? 'ocr' : 'read') + ' · ' + file.name + ' · ' + p + '/' + total);
               }
-            }}
-            placeholder={t('lawyerChat.placeholder')}
-            rows={1}
-            disabled={loading || remaining <= 0}
-            className="flex-1 resize-none border-0 focus-visible:ring-0 shadow-none px-1 py-2 min-h-[40px] max-h-40 bg-transparent"
-          />
-          <Button
-            type="button"
-            size="icon"
-            onClick={send}
-            disabled={loading || extracting || (!input.trim() && !pendingFile) || remaining <= 0}
-            className="gold-button h-9 w-9 shrink-0 rounded-xl"
+            }, signal),
+          );
+        } catch (e) {
+          if (e instanceof Error && ['size', 'type', 'ocr'].includes(e.message)) throw e;
+          throw Error('unreadable');
+        }
+      }
+      signal.throwIfAborted();
+      clearReport();
+      setReviewed(false);
+      setDirty(true);
+      setInput((prev) => ({ ...prev, files: [...files, ...batch], action: 'review' }));
+    });
+  }
+  function analyze(action: Input['action'], follow = false) {
+    if (!ready) {
+      setProblem(t('checkOCR'));
+      return;
+    }
+    if (atLimit) {
+      setProblem(error('limit'));
+      return;
+    }
+
+    const updated: Input = {
+      ...input,
+      action,
+      language: lang,
+      note: mode === 'translate' ? '' : input.note,
+      answers: mode === 'translate'
+        ? []
+        : follow
+        ? [...input.answers, { question: question || t('follow'), answer: answer.trim() }]
+        : input.answers,
+    };
+    const checked = inputSchema.safeParse(updated);
+    if (!checked.success) {
+      const message = error(
+        checked.error.issues.find((issue) => issue.code === 'custom')?.message ?? 'invalid',
+      );
+      setProblem(message);
+      toast.error(message);
+      return;
+    }
+    if (doc && edited && action !== 'prepare' && !window.confirm(t('invalidate'))) return;
+    execute(t('read'), async (signal) => {
+      const response = await ask(checked.data, signal, (stage, p, total) => {
+        if (!signal.aborted) setBusy(t(stage) + (p ? ' · ' + p + '/' + total : ''));
+      });
+      signal.throwIfAborted();
+      const fresh = response.result;
+      if (!follow && action === 'draft' && fresh.report && report?.hearing && lang === input.language) {
+        fresh.report.hearing = report.hearing;
+      }
+      setInput(checked.data);
+      setResult(fresh);
+      setAnswer('');
+      setDirty(true);
+      setStored(false);
+      if (action !== 'prepare' || follow || !doc) {
+        setDoc(toDocument(checked.data, fresh, t('translation')));
+        setEdited(false);
+      }
+      setRevision((r) => r + 1);
+      onUsageChange(response.used);
+      scroll(
+        response.result.report?.question || response.result.report?.draft || response.result.translation
+          ? 'next'
+          : 'top',
+      );
+    });
+  }
+  function open(name: string) {
+    if (dirty && !window.confirm(t('reset'))) return;
+    execute(t('read'), async (signal) => {
+      const state = await restore(owner, name);
+      signal.throwIfAborted();
+      setInput(state.input);
+      setDoc(state.document);
+      setResult(state.result);
+      setReviewed(state.reviewed);
+      setAnswer('');
+      setDirty(false);
+      setEdited(!!state.document);
+      setStored(true);
+      setLibrary(false);
+      setRevision((r) => r + 1);
+      scroll('top');
+    });
+  }
+  function storeCase() {
+    execute(t('save'), async (signal) => {
+      await save({ version: 1, owner, input, reviewed, result, document: doc });
+      signal.throwIfAborted();
+      setStored(true);
+      setDirty(false);
+      toast.success(t('stored'));
+    });
+  }
+
+  const Active = library ? FolderOpen : icons[mode];
+  const saveButton = (
+    <Button
+      type='button'
+      variant='outline'
+      size='sm'
+      onClick={storeCase}
+      disabled={!!busy || !hasContent || (stored && !dirty)}
+    >
+      {stored && !dirty ? <Check className='size-4' /> : <Save className='size-4' />}
+      {t(stored && dirty ? 'newCopy' : 'save')}
+    </Button>
+  );
+  return (
+    <div className='grid items-start gap-4 lg:grid-cols-[270px_minmax(0,1fr)] lg:gap-6'>
+      <aside className='min-w-0 rounded-2xl border bg-card p-2 shadow-sm lg:sticky lg:top-24 lg:p-3'>
+        <button
+          type='button'
+          disabled={!!busy}
+          className='flex w-full items-center gap-2 p-2 text-left font-semibold lg:hidden'
+          aria-expanded={mobileMenu}
+          onClick={() => setMobileMenu(!mobileMenu)}
+        >
+          <Active className='size-5 shrink-0 text-primary' />
+          <span className='flex-1'>{t(library ? 'saved' : mode)}</span>
+          <ChevronDown className='size-4' />
+        </button>
+        <nav aria-label={t('service')} className={(mobileMenu ? 'block' : 'hidden') + ' space-y-1 lg:block'}>
+          <p className='px-3 pb-1 pt-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground'>
+            {t('service')}
+          </p>
+          {modes.map((m) => {
+            const Icon = icons[m];
+            return (
+              <button
+                type='button'
+                key={m}
+                disabled={!!busy}
+                aria-pressed={!library && m === mode}
+                onClick={() => select(m)}
+                className='flex min-h-11 w-full items-center gap-3 rounded-xl px-3 py-2 text-left text-sm font-medium transition-colors hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary'
+              >
+                <Icon className='size-[18px] shrink-0' />
+                {t(m)}
+              </button>
+            );
+          })}
+          <div className='mt-2 border-t pt-2'>
+            <button
+              disabled={!!busy}
+              aria-pressed={library}
+              className='flex w-full items-center gap-3 rounded-xl p-3 text-left text-sm font-semibold hover:bg-muted aria-pressed:bg-primary/10 aria-pressed:text-primary'
+              onClick={() => {
+                setLibrary(true);
+                setProblem('');
+                setMobileMenu(false);
+              }}
+            >
+              <FolderOpen className='size-5' />
+              {t('saved')}
+            </button>
+          </div>
+        </nav>
+      </aside>
+      <div className='min-w-0 space-y-4'>
+        {library ? <SavedList owner={owner} t={t} open={open} fail={error('storage')} /> : (
+          <>
+            <section className='rounded-2xl border bg-card shadow-sm'>
+              <div className='flex flex-wrap items-center justify-end gap-2 border-b px-3 py-1 lg:justify-between lg:px-6 lg:py-3'>
+                <h2 className='hidden items-center gap-2 font-semibold lg:flex'>
+                  <Active className='size-5 text-primary' />
+                  {t(mode)}
+                </h2>
+                <Button type='button' disabled={!!busy} variant='ghost' size='sm' onClick={reset}>
+                  <Plus className='size-4' />
+                  {t('start')}
+                </Button>
+              </div>
+              <details open={!result} className='p-4 sm:p-6'>
+                <summary className='mb-3 cursor-pointer text-sm font-semibold text-muted-foreground'>
+                  {t('files')} · {files.length}
+                </summary>
+                <fieldset disabled={!!busy} className='min-w-0 space-y-4'>
+                  <Materials
+                    input={input}
+                    t={t}
+                    upload={upload}
+                    reviewed={reviewed}
+                    onCheck={(v) => {
+                      setReviewed(v);
+                      setDirty(true);
+                    }}
+                    update={(files) => modify({ files })}
+                  />
+                  <p className='text-xs leading-5 text-muted-foreground'>{t('privacy')}</p>
+                  {mode === 'translate'
+                    ? (
+                      <label className='block text-sm font-medium'>
+                        {t('target')}
+                        <select
+                          value={input.target}
+                          onChange={(e) => modify({ target: e.target.value as Language })}
+                          className='ml-3 rounded-lg border bg-background p-2'
+                        >
+                          <option value='kk'>Қазақша</option>
+                          <option value='ru'>Русский</option>
+                          <option value='en'>English</option>
+                        </select>
+                      </label>
+                    )
+                    : (
+                      <label className='block space-y-2 text-sm font-semibold'>
+                        {t('note')}
+                        <Textarea
+                          value={input.note}
+                          maxLength={20000}
+                          className='mt-2 min-h-24 resize-y rounded-xl bg-background font-normal leading-6'
+                          onChange={(e) => modify({ note: e.target.value })}
+                          placeholder={t('placeholder')}
+                        />
+                      </label>
+                    )}
+                  <div className='flex flex-wrap items-center justify-between gap-3'>
+                    {saveButton}
+                    <Button
+                      className='h-11 w-full rounded-xl px-6 sm:w-auto'
+                      disabled={!ready || atLimit}
+                      onClick={() => analyze('review')}
+                    >
+                      {t(mode === 'translate' ? 'translate' : 'run')}
+                      <ArrowRight className='size-4' />
+                    </Button>
+                  </div>
+                </fieldset>
+              </details>
+            </section>
+            {atLimit && <p role='alert' className='text-sm text-destructive'>{error('limit')}</p>}
+            <div ref={output} className='scroll-mt-24 space-y-3'>
+              {report && <CaseReport key={revision} input={input} result={report} />}
+            </div>
+            <div ref={next} className='scroll-mt-24 space-y-4'>
+              {report && (
+                <section className='space-y-3 rounded-2xl border border-primary/25 bg-primary/[.04] p-4 sm:p-5'>
+                  {question
+                    ? (
+                      <h3 className='flex gap-2 font-semibold'>
+                        <CircleHelp className='mt-0.5 size-5 shrink-0 text-primary' />
+                        {question}
+                      </h3>
+                    )
+                    : (
+                      <div className='flex flex-wrap gap-2'>
+                        <Button
+                          disabled={!!busy || atLimit}
+                          onClick={() => analyze('draft')}
+                        >
+                          <PenLine className='size-4' />
+                          {t('draft')}
+                        </Button>
+                        <Button
+                          variant='outline'
+                          disabled={!!busy || atLimit}
+                          onClick={() => analyze('prepare')}
+                        >
+                          <Gavel className='size-4' />
+                          {t('hearing')}
+                        </Button>
+                      </div>
+                    )}
+                  <div className='flex flex-wrap items-end gap-2'>
+                    <Textarea
+                      rows={2}
+                      className='min-h-16 flex-1 basis-48 rounded-xl bg-card'
+                      value={answer}
+                      maxLength={20000}
+                      placeholder={t(question ? 'answer' : 'follow')}
+                      disabled={!!busy}
+                      onChange={(e) => setAnswer(e.target.value)}
+                    />
+                    <Button
+                      disabled={!answer.trim() || !!busy || atLimit}
+                      onClick={() => analyze(question ? input.action : 'review', true)}
+                    >
+                      <Send className='size-4' />
+                      {t('send')}
+                    </Button>
+                  </div>
+                </section>
+              )}
+              {doc && (
+                <Suspense fallback={<Loader2 className='animate-spin' />}>
+                  <fieldset disabled={!!busy} className='min-w-0'>
+                    <Draft
+                      key={revision}
+                      doc={doc}
+                      lang={input.language}
+                      ui={lang}
+                      update={(d) => {
+                        setDoc(d);
+                        setDirty(true);
+                        setEdited(true);
+                      }}
+                    />
+                  </fieldset>
+                </Suspense>
+              )}
+              {result && (
+                <div className='flex flex-wrap items-center justify-between gap-2'>
+                  {saveButton}
+                  <span className='max-w-lg text-xs leading-5 text-muted-foreground'>{t('savedNote')}</span>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+        {problem && (
+          <p role='alert' className='rounded-xl border border-destructive/30 p-3 text-sm text-destructive'>
+            {problem}
+          </p>
+        )}
+        {busy && (
+          <div
+            className='fixed left-3 right-3 bottom-20 z-40 mx-auto max-w-2xl shadow-lg lg:bottom-5 flex items-center gap-3 rounded-xl border border-primary/30 bg-card p-3 shadow-lg'
+            role='status'
           >
-            {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          </Button>
-        </div>
-        <p className="text-[11px] text-muted-foreground text-center italic">{t('lawyerChat.disclaimer')}</p>
+            <Loader2 className='size-5 shrink-0 animate-spin text-primary' />
+            <span className='min-w-0 flex-1 break-words text-sm font-medium'>{busy}</span>
+            <Button variant='ghost' size='sm' onClick={() => current.current?.abort()}>{t('cancel')}</Button>
+          </div>
+        )}
+        <p className='text-xs leading-5 text-muted-foreground'>{t('disclaimer')}</p>
       </div>
-    </Card>
+    </div>
   );
 }
