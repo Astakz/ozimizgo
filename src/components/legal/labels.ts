@@ -176,7 +176,7 @@ const errors = {
     'Превышен лимит. До 25 МБ на файл, всего до 200 000 знаков. Для перевода до 48 000.',
     'Limit exceeded. 25 MB per file, 200,000 characters total or 48,000 for translation.',
   ],
-  type: ['PDF, DOCX немесе фото таңдаңыз.', 'Выберите PDF, DOCX или фото.', 'Choose a PDF, DOCX or photo.'],
+  type: ['PDF, DOCX, XLSX, TXT, CSV немесе фото таңдаңыз.', 'Выберите PDF, DOCX, XLSX, TXT, CSV или фото.', 'Choose PDF, DOCX, XLSX, TXT, CSV or a photo.'],
   unreadable: [
     'Құжат толық оқылмады. Анық фото немесе ашық PDF жүктеңіз.',
     'Не удалось прочитать документ полностью. Загрузите чёткое фото или PDF без пароля.',
