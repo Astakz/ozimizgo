@@ -55,6 +55,31 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     setAdminLoading(false);
   };
 
+  const enforceBlock = async (userId: string): Promise<boolean> => {
+    const data = await withRetry(async () => {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('blocked_until')
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (error) throw error;
+      return data;
+    });
+    const until = data?.blocked_until ? new Date(data.blocked_until).getTime() : 0;
+    if (until && until > Date.now()) {
+      const mins = Math.ceil((until - Date.now()) / 60000);
+      await supabase.auth.signOut();
+      setUser(null);
+      setSession(null);
+      setIsAdmin(false);
+      if (typeof window !== 'undefined') {
+        window.alert(`Аккаунт заблокирован. Осталось примерно ${mins} мин.`);
+      }
+      return true;
+    }
+    return false;
+  };
+
   useEffect(() => {
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
       async (_event, session) => {
@@ -63,7 +88,11 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
         if (session?.user) {
           const uid = session.user.id;
           setAdminLoading(true);
-          setTimeout(() => void checkAdmin(uid), 0);
+          setTimeout(async () => {
+            const blocked = await enforceBlock(uid);
+            if (!blocked) checkAdmin(uid);
+            else setAdminLoading(false);
+          }, 0);
         } else {
           setIsAdmin(false);
           setAdminLoading(false);
@@ -76,7 +105,9 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
       setSession(session);
       setUser(session?.user ?? null);
       if (session?.user) {
-        void checkAdmin(session.user.id);
+        const blocked = await enforceBlock(session.user.id);
+        if (!blocked) await checkAdmin(session.user.id);
+        else setAdminLoading(false);
       } else {
         setAdminLoading(false);
       }

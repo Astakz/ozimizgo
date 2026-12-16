@@ -28,12 +28,11 @@ const Login = () => {
       const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
       if (error) throw error;
       toast({ title: t('login.success'), description: t('login.successDesc') });
-      navigate(window.location.pathname === '/admin' ? '/admin' : '/');
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "";
+      navigate('/');
+    } catch (err: any) {
       toast({
         title: t('login.error'),
-        description: message === 'Invalid login credentials' ? t('login.invalidCreds') : message || t('common.tryLater'),
+        description: err.message === 'Invalid login credentials' ? t('login.invalidCreds') : err.message || t('common.tryLater'),
         variant: 'destructive',
       });
     } finally {

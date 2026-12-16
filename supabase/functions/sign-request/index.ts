@@ -1,4 +1,3 @@
-import { canOperate } from '../_shared/access.ts';
 // Public, token-scoped signing. The owner still needs a session to create requests.
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 
@@ -30,7 +29,6 @@ Deno.serve(async (req) => {
     if (error) return json({ error: 'lookup_failed' }, 500);
     if (!row || !['signed', 'sent', 'expired'].includes(row.status)) return json({ error: 'not_found' }, 404);
 
-    if (!await canOperate(null) || !await canOperate(row.owner_id)) return json({ error: 'access' }, 403);
     const remaining = row.expires_at ? Date.parse(row.expires_at) - Date.now() : Infinity;
     if (row.status === 'expired' || remaining <= 0) return json({ error: 'expired' }, 410);
 

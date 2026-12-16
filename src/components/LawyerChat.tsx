@@ -1,5 +1,3 @@
-import { useAccess } from '@/components/admin/context';
-import { reached } from '@/components/admin/control';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -160,11 +158,7 @@ function Workspace(
   const { mode, files } = input;
   const report = result?.report;
   const question = report?.question;
-  const {access,refresh} = useAccess()!;
-  const atLimit = (!unlimited && usedToday >= dailyLimit) || reached(access,'monthly') ||
-    reached(access,'total') || reached(access,'tokens');
-  const unavailable = (action:Input['action']) => atLimit ||
-    (action==='draft' ? reached(access,'generation') : input.files.length>0 && reached(access,'analysis'));
+  const atLimit = !unlimited && usedToday >= dailyLimit;
   const hasContent = !!(files.length || input.note.trim() || result);
   const ready = !needsCheck(files) || reviewed;
   useEffect(() => () => current.current?.abort(), []);
@@ -226,7 +220,6 @@ function Workspace(
         toast.error(message);
       }
     } finally {
-      refresh();
       if (current.current === ctl) {
         setBusy('');
         current.current = undefined;
@@ -267,7 +260,7 @@ function Workspace(
       setProblem(t('checkOCR'));
       return;
     }
-    if (unavailable(action)) {
+    if (atLimit) {
       setProblem(error('limit'));
       return;
     }
@@ -474,7 +467,7 @@ function Workspace(
                     {saveButton}
                     <Button
                       className='h-11 w-full rounded-xl px-6 sm:w-auto'
-                      disabled={!ready || unavailable('review')}
+                      disabled={!ready || atLimit}
                       onClick={() => analyze('review')}
                     >
                       {t(mode === 'translate' ? 'translate' : 'run')}
@@ -484,7 +477,7 @@ function Workspace(
                 </fieldset>
               </details>
             </section>
-
+            {atLimit && <p role='alert' className='text-sm text-destructive'>{error('limit')}</p>}
             <div ref={output} className='scroll-mt-24 space-y-3'>
               {report && <CaseReport key={revision} input={input} result={report} />}
             </div>
@@ -501,7 +494,7 @@ function Workspace(
                     : (
                       <div className='flex flex-wrap gap-2'>
                         <Button
-                          disabled={!!busy || unavailable('draft')}
+                          disabled={!!busy || atLimit}
                           onClick={() => analyze('draft')}
                         >
                           <PenLine className='size-4' />
@@ -509,7 +502,7 @@ function Workspace(
                         </Button>
                         <Button
                           variant='outline'
-                          disabled={!!busy || unavailable('prepare')}
+                          disabled={!!busy || atLimit}
                           onClick={() => analyze('prepare')}
                         >
                           <Gavel className='size-4' />
@@ -528,7 +521,7 @@ function Workspace(
                       onChange={(e) => setAnswer(e.target.value)}
                     />
                     <Button
-                      disabled={!answer.trim() || !!busy || unavailable(question ? input.action : 'review')}
+                      disabled={!answer.trim() || !!busy || atLimit}
                       onClick={() => analyze(question ? input.action : 'review', true)}
                     >
                       <Send className='size-4' />

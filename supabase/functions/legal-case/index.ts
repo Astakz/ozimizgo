@@ -1,4 +1,3 @@
-import { canOperate, Meter, QuotaError } from '../_shared/access.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.45.0';
 import { archive } from './archive.ts';
 import { inputSchema } from './schema.ts';
@@ -13,8 +12,7 @@ const cors = {
 };
 const error = (code: string, status: number) => Response.json({ error: code }, { headers: cors, status });
 
-const modelName = Deno.env.get('LEGAL_AI_MODEL') || 'google/gemini-3-flash-preview';
-const modelFor = (meter: Meter): Model => async (system, data, signal) => {
+const model: Model = async (system, data, signal) => {
   const key = Deno.env.get('LOVABLE_API_KEY');
   if (!key) throw Error('unconfigured');
   const response = await fetch('https://ai.gateway.lovable.dev/v1/chat/completions', {
@@ -22,8 +20,7 @@ const modelFor = (meter: Meter): Model => async (system, data, signal) => {
     signal,
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: modelName,
-      ...await meter.budget(),
+      model: Deno.env.get('LEGAL_AI_MODEL') || 'google/gemini-3-flash-preview',
       temperature: 0.1,
       response_format: { type: 'json_object' },
       messages: [{ role: 'system', content: system }, { role: 'user', content: JSON.stringify(data) }],
@@ -32,9 +29,7 @@ const modelFor = (meter: Meter): Model => async (system, data, signal) => {
   if (!response.ok) {
     throw Error(response.status === 402 ? 'credits' : response.status === 429 ? 'rate' : 'gateway');
   }
-  const dataOut = await response.json();
-  await meter.charge(dataOut.usage);
-  const choice = dataOut.choices?.[0];
+  const choice = (await response.json()).choices?.[0];
   if (choice?.finish_reason === 'length') throw Error('truncated');
   if (!choice?.message?.content || choice.finish_reason !== 'stop') throw Error('gateway');
   return JSON.parse(choice.message.content.replace(/^```(?:json)?\s*|\s*```$/gi, ''));
@@ -53,7 +48,6 @@ Deno.serve(async (req) => {
   if (authError || !user) return error('auth', 401);
   const body = await req.json().catch(() => null);
   if (body?.archive) {
-    if (!await canOperate(user.id)) return error('access', 403);
     try {
       // A dedicated stable seed is preferred. Existing installations can also
       // decrypt archives created before a separate key was configured.
@@ -86,14 +80,27 @@ Deno.serve(async (req) => {
   const payload = inputSchema.safeParse(body);
   if (!payload.success) return error('invalid', 400);
   const input = payload.data;
-  const meter = new Meter(user.id);
-  try {
-    await meter.start(input.action === 'draft' ? 'generation' : input.files.length ? 'analysis' : 'chat', modelName);
-  } catch (e) {
-    return e instanceof QuotaError ? e.response(cors) : error('access', 503);
-  }
+  const since = new Date();
+  since.setUTCHours(0, 0, 0, 0);
+  const [profile, usage] = await Promise.all([
+    db.from('profiles').select('ai_daily_limit,ai_unlimited_access,ai_unlimited_expires_at').eq(
+      'user_id',
+      user.id,
+    ).maybeSingle(),
+    db.from('ai_consultations').select('id', { count: 'exact', head: true }).eq('user_id', user.id).gte(
+      'created_at',
+      since.toISOString(),
+    ),
+  ]);
+  if (profile.error || usage.error || usage.count === null) return error('access', 503);
+  const p = profile.data;
+  const unlimited = p?.ai_unlimited_access &&
+    (!p.ai_unlimited_expires_at || Date.parse(p.ai_unlimited_expires_at) > Date.now());
+  const used = usage.count;
+  if (!unlimited && used >= (p?.ai_daily_limit ?? 5)) return error('limit', 429);
+
   const stop = new AbortController();
-  const signal = AbortSignal.any([stop.signal, meter.signal(req.signal), AbortSignal.timeout(135000)]);
+  const signal = AbortSignal.any([stop.signal, req.signal, AbortSignal.timeout(135000)]);
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -104,12 +111,11 @@ Deno.serve(async (req) => {
       try {
         const result = await runCase(
           input,
-          modelFor(meter),
+          model,
           (stage, part, count) => emit({ stage, part, count }),
           signal,
         );
         signal.throwIfAborted();
-        const charge = await meter.success();
         // Keep usage accounting. Do not copy source files, user answers or drafts to shared consultation history.
         const { error: failed } = await db.from('ai_consultations').insert({
           user_id: user.id,
@@ -117,14 +123,12 @@ Deno.serve(async (req) => {
           answer: input.action,
           language: input.language,
         });
-        if (failed) console.warn('Could not write legacy consultation metadata');
-        emit({ result, used: charge.today + 1 });
+        if (failed) throw Error('access');
+        emit({ result, used: used + 1 });
       } catch (err) {
         const code = err instanceof Error ? err.message : '';
         emit({
           error: signal.aborted ? 'timeout' : [
-              'limit',
-              'busy',
               'credits',
               'rate',
               'gateway',
@@ -140,7 +144,6 @@ Deno.serve(async (req) => {
         });
       } finally {
         clearInterval(heartbeat);
-        await meter.fail();
         if (!stop.signal.aborted) controller.close();
       }
     },
