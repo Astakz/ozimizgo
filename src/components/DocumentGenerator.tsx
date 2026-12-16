@@ -1,3 +1,5 @@
+import { useAccess } from '@/components/admin/context';
+import { reached, useCopy } from '@/components/admin/control';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FileSignature, Loader2, Download, Printer, Sparkles } from 'lucide-react';
@@ -53,6 +55,11 @@ const EMPTY: FieldsState = {
 
 export const DocumentGenerator = ({ onGenerated }: { onGenerated?: () => void }) => {
   const { t, i18n } = useTranslation();
+  const { access, refresh } = useAccess()!;
+  const word = useCopy();
+  const over = reached(access,'daily') || reached(access,'monthly') || reached(access,'total') ||
+    reached(access,'tokens') || reached(access,'generation');
+  const limitMessage = word('AI лимиті аяқталды.', 'Лимит ИИ исчерпан.', 'AI limit reached.');
   const [docType, setDocType] = useState<DocType>('objection_executive');
   const [fields, setFields] = useState<FieldsState>(EMPTY);
   const [isLoading, setIsLoading] = useState(false);
@@ -87,8 +94,8 @@ export const DocumentGenerator = ({ onGenerated }: { onGenerated?: () => void })
         },
       });
       if (error) {
-        const ctx: any = (error as any).context;
-        if (ctx?.status === 429) toast.error(t('aiLawyer.limitReached'));
+        const ctx = error.context as Response | undefined;
+        if (ctx?.status === 429) toast.error(limitMessage);
         else toast.error(t('common.error'));
         return;
       }
@@ -99,6 +106,7 @@ export const DocumentGenerator = ({ onGenerated }: { onGenerated?: () => void })
       console.error(e);
       toast.error(t('common.error'));
     } finally {
+      refresh();
       setIsLoading(false);
     }
   };
@@ -216,7 +224,8 @@ export const DocumentGenerator = ({ onGenerated }: { onGenerated?: () => void })
           </div>
         </div>
 
-        <Button onClick={handleGenerate} disabled={isLoading} size="lg" className="w-full gold-button">
+        {over && <p role="alert" className="oz-limit-warning">{limitMessage}</p>}
+        <Button onClick={handleGenerate} disabled={isLoading || over} size="lg" className="w-full gold-button">
           {isLoading ? (
             <><Loader2 className="h-4 w-4 mr-2 animate-spin" /> {t('docGen.generating')}</>
           ) : (

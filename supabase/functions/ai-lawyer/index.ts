@@ -1,3 +1,4 @@
+import { Meter, QuotaError } from '../_shared/access.ts';
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
 
 const corsHeaders = {
@@ -5,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
 };
 
-const DEFAULT_DAILY_LIMIT = 5;
+
 
 const SYSTEM_PROMPTS: Record<string, string> = {
   kk: `Сен — Қазақстан Республикасының заңнамасы бойынша білікті AI заңгерсің. Пайдаланушы құжатын (мысалы, нотариустың атқарушы жазбасы, шарт, шағым) талдап, ҚР заңдарына сілтеме жасап, түсінікті әрі құрылымды кеңес бер. Жауапты қазақ тілінде, Markdown форматында бер: қысқа қорытынды, негізгі тәуекелдер, ұсынылатын әрекеттер, тиісті ҚР заң баптары. Заңды кеңес — ақпараттық сипатта, ресми құжат емес екенін ескерт.`,
@@ -16,6 +17,7 @@ const SYSTEM_PROMPTS: Record<string, string> = {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
 
+  let meter: Meter | undefined;
   try {
     const authHeader = req.headers.get("Authorization");
     if (!authHeader) {
@@ -61,47 +63,6 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ error: "Missing docType" }), {
         status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" },
       });
-    }
-
-    // Load user AI access settings
-    const { data: profile, error: profErr } = await supabase
-      .from("profiles")
-      .select("ai_daily_limit, ai_unlimited_access, ai_unlimited_expires_at")
-      .eq("user_id", user.id)
-      .maybeSingle();
-    if (profErr) console.error("profile err", profErr);
-
-    let unlimited = !!profile?.ai_unlimited_access;
-    const unlimitedExp = profile?.ai_unlimited_expires_at ? new Date(profile.ai_unlimited_expires_at) : null;
-
-    // Auto-expire unlimited access
-    if (unlimited && unlimitedExp && unlimitedExp.getTime() <= Date.now()) {
-      unlimited = false;
-      await supabase
-        .from("profiles")
-        .update({ ai_unlimited_access: false, ai_unlimited_expires_at: null })
-        .eq("user_id", user.id);
-    }
-
-    const dailyLimit = typeof profile?.ai_daily_limit === "number" ? profile.ai_daily_limit : DEFAULT_DAILY_LIMIT;
-
-    // Daily used count (UTC day) — auto-resets at 00:00 UTC
-    const since = new Date();
-    since.setUTCHours(0, 0, 0, 0);
-    const { count, error: countErr } = await supabase
-      .from("ai_consultations")
-      .select("id", { count: "exact", head: true })
-      .eq("user_id", user.id)
-      .gte("created_at", since.toISOString());
-
-    if (countErr) console.error("count err", countErr);
-    const used = count ?? 0;
-
-    if (!unlimited && used >= dailyLimit) {
-      return new Response(JSON.stringify({
-        error: "daily_limit",
-        used, limit: dailyLimit, unlimited: false,
-      }), { status: 429, headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
@@ -241,13 +202,17 @@ RULES:
           { role: "user", content: userContent },
         ];
 
+    meter = new Meter(user.id);
+    await meter.start(mode === 'generate' ? 'generation' : documentText ? 'analysis' : 'chat', 'google/gemini-3-flash-preview');
     const aiResp = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
+      signal: meter.signal(req.signal),
       headers: {
         Authorization: `Bearer ${LOVABLE_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
+        ...await meter.budget(),
         model: "google/gemini-3-flash-preview",
         messages: chatMessages,
       }),
@@ -272,8 +237,11 @@ RULES:
     }
 
     const aiJson = await aiResp.json();
+    await meter.charge(aiJson.usage);
     const answer: string = aiJson.choices?.[0]?.message?.content ?? "";
 
+    if (!answer) throw new Error('No answer');
+    const result = await meter.success();
     const logQuestion = mode === "generate"
       ? `[GENERATE] ${docType}`
       : mode === "chat"
@@ -290,16 +258,19 @@ RULES:
 
     return new Response(JSON.stringify({
       answer,
-      used: used + 1,
-      limit: dailyLimit,
-      remaining: unlimited ? null : Math.max(0, dailyLimit - used - 1),
-      unlimited,
-      unlimitedExpiresAt: unlimited && unlimitedExp ? unlimitedExp.toISOString() : null,
+      used: result.today + 1,
+      limit: result.daily,
+      remaining: result.daily == null ? null : Math.max(0, result.daily - result.today - 1),
+      unlimited: result.daily == null,
+      unlimitedExpiresAt: result.unlimited_until,
     }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
   } catch (e) {
+    if (e instanceof QuotaError) return e.response(corsHeaders);
     console.error("ai-lawyer error", e);
     return new Response(JSON.stringify({ error: (e as Error).message }), {
       status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
+  } finally {
+    await meter?.fail();
   }
 });

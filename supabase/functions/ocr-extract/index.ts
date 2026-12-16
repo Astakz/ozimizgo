@@ -1,16 +1,20 @@
-import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { Meter, QuotaError, identify } from '../_shared/access.ts';
+
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-supabase-client-platform, x-supabase-client-platform-version, x-supabase-client-runtime, x-supabase-client-runtime-version",
 };
 
-serve(async (req) => {
+Deno.serve(async (req) => {
   if (req.method === "OPTIONS") {
     return new Response(null, { headers: corsHeaders });
   }
 
+  let meter: Meter | undefined;
   try {
+    const uid = await identify(req);
+    if (!uid) return Response.json({error:'auth'}, {status:401,headers:corsHeaders});
     const LOVABLE_API_KEY = Deno.env.get("LOVABLE_API_KEY");
     if (!LOVABLE_API_KEY) {
       throw new Error("LOVABLE_API_KEY is not configured");
@@ -22,13 +26,17 @@ serve(async (req) => {
       throw new Error("imageBase64 and mimeType are required");
     }
 
+    meter = new Meter(uid);
+    await meter.start('ocr', 'google/gemini-2.5-flash');
     const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
       method: "POST",
+      signal: meter.signal(req.signal),
       headers: {
         Authorization: `Bearer ${LOVABLE_API_KEY}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
+        ...await meter.budget(),
         model: "google/gemini-2.5-flash",
         messages: [
           {
@@ -73,12 +81,15 @@ serve(async (req) => {
     }
 
     const data = await response.json();
+    await meter.charge(data.usage);
     const extractedText = data.choices?.[0]?.message?.content || "";
 
+    await meter.success();
     return new Response(JSON.stringify({ text: extractedText }), {
       headers: { ...corsHeaders, "Content-Type": "application/json" },
     });
   } catch (e) {
+    if (e instanceof QuotaError) return e.response(corsHeaders);
     console.error("OCR error:", e);
     return new Response(
       JSON.stringify({ error: e instanceof Error ? e.message : "Unknown error" }),
@@ -87,5 +98,7 @@ serve(async (req) => {
         headers: { ...corsHeaders, "Content-Type": "application/json" },
       }
     );
+  } finally {
+    await meter?.fail();
   }
 });

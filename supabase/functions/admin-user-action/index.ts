@@ -61,34 +61,15 @@ Deno.serve(async (req) => {
       return new Response(JSON.stringify({ ok: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
     }
 
-    if (action === "block") {
-      if (!blocked_until) {
-        return new Response(JSON.stringify({ error: "blocked_until required" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-      }
-      const { error: upErr } = await admin.from("profiles").update({
-        blocked_until,
-        blocked_reason: reason ?? null,
-        blocked_at: new Date().toISOString(),
-      }).eq("user_id", target_user_id);
-      if (upErr) throw upErr;
-      // Sign out current sessions for this user
-      try { await admin.auth.admin.signOut(target_user_id); } catch (_e) { /* ignore */ }
-      return new Response(JSON.stringify({ ok: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    if (action === "block" || action === "unblock") {
+      const { error } = await userClient.rpc("oz_admin", {
+        p_action: action, p_user: target_user_id,
+        p_data: { reason: reason || "Әкімшілік шешімі", note: body.note, until: blocked_until },
+      });
+      return Response.json(error ? { error: "Invalid action" } : { ok: true }, { status: error ? 400 : 200, headers: corsHeaders });
     }
-
-    if (action === "unblock") {
-      const { error: upErr } = await admin.from("profiles").update({
-        blocked_until: null,
-        blocked_reason: null,
-        blocked_at: null,
-      }).eq("user_id", target_user_id);
-      if (upErr) throw upErr;
-      return new Response(JSON.stringify({ ok: true }), { headers: { ...corsHeaders, "Content-Type": "application/json" } });
-    }
-
-    return new Response(JSON.stringify({ error: "Unknown action" }), { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } });
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
-    return new Response(JSON.stringify({ error: msg }), { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+    return Response.json({ error: 'Unknown action' }, { status: 400, headers: corsHeaders });
+  } catch {
+    return Response.json({ error: 'Action failed' }, { status: 500, headers: corsHeaders });
   }
 });
