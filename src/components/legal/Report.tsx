@@ -1,4 +1,4 @@
-import { type ReactNode, useRef } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   BookOpen,
   ChevronDown,
@@ -22,6 +22,7 @@ import {
   type Report,
   sources,
 } from '../../../supabase/functions/legal-case/schema';
+import { articleLink, canRecheck, hasBasis, provisional, recheck } from './review';
 import { fieldNames, hearingNames, locale, type T } from './labels';
 
 function Section(
@@ -85,7 +86,7 @@ export function CaseReport({ input, result }: { input: Input; result: Report }) 
   const origin = (e: Evidence) => {
     const s = items.find((s) => s.id === e.source);
     if (!s) return '';
-    if (s.file < 0) return t('user') + ' ' + s.part;
+    if (s.file < 0) return s.part ? t('user') + ' · ' + s.part : t('user');
     const name = input.files[s.file].name;
     return name + ' · ' + t(/\.docx$/i.test(name) ? 'part' : 'page') + ' ' + s.part +
       (s.method === 'corrected' ? ' · ' + t('changed') : s.method === 'ocr' ? ' · OCR' : '');
@@ -101,7 +102,7 @@ export function CaseReport({ input, result }: { input: Input; result: Report }) 
               className='block text-primary underline underline-offset-2'
               target='_blank'
               rel='noreferrer'
-              href={law.url}
+              href={articleLink(law, lang)}
             >
               {law.label}
             </a>
@@ -121,10 +122,36 @@ export function CaseReport({ input, result }: { input: Input; result: Report }) 
     </blockquote>
   );
   const lawGap = !result.laws.length || result.laws.some((l) => l.status !== 'found');
+  const planVerified = hasBasis(result, result.strategy.basis);
+  const [updates, setUpdates] = useState<Report['laws']>([]);
+  const [checking, setChecking] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const pending = useRef<AbortController>();
+  useEffect(() => {
+    setUpdates([]);
+    setChecking(false);
+    setFailed(false);
+    return () => pending.current?.abort();
+  }, [result]);
+  async function retry() {
+    const ctl = new AbortController();
+    pending.current = ctl;
+    setChecking(true);
+    setFailed(false);
+    setUpdates([]);
+    try {
+      const changes = await recheck(result.laws, lang, ctl.signal);
+      if (!ctl.signal.aborted) setUpdates(changes);
+    } catch {
+      if (!ctl.signal.aborted) setFailed(true);
+    } finally {
+      if (!ctl.signal.aborted) setChecking(false);
+    }
+  }
   return (
     <div className='space-y-3'>
       <Section t={t} title={t('overview')} icon={FileSearch} open>
-        {result.overview}
+        {provisional(result.overview, !lawGap && planVerified, lang)}
         {!!result.gaps.length &&
           pair(
             t('gaps'),
@@ -133,9 +160,9 @@ export function CaseReport({ input, result }: { input: Input; result: Report }) 
         {!!result.rejected && (
           <p className='mt-2 text-amber-700 dark:text-amber-400'>{t('rejected')} · {result.rejected}</p>
         )}
-        {lawGap && (
+        {(lawGap || !planVerified) && (
           <p className='mt-3 rounded-lg bg-amber-500/10 p-3 text-amber-800 dark:text-amber-300'>
-            {t('unverified')}
+            {t('provisional')}
           </p>
         )}
       </Section>
@@ -168,59 +195,90 @@ export function CaseReport({ input, result }: { input: Input; result: Report }) 
       >
         {!result.issues.length && t('risksNone')}
         <div className='divide-y'>
-          {result.issues.map((issue, i) => (
-            <article key={i} className='pb-4 pt-2'>
-              <h4 className='text-base font-semibold'>{i + 1}. {issue.problem}</h4>
-              {issue.evidence.map(quote)}
-              {pair(t('reason'), issue.reason)}
-              {pair(t('basis'), basis(issue.basis))}
-              {pair(t('reply'), issue.reply)}
-              {pair(t('proof'), issue.proof)}
-            </article>
-          ))}
+          {result.issues.map((issue, i) => {
+            const supported = hasBasis(result, issue.basis);
+            return (
+              <article key={i} className='pb-4 pt-2'>
+                <h4 className='text-base font-semibold'>
+                  {i + 1}. {provisional(issue.problem, supported, lang)}
+                </h4>
+                {issue.evidence.map(quote)}
+                {pair(t('reason'), provisional(issue.reason, supported, lang))}
+                {pair(t('basis'), basis(issue.basis))}
+                {pair(t('reply'), provisional(issue.reply, supported, lang))}
+                {pair(t('proof'), provisional(issue.proof, supported, lang))}
+              </article>
+            );
+          })}
         </div>
       </Section>
       <Section t={t} title={t('sources')} icon={BookOpen}>
         <p className='text-muted-foreground'>{t('sourcesNote')}</p>
         {!result.laws.length && <p>{t('unverified')}</p>}
-        {result.laws.map((law, i) => (
-          <div key={i} className='mt-4 border-t pt-3'>
-            <a
-              className='font-semibold text-primary hover:underline'
-              href={law.url}
-              target='_blank'
-              rel='noreferrer'
+        {result.laws.some(canRecheck) && (
+          <div className='mt-3 space-y-2'>
+            <Button
+              variant='outline'
+              className='h-auto whitespace-normal'
+              disabled={checking}
+              onClick={retry}
             >
-              {law.label} <ExternalLink className='inline size-3.5' />
-            </a>
-            <p
-              className={'text-xs ' + (law.status === 'found'
-                ? 'text-emerald-700 dark:text-emerald-400'
-                : 'text-amber-700 dark:text-amber-400')}
-            >
-              {t(law.status)} · {new Date(law.checkedAt).toLocaleString(lang)}
-            </p>
-            {law.revision && <p className='text-xs'>{law.revision}</p>}
-            {law.status === 'found' && (
-              <div className='mt-3'>
-                <b>{law.heading}</b>
-                <p>{law.excerpt}</p>
-              </div>
-            )}
-            <span className='text-xs text-muted-foreground'>{law.url}</span>
+              {t(checking ? 'laws' : 'recheck')}
+            </Button>
+            <p className='text-xs text-muted-foreground'>{t('retryNote')}</p>
+            <p role='status'>{failed ? t('unavailable') : updates.length > 0 ? t('newCheck') : ''}</p>
           </div>
-        ))}
+        )}
+        {result.laws.map((original, i) => {
+          const updated = updates.find((item) =>
+            item.code === original.code && item.article === original.article
+          );
+          const law = updated ?? original;
+          return (
+            <div key={i} className='mt-4 border-t pt-3'>
+              <a
+                className='font-semibold text-primary hover:underline'
+                href={articleLink(law, lang)}
+                target='_blank'
+                rel='noreferrer'
+              >
+                {law.label} <ExternalLink className='inline size-3.5' />
+              </a>
+              <p
+                className={'text-xs ' + (law.status === 'found'
+                  ? 'text-emerald-700 dark:text-emerald-400'
+                  : 'text-amber-700 dark:text-amber-400')}
+              >
+                {updated && t('newCheck') + ' · '}
+                {t(law.status)} · {new Date(law.checkedAt).toLocaleString(lang)}
+              </p>
+              {law.revision && <p className='text-xs'>{law.revision}</p>}
+              {law.status === 'found' && (
+                <div className='mt-3'>
+                  <b>{law.heading}</b>
+                  <p>{law.excerpt}</p>
+                </div>
+              )}
+              <span className='text-xs text-muted-foreground'>{law.url}</span>
+            </div>
+          );
+        })}
       </Section>
       <Section t={t} title={t('plan')} icon={Scale} open>
         <h4 className='font-semibold text-base'>{result.strategy.document}</h4>
-        <p className='mt-1'>{result.strategy.why}</p>
+        <p className='mt-1'>{provisional(result.strategy.why, planVerified, lang)}</p>
         {pair(t('basis'), basis(result.strategy.basis))}
-        {pair(t('other'), result.strategy.steps)}
+        {pair(t('other'), provisional(result.strategy.steps, planVerified, lang))}
       </Section>
       {result.hearing && (
         <Section t={t} title={t('hearingGuide')} icon={Gavel} open>
           {categories.map((c, i) => (
-            <div className='mb-4' key={c}>{pair(hearingNames[lang][i], result.hearing?.[c])}</div>
+            <div className='mb-4' key={c}>
+              {pair(
+                hearingNames[lang][i],
+                provisional(result.hearing?.[c] ?? '', !lawGap && planVerified, lang),
+              )}
+            </div>
           ))}
         </Section>
       )}

@@ -84,7 +84,11 @@ async function fetchAct(url: string, signal: AbortSignal) {
   const res = await fetch(url, {
     redirect: 'error',
     signal,
-    headers: { Accept: 'text/html', 'Cache-Control': 'no-cache' },
+    // A manual lookup from the web app must not send credentials, its URL
+    // or a custom cache header that would require a CORS preflight.
+    ...(!('document' in globalThis)
+      ? { headers: { Accept: 'text/html', 'Cache-Control': 'no-cache' } }
+      : { credentials: 'omit', referrerPolicy: 'no-referrer', cache: 'no-cache', headers: { Accept: 'text/html' } }),
   });
   if (!res.ok || !res.body || !res.headers.get('content-type')?.includes('text/html')) throw Error('source');
   const reader = res.body.getReader();

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { initialDraft } from './review';
 import { supabase } from '@/integrations/supabase/client';
 import {
   archiveSchema,
@@ -52,7 +53,10 @@ export async function ask(
         const item = event.parse(JSON.parse(line));
         if (item.error) throw Error(item.error);
         if (item.stage) onStep(item.stage, item.part, item.count);
-        if (item.result && typeof item.used === 'number') return { result: item.result, used: item.used };
+        if (item.result && typeof item.used === 'number') {
+          if (item.result.report?.draft) item.result.report.draft.attachments = '___';
+          return { result: item.result, used: item.used };
+        }
       }
     }
   } finally {
@@ -89,7 +93,7 @@ export async function restore(uid: string, name: string) {
 }
 
 export function toDocument(input: Input, result: Result, label: string) {
-  if (result.report?.draft) return { ...result.report.draft, translation: false };
+  if (result.report?.draft) return initialDraft(result.report.draft);
   if (result.translation) {
     return {
       title: label + ' · ' + input.files[0].name,

@@ -9,6 +9,7 @@ import { deliverFile } from '@/utils/editorDownload';
 import { loadPdf, renderPageToCanvas } from '@/utils/pdfjsLoader';
 import type { Language, LegalDocument } from '../../../supabase/functions/legal-case/schema';
 import { locale } from './labels';
+import { addAttachment } from './review';
 import { makePdf, makeWord, order, paragraphs, titles } from './export';
 
 function Preview({ blob, fail }: { blob: Blob; fail: string }) {
@@ -48,7 +49,8 @@ function Preview({ blob, fail }: { blob: Blob; fail: string }) {
 }
 
 export default function Draft(
-  { doc, lang, ui, update }: {
+  { doc, lang, ui, update, files }: {
+    files: string[];
     doc: LegalDocument;
     lang: Language;
     ui: Language;
@@ -70,7 +72,9 @@ export default function Draft(
     try {
       const name = doc.title.replace(/[^\p{L}\p{N} ._-]/gu, '_').slice(0, 90);
       const ink = signed && signature ? signature : undefined;
-      const blob = type === 'docx' ? await makeWord(doc, lang, ink) : preview ?? await makePdf(doc, lang, ink);
+      const blob = type === 'docx'
+        ? await makeWord(doc, lang, ink)
+        : preview ?? await makePdf(doc, lang, ink);
       if (type === 'preview') setPreview(blob);
       else if (type === 'sign') {
         navigate('/sign-builder', {
@@ -98,16 +102,40 @@ export default function Draft(
               if (doc.translation && k !== 'title' && k !== 'circumstances') return null;
               const label = doc.translation && k === 'circumstances' ? t('translation') : titles[ui][i];
               return (
-                <label key={k} className='block space-y-1 text-sm font-medium'>
-                  {label}
-                  <Textarea
-                    aria-label={label}
-                    className='min-h-11 bg-background font-normal leading-6'
-                    rows={k === 'circumstances' ? 9 : i >= 4 && i <= 7 ? 4 : i < 2 ? 2 : 1}
-                    value={doc[k]}
-                    onChange={(e) => update({ ...doc, [k]: e.target.value })}
-                  />
-                </label>
+                <div key={k} className='space-y-1'>
+                  <label className='block space-y-1 text-sm font-medium'>
+                    {label}
+                    <Textarea
+                      aria-label={label}
+                      className='min-h-11 bg-background font-normal leading-6'
+                      rows={k === 'circumstances' ? 9 : i >= 4 && i <= 7 ? 4 : i < 2 ? 2 : 1}
+                      value={doc[k]}
+                      onChange={(e) => update({ ...doc, [k]: e.target.value })}
+                    />
+                  </label>
+                  {k === 'attachments' && (
+                    <>
+                      <p className='text-xs text-muted-foreground'>{t('enclosures')}</p>
+                      <div className='flex flex-wrap gap-2'>
+                        {[...new Set(files)].map((file) => {
+                          const next = addAttachment(doc.attachments, file);
+                          return (
+                            <Button
+                              key={file}
+                              variant='outline'
+                              size='sm'
+                              className='h-auto min-w-0 whitespace-normal py-2 [overflow-wrap:anywhere]'
+                              disabled={next === doc.attachments}
+                              onClick={() => update({ ...doc, attachments: next })}
+                            >
+                              + {file}
+                            </Button>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+                </div>
               );
             })}
           </fieldset>

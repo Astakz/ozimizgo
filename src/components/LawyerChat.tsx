@@ -536,6 +536,7 @@ function Workspace(
                     <Draft
                       key={revision}
                       doc={doc}
+                      files={files.map((f) => f.name)}
                       lang={input.language}
                       ui={lang}
                       update={(d) => {
