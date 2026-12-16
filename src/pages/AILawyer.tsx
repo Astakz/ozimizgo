@@ -1,11 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useAccess } from '@/components/admin/context';
+import { useQuery } from '@tanstack/react-query';
+import { useAuth } from '@/hooks/useAuth';
+import { priorUsage } from '@/components/admin/priorUsage';
 import { useTranslation } from 'react-i18next';
 import { Infinity as InfinityIcon, Sparkles } from 'lucide-react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { Badge } from '@/components/ui/badge';
-import { supabase } from '@/integrations/supabase/client';
-import { useAuth } from '@/hooks/useAuth';
+import { useNames, useCopy, keys, reached, formatDate } from '@/components/admin/control';
+
 import { locale } from '@/components/legal/labels';
 import { LawyerChat } from '@/components/LawyerChat';
 
@@ -16,64 +19,27 @@ const AILawyer = () => {
   const { t: label } = locale(
     i18n.language.startsWith('kk') ? 'kk' : i18n.language.startsWith('en') ? 'en' : 'ru',
   );
+  const { access, refresh } = useAccess()!;
   const { user } = useAuth();
-  const [usedToday, setUsedToday] = useState(0);
-  const [dailyLimit, setDailyLimit] = useState<number>(DEFAULT_DAILY_LIMIT);
-  const [unlimited, setUnlimited] = useState(false);
-  const [unlimitedUntil, setUnlimitedUntil] = useState<string | null>(null);
-
-  const loadAccess = useCallback(async () => {
-    if (!user) return;
-    const { data: prof } = await supabase
-      .from('profiles')
-      .select('ai_daily_limit, ai_unlimited_access, ai_unlimited_expires_at')
-      .eq('user_id', user.id)
-      .maybeSingle();
-
-    const p = prof as {
-      ai_daily_limit?: number;
-      ai_unlimited_access?: boolean;
-      ai_unlimited_expires_at?: string | null;
-    } | null;
-    const limit = typeof p?.ai_daily_limit === 'number' ? p.ai_daily_limit : DEFAULT_DAILY_LIMIT;
-    setDailyLimit(limit);
-    const exp = p?.ai_unlimited_expires_at ? new Date(p.ai_unlimited_expires_at) : null;
-    const unl = !!p?.ai_unlimited_access && (!exp || exp.getTime() > Date.now());
-    setUnlimited(unl);
-    setUnlimitedUntil(unl && exp ? exp.toISOString() : null);
-
-    const since = new Date();
-    since.setUTCHours(0, 0, 0, 0);
-    const { count } = await supabase
-      .from('ai_consultations')
-      .select('id', { count: 'exact', head: true })
-      .eq('user_id', user.id)
-      .gte('created_at', since.toISOString());
-    setUsedToday(count ?? 0);
-  }, [user]);
-
-  useEffect(() => {
-    loadAccess();
-  }, [loadAccess]);
-
-  // Live-update when admin changes access
-  useEffect(() => {
-    if (!user) return;
-    const ch = supabase
-      .channel('ai-access-' + user.id)
-      .on('postgres_changes', {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'profiles',
-        filter: `user_id=eq.${user.id}`,
-      }, () => {
-        loadAccess();
-      })
-      .subscribe();
-    return () => {
-      supabase.removeChannel(ch);
-    };
-  }, [user, loadAccess]);
+  const legacy = !access.limits;
+  const usage = useQuery({
+    queryKey: ['prior-usage', user?.id],
+    queryFn: () => priorUsage(user!.id),
+    enabled: legacy && !!user,
+    refetchInterval: 15000,
+    retry: 1,
+    gcTime: 0,
+  });
+  const names = useNames();
+  const word = useCopy();
+  const usedToday = (legacy ? usage.data?.count : access.used?.daily) ?? 0;
+  const cap = legacy ? usage.data?.daily : access.limits?.daily;
+  const unlimited = cap === null;
+  const dailyLimit = cap ?? DEFAULT_DAILY_LIMIT;
+  const unlimitedUntil = legacy ? usage.data?.until : access.unlimited_until;
+  const nextDay = legacy ? usage.data?.next : access.next_day;
+  const exhausted = keys.filter(k=>reached(access,k));
+  if (legacy && cap != null && usedToday >= cap) exhausted.push('daily');
 
   return (
     <div className='min-h-screen flex flex-col bg-background'>
@@ -89,7 +55,11 @@ const AILawyer = () => {
               <p className='text-sm sm:text-base text-muted-foreground'>{label('tagline')}</p>
             </div>
             <div className='flex flex-wrap justify-center gap-2 mt-2'>
-              {unlimited
+              {legacy && !usage.data ? (
+                usage.isError ? <button className="oz-button" onClick={() => usage.refetch()}>
+                  {word('Лимитті қайта тексеру', 'Проверить лимит ещё раз', 'Retry limit check')}
+                </button> : <Badge variant="secondary">…</Badge>
+              ) : unlimited
                 ? (
                   <Badge
                     variant='secondary'
@@ -105,17 +75,25 @@ const AILawyer = () => {
                 )}
               {unlimited && unlimitedUntil && (
                 <Badge variant='outline' className='text-xs'>
-                  {new Date(unlimitedUntil).toLocaleString(i18n.language)}
+                  {formatDate(unlimitedUntil)}
                 </Badge>
               )}
             </div>
           </div>
 
+          {exhausted.map(key=><div className='oz-limit-warning' key={key} role='alert'>
+            <b>{names[key]}</b> · {word('Лимит аяқталды','Лимит исчерпан','Limit reached')}
+            {key==='daily' || key==='monthly' ? ' · ' + formatDate(key==='daily'?nextDay:access.next_month) + ' (Алматы)' :
+              ' · ' + word('Лимитті өзгерту үшін әкімшіге хабарласыңыз','Для изменения лимита обратитесь к администратору','Contact an administrator to change your limit')}
+          </div>)}
           <LawyerChat
             usedToday={usedToday}
             dailyLimit={dailyLimit}
             unlimited={unlimited}
-            onUsageChange={setUsedToday}
+            onUsageChange={() => {
+              refresh();
+              if (legacy) void usage.refetch();
+            }}
           />
         </div>
       </main>

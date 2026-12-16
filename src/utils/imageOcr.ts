@@ -1,3 +1,4 @@
+import i18n from '@/i18n';
 import { supabase } from '@/integrations/supabase/client';
 
 export async function extractTextFromImage(file: File): Promise<string> {
@@ -10,7 +11,12 @@ export async function extractTextFromImage(file: File): Promise<string> {
     },
   });
 
+  window.dispatchEvent(new Event('oz-access'));
   if (error) {
+    if (error.context?.status === 429) {
+      const body = await error.context.json().catch(()=>null);
+      if(body?.error==='limit') throw Error(i18n.language.startsWith('kk')?'AI лимиті аяқталды.':i18n.language.startsWith('en')?'AI limit reached.':'Лимит ИИ исчерпан.');
+    }
     console.error('OCR error:', error);
     throw new Error('Ошибка распознавания текста на изображении');
   }

@@ -16,7 +16,8 @@ async function recognize(canvas: HTMLCanvasElement, signal: AbortSignal) {
   let text = '';
   try {
     text = (await extractTextFromImage(new File([blob], 'scan.jpg', { type: 'image/jpeg' }))).trim();
-  } catch {
+  } catch (err) {
+    if(err instanceof Error && /лимит|limit/i.test(err.message)) throw Error('limit');
     throw Error('ocr');
   }
   signal.throwIfAborted();
