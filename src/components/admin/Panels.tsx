@@ -49,6 +49,7 @@ import {
 } from './control';
 import { priorUsage, savePriorLimit, priorLimit } from './priorUsage';
 import { Countdown } from './Access';
+import { blockReasons } from './accessCopy';
 import './controls.css';
 
 type Delete = (account: { user_id: string; email: string }) => void;
@@ -901,16 +902,7 @@ function LimitsDialog({ user: u, close }: { user: Account; close: () => void }) 
 function BlockDialog({ user: u, close }: { user: Account; close: () => void }) {
   const t = useCopy();
   const save = useAction(close);
-  const reasons = [
-    t('Ережелерді бұзу', 'Нарушение правил', 'Rule violation'),
-    t('AI жүйесін теріс пайдалану', 'Злоупотребление ИИ', 'AI misuse'),
-    t('Спам сұраныстар', 'Спам-запросы', 'Spam requests'),
-    t('Күдікті белсенділік', 'Подозрительная активность', 'Suspicious activity'),
-    t('Лимитті айналып өту', 'Обход лимитов', 'Quota circumvention'),
-    t('Жалған аккаунт', 'Поддельный аккаунт', 'Fake account'),
-    t('Әкімшілік шешімі', 'Решение администрации', 'Administrative decision'),
-    t('Басқа себеп', 'Другая причина', 'Other reason'),
-  ];
+  const reasons = blockReasons.map(({ kk, ru, en }) => t(kk, ru, en));
   const [days, setDays] = useState('1');
   const [reason, setReason] = useState(reasons[0]);
   const [note, setNote] = useState('');
