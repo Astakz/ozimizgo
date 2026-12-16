@@ -233,3 +233,53 @@ test('refuses new amounts, calendar dates and long identifiers in a filing', asy
     assert.throws(() => validateNumbers(value, sample));
   }
 });
+
+test('filings list only attachments selected by the user, never model claims of service', async () => {
+  const { initialDraft, addAttachment } = await import('../src/components/legal/review.ts');
+  const generated = initialDraft({ ...draft, attachments: '2. Доказательства направления копии отзыва истцу.' });
+  assert.equal(generated.attachments, '');
+  const item = addAttachment(generated.attachments, 'Үлгі.pdf');
+  assert.equal(addAttachment(item, 'Үлгі.pdf'), 'Үлгі.pdf');
+  assert.equal(addAttachment(item, 'Сынақ\nтізім.docx'), 'Үлгі.pdf\nСынақ тізім.docx');
+});
+
+test('limits unsupported categorical claims while retaining the factual discrepancy', async () => {
+  const { provisional } = await import('../src/components/legal/review.ts');
+  const problem = 'Суммы различаются. Без акта обязательство по оплате не возникает.';
+  const limited = provisional(problem, false, 'ru');
+  assert.ok(limited.includes('Суммы различаются.'));
+  assert.doesNotMatch(limited, /не возникает/);
+  assert.notEqual(provisional('Өтінішті беру міндетті.', false, 'kk'), 'Өтінішті беру міндетті.');
+  assert.equal(provisional(problem, true, 'ru'), problem);
+});
+
+test('manual Adilet checks use only official catalogue codes and cannot upgrade prior analysis', async () => {
+  const { recheck, articleLink } = await import('../src/components/legal/review.ts');
+  const [missing] = await lookup([key], 'kk', signal, async () => { throw Error('offline'); });
+  const data = [missing, { ...missing, code: 'Z1234567890' }, { ...missing, status: 'found' as const }];
+  const checked = await recheck(data, 'kk', signal, async (keys, lang, abort) => {
+    assert.deepEqual(keys, [key]);
+    return check(keys, lang, abort);
+  });
+  assert.equal(checked[0].status, 'found');
+  assert.equal(missing.status, 'unavailable');
+  assert.match(decodeURIComponent(articleLink(missing, 'kk')), /#:~:text=72-бап\./);
+});
+
+test('keeps the signing line and date together at an A4 page boundary', async () => {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const fonts = ['Regular', 'Bold'].map((name) =>
+    new Uint8Array(readFileSync('public/fonts/legal/' + name + '.ttf')).buffer
+  );
+  const file = { ...draft, translation: false, circumstances: 'Үлгі\n'.repeat(16) + 'Соңы', signature: 'Қолы ___' };
+  const pdf = await makePdf(file, 'kk', undefined, fonts);
+  const reader = await getDocument({ data: new Uint8Array(await pdf.arrayBuffer()) }).promise;
+  try {
+    assert.ok(reader.numPages >= 2);
+    const page = await reader.getPage(reader.numPages);
+    const text = (await page.getTextContent()).items.map((i) => 'str' in i ? i.str : '').join(' ');
+    assert.ok(text.includes(file.signature) && text.includes(file.date) && text.includes(file.attachments));
+  } finally {
+    await reader.loadingTask.destroy();
+  }
+});

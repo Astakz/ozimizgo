@@ -60,19 +60,25 @@ interface Block {
   heading?: boolean;
   indent?: boolean;
   sign?: boolean;
+  date?: boolean;
+  enclosure?: boolean;
 }
 export function paragraphs(d: LegalDocument, lang: Language): Block[] {
   const parts: Block[] = [];
   order.forEach((key, i) => {
     if (!d[key].trim() || (d.translation && i !== 3 && i !== 4)) return;
-    if (i >= 4 && i <= 7 && !d.translation) parts.push({ text: titles[lang][i], align: 'left', heading: true });
-    d[key].split(/\r?\n/).forEach((line) =>
+    if (i >= 4 && i <= 7 && !d.translation) {
+      parts.push({ text: titles[lang][i], align: 'left', heading: true });
+    }
+    d[key].split(/\r?\n/).forEach((line, index) =>
       parts.push({
         text: line.trimEnd(),
         align: i < 3 ? 'right' : i === 3 ? 'center' : 'left',
         title: i === 3,
         indent: i === 4 || i === 5,
-        sign: i === 9,
+        sign: i === 9 && index === 0,
+        date: i === 8,
+        enclosure: i === 7,
       })
     );
   });
@@ -87,7 +93,7 @@ export async function makeWord(d: LegalDocument, lang: Language, signature?: str
         : p.align === 'right'
         ? AlignmentType.RIGHT
         : AlignmentType.LEFT,
-      keepNext: !!p.heading || !!p.title,
+      keepNext: !!p.heading || !!p.title || !!p.date || !!p.enclosure,
       widowControl: true,
       spacing: { before: p.title ? 240 : p.heading ? 160 : 0, after: 100, line: 320 },
       indent: p.align === 'right' ? { left: 3800 } : p.indent ? { firstLine: 600 } : undefined,
@@ -104,7 +110,9 @@ export async function makeWord(d: LegalDocument, lang: Language, signature?: str
     return [
       new Paragraph({
         keepNext: true,
-        children: [new ImageRun({ type: 'png', data: signature, transformation: { width: 185, height: 44 } })],
+        children: [
+          new ImageRun({ type: 'png', data: signature, transformation: { width: 185, height: 44 } }),
+        ],
       }),
       content,
     ];
@@ -185,7 +193,12 @@ function lines(text: string, font: PDFFont, size: number, width: number) {
   return result;
 }
 
-export async function makePdf(d: LegalDocument, lang: Language, signature?: string, fontFiles?: ArrayBuffer[]) {
+export async function makePdf(
+  d: LegalDocument,
+  lang: Language,
+  signature?: string,
+  fontFiles?: ArrayBuffer[],
+) {
   const doc = await PDFDocument.create();
   doc.setTitle(d.title);
   doc.setAuthor('OzimizGO');
@@ -203,17 +216,43 @@ export async function makePdf(d: LegalDocument, lang: Language, signature?: stri
       y = top;
     }
   };
-  for (const part of paragraphs(d, lang)) {
+  const ink = signature && d.signature.trim() && !d.translation ? await doc.embedPng(signature) : null;
+  const blocks = paragraphs(d, lang).map((part) => {
     const strong = part.title || part.heading;
     const font = strong ? bold : regular;
     const size = part.title ? 15 : 13, spacing = part.title ? 21 : 18;
-    const content = part.text.normalize('NFC').replace(/[\u200B-\u200F\uFEFF\u00ad]/g, '').replace(/\s+/g, ' ');
+    const content = part.text.normalize('NFC').replace(/[\u200B-\u200F\uFEFF\u00ad]/g, '').replace(
+      /\s+/g,
+      ' ',
+    );
     if ([...content].some((c) => !chars[strong ? 1 : 0].has(c.codePointAt(0)!))) throw Error('font');
     const available = width - left - right - (part.align === 'right' ? 165 : part.indent ? 28 : 0);
     const wrapped = lines(content, font, size, available);
-    const image = part.sign && signature ? await doc.embedPng(signature) : null;
+    const image = part.sign ? ink : null;
     const extra = image ? 48 : 0;
     const gap = part.title ? 16 : part.heading ? 9 : 0;
+    const after = part.align === 'right' ? 1 : 5;
+    const extent = gap + extra + spacing * wrapped.length + after;
+    return { part, font, size, spacing, wrapped, image, extra, gap, after, extent, strong };
+  });
+  // Keep the closing lines together. Bring a short attachment list or the last
+  // request with them when possible instead of isolating a signature on page 2.
+  let closing = blocks.findIndex(({ part }) => part.date || part.sign);
+  let reserve = closing < 0 ? 0 : blocks.slice(closing).reduce((sum, b) => sum + b.extent, 0);
+  if (closing > 0 && reserve < (top - bottom) / 3) {
+    const cap = (top - bottom) / 3;
+    do {
+      const previous = blocks[closing - 1];
+      if (reserve + previous.extent > cap) break;
+      reserve += previous.extent;
+      closing--;
+      if (!previous.part.enclosure) break;
+    } while (closing > 0);
+    if (closing > 0 && blocks[closing - 1].part.heading) reserve += blocks[--closing].extent;
+  }
+  for (const [j, block] of blocks.entries()) {
+    const { part, font, size, spacing, wrapped, image, extra, gap, after, strong } = block;
+    if (j === closing && reserve <= top - bottom) ensure(reserve);
     ensure(gap + extra + spacing * Math.min(wrapped.length, 2) + (strong ? 38 : 0));
     y -= gap;
     if (image) {
@@ -232,7 +271,7 @@ export async function makePdf(d: LegalDocument, lang: Language, signature?: stri
       if (line) page.drawText(line, { font, size, x, y, color: rgb(0.06, 0.07, 0.09) });
       y -= spacing;
     });
-    y -= part.align === 'right' ? 1 : 5;
+    y -= after;
   }
   doc.getPages().forEach((p, i) => {
     const number = (i + 1) + ' / ' + doc.getPageCount();
