@@ -4,23 +4,27 @@ import test from 'node:test';
 import { PageSizes, PDFDocument } from 'pdf-lib';
 import {
   assess,
+  blankHolding,
   type Debt,
+  elapsedMonths,
   type FileData,
   money,
   tenge,
   todayKZ,
   total,
   validDay,
+  withinThreeYears,
 } from '../src/components/bankruptcy/assessment.ts';
 import { example } from '../src/components/bankruptcy/example.ts';
 import { report } from '../src/components/bankruptcy/content.ts';
+import { comparison, guidance, schedules } from '../src/components/bankruptcy/analysis.ts';
 import { makeReport } from '../src/components/bankruptcy/pdf.ts';
 const day = '2026-12-16';
 function file(loan: Partial<Debt> = {}, changes: Partial<FileData> = {}): FileData {
   const sample = example();
   return {
     ...sample,
-    loans: [{ ...sample.loans[0], amount: '6920000', since: '2025-12-16', ...loan }],
+    loans: [{ ...sample.loans[0], amount: '6920000', overdue: '', since: '2025-12-16', ...loan }],
     ...changes,
   };
 }
@@ -140,4 +144,64 @@ test('long text and multiple creditors paginate in an actual client report', asy
   );
   assert.ok(pdf.getPageCount() > 8);
   assert.equal(pdf.getAuthor(), data.author);
+});
+test('calendar months use the correct anniversary and leap-day boundary', () => {
+  assert.equal(elapsedMonths('2024-02-29', '2025-02-28'), 12);
+  assert.equal(elapsedMonths('2025-12-17', day), 11);
+  assert.equal(elapsedMonths('2025-12-16', day), 12);
+  assert.equal(elapsedMonths('', day), null);
+  assert.equal(elapsedMonths('2026-12-17', day), null);
+  assert.equal(withinThreeYears('2023-12-16', day), true);
+  assert.equal(withinThreeYears('2023-12-15', day), false);
+});
+test('overdue and qualifying payment dates stay distinct', () => {
+  const data = file({ overdue: '2026-01-07', since: '2025-12-17' }), s = report(data, day, 'kk');
+  const row = schedules(s).loans.rows[0];
+  assert.equal(row[2], '07.01.2026');
+  assert.match(row[3], /11 ай/);
+  assert.match(row[3], /17.12.2025/);
+  assert.ok(s.actions.some((v) => v.includes('17.12.2026')));
+  assert.equal(result({ overdue: '2022-01-01' }).overall, 'unknown');
+  assert.equal(result({ overdue: '2026-12-22' }).overall, 'unknown');
+  assert.equal(result({ overdue: '2025-01-01', since: '' }).overall, 'unknown');
+});
+test('the statement and client view show factual responses and independently assessed routes', () => {
+  const s = report(example(), day, 'kk'), v = schedules(s);
+  assert.equal(v.profile.rows.length, 11);
+  assert.equal(v.loans.rows.length, 6);
+  assert.equal(v.loans.total, '8 420 000 ₸');
+  assert.equal(comparison(s).rows.length, 12);
+  assert.equal(s.r.court, 'yes');
+  assert.match(s.paths[1][2], /1 500 000/);
+  assert.deepEqual(comparison(s).rows[3].slice(2), ['Сай емес', 'Сай']);
+  assert.match(v.collateral.rows[0][2], /тоқтатылған/);
+  assert.equal(v.disposed.rows[0][4], '08.04.2024');
+  assert.equal(guidance(s).fee.includes('85 000'), true);
+});
+test('hidden inventories and receivables cannot leak to the client report', () => {
+  const fields: Partial<FileData> = {
+    property: 'yes',
+    sales: 'yes',
+    receivableStatus: 'yes',
+    receivables: [{ name: 'Debtor B', amount: '7620,25', basis: 'IOU' }],
+    holdings: [{ ...blankHolding(), item: 'Car', owner: 'A' }],
+    disposed: [{ ...blankHolding(), item: 'Land', date: '2025-05-23' }],
+  };
+  const x = file({}, fields), active = schedules(report(x, day, 'en'));
+  assert.equal(active.receivables.rows[0][2], '7 620,25 ₸');
+  assert.equal(active.holdings.rows[0][1], 'Car');
+  const hidden = schedules(report({ ...x, property: 'no', sales: 'no', receivableStatus: 'no' }, day, 'en'));
+  assert.doesNotMatch(JSON.stringify(hidden), /Debtor B|Car|Land/);
+});
+test('special conditions change the comparison only on the relevant route', () => {
+  const s = report(file({ since: '2026-09-01' }, { aid: 'yes' }), day, 'kk');
+  assert.deepEqual(comparison(s).rows[6].slice(2), ['Ерекшелік', 'Сай емес']);
+  assert.equal(s.r.outside, 'yes');
+  assert.equal(s.r.court, 'no');
+  const s2 = report(
+    file({ since: '2021-11-01', contract: '2018-01-01', amount: '7730000' }, { property: 'yes' }),
+    day,
+    'kk',
+  );
+  assert.equal(comparison(s2).rows[3][2], 'Ерекшелік');
 });

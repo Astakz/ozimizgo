@@ -1,4 +1,12 @@
-import { type Answer, assess, type Debt, type FileData, needsSettlement, tenge } from './assessment';
+import {
+  type Answer,
+  assess,
+  type Debt,
+  type FileData,
+  needsSettlement,
+  printDate,
+  tenge,
+} from './assessment';
 export type Lang = 'kk' | 'ru' | 'en';
 export const say = (lang: Lang) => (k: string, r: string, e: string) =>
   lang === 'kk' ? k : lang === 'ru' ? r : e;
@@ -80,9 +88,9 @@ export function labels(lang: Lang) {
       'Bankruptcy does not discharge every debt. Check maintenance and compensation for harm to life or health separately.',
     ),
     law: t(
-      'ҚР №178-VII Заңы · 1, 3, 5, 6-баптар',
-      'Закон РК №178-VII · ст. 1, 3, 5, 6',
-      'RK Law No. 178-VII · Arts. 1, 3, 5, 6',
+      'ҚР №178-VII Заңы · 1, 3, 5, 6, 14-баптар',
+      'Закон РК №178-VII · ст. 1, 3, 5, 6, 14',
+      'RK Law No. 178-VII · Arts. 1, 3, 5, 6, 14',
     ),
     threshold: t('1 600 АЕК шегі', 'Порог 1 600 МРП', '1,600 MCI limit'),
     rates: t('АЕК дереккөзі', 'Источник МРП', 'MCI source'),
@@ -95,60 +103,18 @@ export function labels(lang: Lang) {
 }
 export function report(data: FileData, day: string, lang: Lang) {
   const t = say(lang), l = labels(lang), r = assess(data, day);
-  const cash = (s: string) =>
-    s
-      ? Number(s.replace(/\s/g, '').replace(',', '.')).toLocaleString('ru-RU', { maximumFractionDigits: 2 }) +
-        ' ₸'
-      : '';
-  const val = (a: Answer) => l.choice[a];
   const missing = t('Мәліметті нақтылаңыз', 'Уточните сведения', 'Clarify the data');
   const rows = (pairs: [string, string][]) => pairs.filter(([, v]) => v.trim());
-  const who = rows([
-    [t('ҚР азаматы', 'Гражданство РК', 'Kazakh citizen'), val(data.citizen)],
-    [t('Тіркелген ЖК', 'Действующий ИП', 'Registered sole trader'), val(data.entrepreneur)],
+  const notes = rows([
+    [t('Мүлік туралы мәлімет', 'Об имуществе', 'Property notes'), data.property !== 'no' ? data.assets : ''],
+    [t('Мәміле туралы мәлімет', 'О сделках', 'Transfer notes'), data.sales !== 'no' ? data.transfers : ''],
     [
-      t('Қарызды өтеу мүмкіндігі жоқ', 'Нет возможности погашать долг', 'Unable to pay debts'),
-      val(data.insolvent),
+      t('Дебиторлар туралы мәлімет', 'О дебиторах', 'Debtor notes'),
+      data.receivableStatus !== 'no' ? data.debtors : '',
     ],
-    [
-      t('Соңғы 7 жылда банкроттық қолданылған', 'Банкротство за 7 лет', 'Bankruptcy in last 7 years'),
-      val(data.prior),
-    ],
-    [
-      t(
-        'Алдыңғы 6 айда АӘК алған',
-        'АСП за предшествующие 6 месяцев',
-        'Social assistance for prior 6 months',
-      ),
-      val(data.aid),
-    ],
-    [t('Жұмысы', 'Занятость', 'Employment'), data.job],
-    [t('Айлық табыс', 'Ежемесячный доход', 'Monthly income'), cash(data.income)],
-    [t('Тұрақты табыс', 'Стабильный доход', 'Stable income'), val(data.stable)],
-    [t('Отбасы жағдайы', 'Семейное положение', 'Family status'), data.family],
-    [t('Жұбайының жұмысы мен табысы', 'Работа и доход супруга', 'Partner’s work and income'), data.partner],
-    [t('Төлемнің тоқтау себебі', 'Причина просрочки', 'Reason for arrears'), data.reason],
-    [
-      t('Жеке не ортақ мүлік', 'Личное или общее имущество', 'Personal or joint property'),
-      val(data.property),
-    ],
-    [
-      t('Мүліктің құны', 'Стоимость имущества', 'Asset value'),
-      data.property === 'yes' ? cash(data.assetValue) || missing : '',
-    ],
-    [
-      t('Мүлік пен меншік үлесі', 'Активы и доли', 'Assets and ownership'),
-      data.property !== 'no' ? data.assets : '',
-    ],
-    [
-      t('Соңғы 3 жылдағы мәмілелер', 'Сделки за 3 года', 'Transfers over 3 years'),
-      [val(data.sales), data.sales !== 'no' ? data.transfers : ''].filter(Boolean).join(' · '),
-    ],
-    [t('Клиентке қарыз тұлғалар', 'Дебиторы', 'Receivables'), data.debtors],
     [l.extra, data.remarks],
   ]);
   const limit = r.threshold ? tenge(r.threshold) : missing;
-  const info = (a: Answer, ok: string, no: string) => a === 'yes' ? ok : a === 'no' ? no : missing;
   const noDebt = t(
     'Кредиторлар мен сомаларды толық растаңыз.',
     'Подтвердите все суммы и список кредиторов.',
@@ -229,91 +195,51 @@ export function report(data: FileData, day: string, lang: Lang) {
           'Проверьте договор и меры урегулирования',
           'Verify agreement and collection steps',
         ),
-        flags((x) => x.settlement !== 'yes' && r.five !== 'yes'),
+        flags((x) => x.settlement !== 'yes' && r.outside !== 'yes'),
       ],
     ]
   ) if (idx) issues.push(msg + ' · ' + idx);
-  const checks: [string, string, Answer][] = [
-    [
+  if (data.business === 'yes') {
+    issues.push(
       t(
-        'ҚР азаматы, ЖК емес, төлемге қабілетсіз',
-        'Гражданин РК, не ИП, неплатёжеспособен',
-        'Citizen, not a sole trader, unable to pay',
+        'ЖК қарыздарының шарттарын және кәсіпкерлік мәртебенің тоқтағанын тексеріңіз.',
+        'Сверьте договоры по долгам ИП и дату снятия с регистрации.',
+        'Verify business loan contracts and deregistration.',
       ),
-      info(
-        r.scope,
-        t('Үш шарт орындалды', 'Три условия выполнены', 'All three met'),
-        t('Кемінде бір шарт орындалмады', 'Выполнены не все условия', 'One or more unmet'),
-      ),
-      r.scope,
-    ],
-    [
+    );
+  }
+  if (data.participant === 'yes') {
+    issues.push(
       t(
-        'Соңғы 7 жылда банкроттық қолданылмаған',
-        'Без банкротства за последние 7 лет',
-        'No bankruptcy in 7 years',
+        'Заңды тұлғадағы үлесті мүлік тізімдемесімен салыстырыңыз.',
+        'Сверьте долю в организации с описью имущества.',
+        'Verify ownership interests against the inventory.',
       ),
-      val(r.noPrior),
-      r.noPrior,
-    ],
-    [
+    );
+  }
+  if (data.receivableStatus === 'yes') {
+    issues.push(
       t(
-        'Соттан тыс рәсімге жататын қарыздар ғана',
-        'Только долги для внесудебной процедуры',
-        'Only qualifying loan types',
+        'Дебиторлардан талап ету құқықтары мен олардың құнын құжатпен растаңыз.',
+        'Подтвердите права требования к дебиторам и их стоимость.',
+        'Document receivables and their value.',
       ),
-      info(
-        r.financial,
-        t('Барлық шарт', 'Все договоры', 'All agreements'),
-        t('Өзге кредитор бар', 'Есть иной кредитор', 'Other creditor present'),
-      ),
-      r.financial,
-    ],
-    [
-      t('Қарыз шектен аспайды', 'Сумма не выше порога', 'Debt within limit'),
-      val(r.small) + ' · ' + limit,
-      r.small,
-    ],
-    [
-      t('Жеке және ортақ мүлік жоқ', 'Нет личного и общего имущества', 'No personal or joint assets'),
-      val(data.property === 'yes' ? 'no' : data.property === 'no' ? 'yes' : 'unknown'),
-      data.property === 'yes' ? 'no' : data.property === 'no' ? 'yes' : 'unknown',
-    ],
-    [
-      t(
-        'Әр шарт бойынша 12 ай төлем жоқ',
-        'По всем договорам 12 месяцев без погашения',
-        '12 months unpaid on all debts',
-      ),
-      r.twelve === 'yes' ? val('yes') : val(r.twelve) + ' · ' + flags((x) => x.twelve !== 'yes'),
-      r.twelve,
-    ],
-    [
-      t(
-        'Реттеу немесе өндіріп алу талабы',
-        'Урегулирование или взыскание',
-        'Settlement or collection condition',
-      ),
-      !data.loans.some(needsSettlement) && r.settlement === 'yes' ? l.exempt : val(r.settlement),
-      r.settlement,
-    ],
-    [
-      t('АӘК бойынша 6 айлық ерекшелік', 'Исключение по АСП за 6 месяцев', 'Six-month aid exception'),
-      val(data.aid),
-      data.aid,
-    ],
-    [
-      t(
-        'Барлық қарыз 5 жылдан ұзақ өтелмеген',
-        'Все долги не погашались более 5 лет',
-        'All unpaid for over five years',
-      ),
-      val(r.five),
-      r.five,
-    ],
-  ];
+    );
+  }
+  r.rows.forEach((row, i) => {
+    if (row.twelve === 'no') {
+      issues.push(
+        '№' + (i + 1) + ' · ' + data.loans[i].name + ' · ' +
+          t(
+            'Төлем болмаса, 12 ай толатын күн',
+            'Без новых погашений 12 месяцев истекут',
+            '12 months without further repayment on',
+          ) + ' ' + printDate(row.anniversaryDate) + '.',
+      );
+    }
+  });
   const reasons = (items: string[]) => items.filter(Boolean).join(' · ');
-  const blocked = !r.complete ? issues[0] : r.scope !== 'yes' ? issues[0] : '';
+  const blocked = !r.complete || r.scope !== 'yes' ? issues[0] : '';
   const prior = r.noPrior !== 'yes' ? t('7 жылдық мерзім', 'Срок 7 лет', '7-year period') : '';
   const wait = r.twelve !== 'yes' ? t('12 айлық мерзім', 'Срок 12 месяцев', '12-month period') : '';
   const settle = r.settlement !== 'yes'
@@ -339,9 +265,21 @@ export function report(data: FileData, day: string, lang: Lang) {
           'Within the limit, no assets, other conditions met.',
         )
       : reasons([
-        r.financial !== 'yes' ? t('Кредитор түрі', 'Вид кредитора', 'Creditor type') : '',
-        r.small !== 'yes' ? t('1 600 АЕК шегі', 'Порог 1 600 МРП', '1,600 MCI limit') : '',
-        data.property !== 'no' ? t('Мүлік', 'Имущество', 'Property') : '',
+        r.financial === 'no'
+          ? t('Өзге кредитор бар', 'Есть иной кредитор', 'Other creditor present')
+          : r.financial === 'unknown'
+          ? t('Кредитор түрі белгісіз', 'Тип кредитора неизвестен', 'Unknown creditor type')
+          : '',
+        r.small === 'no'
+          ? t('Берешек ' + limit + ' шегінен асады', 'Долг превышает порог ' + limit, 'Debt exceeds ' + limit)
+          : r.small === 'unknown'
+          ? missing
+          : '',
+        data.property === 'yes'
+          ? t('Жеке не ортақ мүлік бар', 'Есть имущество', 'Property present')
+          : data.property === 'unknown'
+          ? t('Мүлік белгісіз', 'Неизвестно об имуществе', 'Assets unknown')
+          : '',
         data.aid === 'yes' ? '' : wait,
         settle,
         prior,
@@ -357,9 +295,9 @@ export function report(data: FileData, day: string, lang: Lang) {
         )
         : r.small === 'no'
         ? t(
-          'Берешек шектен асады. Қалған шарттар орындалды.',
-          'Долг выше порога. Остальные условия выполнены.',
-          'Debt exceeds the limit. Other conditions met.',
+          'Берешек шектен ' + tenge(r.debt! - r.threshold!) + ' артық. Қалған шарттар орындалды.',
+          'Долг выше порога на ' + tenge(r.debt! - r.threshold!) + '. Остальные условия выполнены.',
+          'Debt exceeds the limit by ' + tenge(r.debt! - r.threshold!) + '. Other conditions met.',
         )
         : t(
           'Мүлік бар, сондықтан сома шегі қолданылмайды.',
@@ -381,11 +319,25 @@ export function report(data: FileData, day: string, lang: Lang) {
         prior,
       ]));
   const recoveryReason = blocked ||
-    t(
-      'Тұрақты табыс немесе барлық міндеттемеден асатын мүлік құны.',
-      'Стабильный доход или имущество дороже всех обязательств.',
-      'Stable income or asset value exceeding all obligations.',
-    );
+    (r.recovery === 'yes'
+      ? r.surplus === 'yes'
+        ? t(
+          'Мүлік құны міндеттемелерден асады.',
+          'Стоимость имущества превышает обязательства.',
+          'Assets exceed obligations.',
+        )
+        : t('Тұрақты табыс көрсетілген.', 'Указан стабильный доход.', 'Stable income reported.')
+      : r.recovery === 'no'
+      ? t(
+        'Тұрақты табыс жоқ, мүлік құны қарыздан аспайды.',
+        'Нет стабильного дохода, имущество не превышает долг.',
+        'No stable income and assets do not exceed debt.',
+      )
+      : t(
+        'Тұрақты табыс немесе барлық міндеттемеден асатын мүлік құны.',
+        'Стабильный доход или имущество дороже всех обязательств.',
+        'Stable income or asset value exceeding all obligations.',
+      ));
   const paths: [string, Answer, string][] = [[l.outside, r.outside, outReason], [
     l.court,
     r.court,
@@ -430,7 +382,7 @@ export function report(data: FileData, day: string, lang: Lang) {
       ),
     );
   }
-  return { t, l, r, who, checks, paths, actions, target, limit, day, lang, data };
+  return { t, l, r, notes, paths, actions, target, limit, day, lang, data };
 }
 export type Summary = ReturnType<typeof report>;
 export const settlementText = (d: Debt, s: Summary, i: number) =>

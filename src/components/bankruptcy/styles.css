@@ -506,3 +506,107 @@
     max-width: 50%;
   }
 }
+.bk-group {
+  padding: 15px 0 5px;
+}
+.bk-group h4, .bk-read h4 {
+  font-weight: 700;
+  margin: 8px 0;
+}
+.bk-entry {
+  padding: 13px 15px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  margin-top: 12px;
+}
+.bk-main .bk-repeat {
+  margin: 12px 0;
+  gap: 8px;
+}
+.bk-scroll {
+  max-width: 100%;
+  overflow: auto;
+  margin-top: 14px;
+}
+.bk-scroll table {
+  font-size: 13px;
+  text-align: left;
+  width: 100%;
+  line-height: 1.45;
+  border-collapse: collapse;
+}
+.bk-scroll td, .bk-scroll th {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+  min-width: 94px;
+  max-width: 250px;
+}
+.bk-scroll td:first-child, .bk-scroll th:first-child {
+  min-width: 115px;
+  font-weight: 600;
+}
+.bk-scroll th {
+  background: var(--zone);
+  font-weight: 650;
+}
+.bk-scroll tfoot {
+  color: var(--blue);
+}
+.bk-scroll tr:nth-child(even) {
+  background: color-mix(in srgb, var(--blue) 4%, transparent);
+}
+.bk-read p, .bk-read li {
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 9px 0;
+}
+.bk-read h4 {
+  margin-top: 18px;
+}
+.bk-main .bk-records {
+  display: block;
+  max-width: 100%;
+  min-width: 0;
+}
+.bk-records summary, .bk-read summary {
+  cursor: pointer;
+  font-weight: 700;
+}
+.bk-main .bk-duration {
+  color: var(--blue);
+  margin-top: 12px;
+  font-weight: 650;
+  font-size: 14px;
+}
+@media (max-width: 650px) {
+  .bk-scroll table, .bk-scroll tbody, .bk-scroll tr, .bk-scroll td, .bk-scroll tfoot {
+    display: block;
+    max-width: none;
+  }
+  .bk-scroll thead {
+    position: absolute;
+    clip-path: inset(100%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .bk-scroll tbody td {
+    display: grid;
+    grid-template-columns: 42% minmax(0, 1fr);
+    gap: 8px;
+  }
+  .bk-scroll tbody td:before {
+    content: attr(data-label);
+    font-weight: 500;
+    color: var(--note);
+  }
+  .bk-scroll tbody td:first-child {
+    background: var(--zone);
+  }
+  .bk-scroll tbody tr {
+    margin-bottom: 10px;
+  }
+}

@@ -9,10 +9,42 @@ export interface Debt {
   contract: string;
   since: string;
   settled: Answer;
+  overdue: string;
+  steps: string;
   secured: string;
+  pledgeStatus: string;
   enforcement: string;
 }
+export interface Holding {
+  category: 'realty' | 'movable' | 'interest' | 'other';
+  item: string;
+  owner: string;
+  ownership: string;
+  date: string;
+  details: string;
+}
+export interface Receivable {
+  name: string;
+  amount: string;
+  basis: string;
+}
+export const blankHolding = (): Holding => ({
+  category: 'realty',
+  item: '',
+  owner: '',
+  ownership: '',
+  date: '',
+  details: '',
+});
 export interface FileData {
+  business: Answer;
+  participant: Answer;
+  vulnerable: Answer;
+  spouseIncome: string;
+  receivableStatus: Answer;
+  receivables: Receivable[];
+  holdings: Holding[];
+  disposed: Holding[];
   client: string;
   author: string;
   contact: string;
@@ -46,12 +78,23 @@ export function blankLoan(): Debt {
     contract: '',
     since: '',
     settled: 'unknown',
+    overdue: '',
+    steps: '',
+    pledgeStatus: '',
     secured: '',
     enforcement: '',
   };
 }
 export function blankFile(author = ''): FileData {
   return {
+    business: 'unknown',
+    participant: 'unknown',
+    vulnerable: 'unknown',
+    spouseIncome: '',
+    receivableStatus: 'unknown',
+    receivables: [],
+    holdings: [],
+    disposed: [],
     client: '',
     author,
     contact: '',
@@ -119,6 +162,19 @@ function anniversary(date: string, years: number) {
   const iso = String(y) + date.slice(4);
   return !validDay(iso, '9999-12-31') ? y + '-02-28' : iso;
 }
+// Count whole calendar months, clamping to the final day of a shorter month.
+export function elapsedMonths(from: string, day: string) {
+  if (!validDay(from, day) || !validDay(day, day)) return null;
+  const [y, m, d] = from.split('-').map(Number), [yy, mm, dd] = day.split('-').map(Number);
+  const last = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
+  return (yy - y) * 12 + mm - m - (dd < Math.min(d, last) ? 1 : 0);
+}
+export function validLoanDates(d: Debt, day: string) {
+  return [d.contract, d.since, d.overdue].every((date) => !date || validDay(date, day)) &&
+    [d.since, d.overdue].every((date) => !date || !d.contract || date >= d.contract);
+}
+export const withinThreeYears = (date: string, day: string) =>
+  validDay(date, day) && anniversary(date, 3) >= day;
 export function needsSettlement(d: Debt) {
   return ['bank', 'mfo', 'collection'].includes(d.kind) && (!d.contract || d.contract >= '2025-01-01');
 }
@@ -126,7 +182,9 @@ export function inspectLoan(d: Debt, day: string) {
   const dated = validDay(d.since, day) &&
     (!d.contract || (validDay(d.contract, day) && d.since >= d.contract));
   const eligible: Answer = d.kind === 'unknown' ? 'unknown' : test(!['other', 'pawn'].includes(d.kind));
-  const twelve: Answer = dated ? test(anniversary(d.since, 1) <= day) : 'unknown';
+  const months = dated ? elapsedMonths(d.since, day) : null;
+  const twelve: Answer = months === null ? 'unknown' : test(months >= 12);
+  const anniversaryDate = dated ? anniversary(d.since, 1) : '';
   const five: Answer = dated ? test(anniversary(d.since, 5) < day) : 'unknown';
   const settlement: Answer = d.kind === 'unknown'
     ? 'unknown'
@@ -137,7 +195,7 @@ export function inspectLoan(d: Debt, day: string) {
     : !d.contract
     ? 'unknown'
     : d.settled;
-  return { eligible, twelve, five, settlement };
+  return { eligible, twelve, five, settlement, months, anniversaryDate };
 }
 export function assess(data: FileData, day: string) {
   const rate = yearRates[Number(day.slice(0, 4))];
@@ -158,10 +216,7 @@ export function assess(data: FileData, day: string) {
   const value = data.property === 'no' ? 0 : data.property === 'yes' ? money(data.assetValue) : null;
   const surplus: Answer = value === 0 ? 'no' : value !== null && debt ? test(value > debt) : 'unknown';
   const complete = data.complete && debt !== null && !!threshold && validDay(day, day) &&
-    data.loans.every((d) =>
-      !!d.name.trim() && (!d.since || validDay(d.since, day)) && (!d.contract || validDay(d.contract, day)) &&
-      (!d.contract || !d.since || d.since >= d.contract)
-    );
+    data.loans.every((d) => !!d.name.trim() && validLoanDates(d, day));
   const gate = (result: Answer): Answer => complete ? result : 'unknown';
   const outside = gate(all([scope, financial, any([regular, special])]));
   const courtGround = any([inverse(financial), inverse(small), data.property]);

@@ -21,8 +21,10 @@ import { useAuth } from '@/hooks/useAuth';
 import {
   type Answer,
   blankFile,
+  blankHolding,
   blankLoan,
   type Debt,
+  elapsedMonths,
   type FileData,
   money,
   needsSettlement,
@@ -31,8 +33,12 @@ import {
   todayKZ,
   total,
   validDay,
+  validLoanDates,
+  withinThreeYears,
 } from '@/components/bankruptcy/assessment';
 import { budget, type Lang, law, report, type Summary } from '@/components/bankruptcy/content';
+import { comparison, guidance, schedules, terms } from '@/components/bankruptcy/analysis';
+import { Inventory, Receivables, ReportTable } from '@/components/bankruptcy/Records';
 import { example } from '@/components/bankruptcy/example';
 import '@/components/bankruptcy/styles.css';
 
@@ -48,7 +54,8 @@ function Status({ value, s }: { value: Answer; s: Summary }) {
   );
 }
 function Results({ s }: { s: Summary }) {
-  const { r, l, t, paths, actions, checks, who, day, data } = s;
+  const { r, l, t, paths, actions, day, data } = s;
+  const g = guidance(s), tables = schedules(s);
   return (
     <>
       <div className={'bk-result ' + r.overall}>
@@ -92,31 +99,39 @@ function Results({ s }: { s: Summary }) {
           )}
         </p>
       </div>
-      <div className='bk-card'>
-        <h3>{l.titleCheck}</h3>
-        {checks.map(([name, value]) => (
-          <div className='bk-pair' key={name}>
-            <span>{name}</span>
-            <b>{value}</b>
+      <ReportTable table={comparison(s)} open />
+      <ReportTable table={tables.profile} />
+      <ReportTable table={tables.loans} open />
+      <p className='bk-fine'>{g.period}</p>
+      {[tables.receivables, tables.collateral, tables.holdings, tables.disposed].map((table) => (
+        <ReportTable table={table} key={table.title} />
+      ))}
+      <details className='bk-card bk-read'>
+        <summary>{g.u.rules}</summary>
+        <p>{g.intro}</p>
+        {g.overview.map(([a, b]) => (
+          <div key={a}>
+            <h4>{a}</h4>
+            <p>{b}</p>
           </div>
         ))}
-        <p className='bk-fine'>
-          {t(
-            'Соңғы екі жол ерекше жағдайларды көрсетеді. Олардың болмауы өздігінен кедергі емес.',
-            'Последние две строки — исключения. Их отсутствие само по себе не препятствует обращению.',
-            'The last two rows are exceptions. Neither is required for a regular application.',
-          )}
-        </p>
-      </div>
-      <details className='bk-card'>
-        <summary>{l.details} · {data.client}</summary>
-        {who.map(([name, value]) => (
-          <div className='bk-pair' key={name}>
-            <span>{name}</span>
-            <b>{value}</b>
-          </div>
-        ))}
+        <h4>{g.procedure}</h4>
+        <ol>{g.stages.map((v) => <li key={v}>{v}</li>)}</ol>
       </details>
+      <div className='bk-card bk-read'>
+        <h3>{g.u.costs}</h3>
+        <p>{g.fee}</p>
+        <h4>{g.u.risk}</h4>
+        <p>{g.house}</p>
+        <p>{g.review}</p>
+        <h4>{t('Банкроттықтың салдары', 'Последствия банкротства', 'Consequences of bankruptcy')}</h4>
+        <p>{g.effects}</p>
+        {s.notes.map(([a, b]) => (
+          <p key={a}>
+            <strong>{a}</strong> · {b}
+          </p>
+        ))}
+      </div>
       <div className='bk-card'>
         <h3>{l.next}</h3>
         <ol>{actions.map((a, i) => <li key={i}>{a}</li>)}</ol>
@@ -141,6 +156,7 @@ function Workspace({ author }: { author: string }) {
   const [day, setDay] = useState(() => todayKZ());
   const summary = report(data, day, lang);
   const { l, t, r } = summary;
+  const u = terms(t);
   const patch = (update: Partial<FileData>) => {
     setData((x) => ({ ...x, ...update }));
     setIssue('');
@@ -199,10 +215,7 @@ function Workspace({ author }: { author: string }) {
               ),
           );
         }
-        if (
-          d.since && (!validDay(d.since, day) || d.since < d.contract) ||
-          d.contract && !validDay(d.contract, day)
-        ) {
+        if (!validLoanDates(d, day)) {
           return setIssue(
             num + t('Күндер ретін тексеріңіз.', 'Проверьте порядок дат.', 'Check the order of dates.'),
           );
@@ -211,6 +224,45 @@ function Workspace({ author }: { author: string }) {
       if (!total(data.loans)) return setIssue(badMoney);
     }
     if (step === 2) {
+      if (
+        data.sales === 'yes' && data.disposed.some((item) => item.date && !withinThreeYears(item.date, day))
+      ) {
+        return setIssue(
+          t(
+            'Иеліктен шыққан күн соңғы үш жылға кіруі керек.',
+            'Укажите сделку за последние три года.',
+            'Use a transfer date within the last three years.',
+          ),
+        );
+      }
+      if (data.spouseIncome && money(data.spouseIncome) === null) return setIssue(badMoney);
+      if (
+        data.receivableStatus === 'yes' &&
+        (!data.receivables.length || data.receivables.some((v) => !v.name.trim() || !money(v.amount)))
+      ) {
+        return setIssue(
+          t(
+            'Дебиторды және оң соманы енгізіңіз.',
+            'Укажите дебитора и положительную сумму.',
+            'Enter a debtor and a positive balance.',
+          ),
+        );
+      }
+      for (const [flag, items] of [[data.property, data.holdings], [data.sales, data.disposed]] as const) {
+        if (
+          flag === 'yes' &&
+          (!items.length || items.some((v) => !v.item.trim() || v.date && !validDay(v.date, day)))
+        ) {
+          return setIssue(
+            t(
+              'Мүліктің атауы мен күнін тексеріңіз.',
+              'Проверьте название объекта и дату.',
+              'Check the asset name and date.',
+            ),
+          );
+        }
+      }
+
       if (
         data.income && money(data.income) === null ||
         data.property === 'yes' && data.assetValue && money(data.assetValue) === null
@@ -337,10 +389,33 @@ function Workspace({ author }: { author: string }) {
     </div>
   );
   const q = (
-    k: 'citizen' | 'entrepreneur' | 'prior' | 'insolvent' | 'property' | 'sales' | 'stable' | 'aid',
+    k:
+      | 'citizen'
+      | 'entrepreneur'
+      | 'prior'
+      | 'insolvent'
+      | 'property'
+      | 'sales'
+      | 'stable'
+      | 'aid'
+      | 'business'
+      | 'participant'
+      | 'vulnerable'
+      | 'receivableStatus',
     label: string,
     hint?: string,
-  ) => ask(label, data[k], (x) => patch({ [k]: x }), hint);
+  ) =>
+    ask(label, data[k], (x) => {
+      const update: Partial<FileData> = { [k]: x };
+      if (x === 'yes') {
+        if (k === 'property' && !data.holdings.length) update.holdings = [blankHolding()];
+        if (k === 'sales' && !data.disposed.length) update.disposed = [blankHolding()];
+        if (k === 'receivableStatus' && !data.receivables.length) {
+          update.receivables = [{ name: '', amount: '', basis: '' }];
+        }
+      }
+      patch(update);
+    }, hint);
   const editLoan = (i: number, value: Partial<Debt>) =>
     patch({ loans: data.loans.map((d, j) => j === i ? { ...d, ...value } : d), complete: false });
   const sendButtons = (
@@ -485,6 +560,17 @@ function Workspace({ author }: { author: string }) {
                     'Received targeted social assistance for the previous six months?',
                   ),
                 )}
+                {q('business', u.business)}
+                {q('participant', u.participant)}
+                {q(
+                  'vulnerable',
+                  u.vulnerable,
+                  t(
+                    'Бұл мәртебе қаржы басқарушысына ақы төлеуді бағалауға қажет.',
+                    'Влияет на оценку оплаты услуг управляющего.',
+                    'Used when assessing manager fees.',
+                  ),
+                )}
               </section>
             </>
           )}
@@ -534,8 +620,22 @@ function Workspace({ author }: { author: string }) {
                         update({ contract: v, settled: 'unknown' }), { date: true })}
                       {textField(l.since, d.since, (v) =>
                         update({ since: v }), { date: true })}
-                      {textField(l.secured, d.secured, (v) =>
+                      {textField(u.overdue, d.overdue, (v) =>
+                        update({ overdue: v, settled: 'unknown' }), { date: true })}
+                      {textField(
+                        t(
+                          'Реттеу шарасы және күні',
+                          'Мера урегулирования и дата',
+                          'Settlement action and date',
+                        ),
+                        d.steps,
+                        (v) =>
+                          update({ steps: v }),
+                      )}
+                      {textField(u.pledge, d.secured, (v) =>
                         update({ secured: v }), { max: 100 })}
+                      {textField(u.status, d.pledgeStatus, (v) =>
+                        update({ pledgeStatus: v }))}
                       {textField(l.enforcement, d.enforcement, (v) =>
                         update({ enforcement: v }), { long: true, max: 230 })}
                     </div>
@@ -546,6 +646,14 @@ function Workspace({ author }: { author: string }) {
                         'Use the last payment above one MCI at the payment date. If never paid, use the first overdue date.',
                       )}
                     </p>
+                    {d.since && elapsedMonths(d.since, day) !== null && (
+                      <p className='bk-duration'>
+                        {t('Төлемсіз кезең', 'Без погашения', 'Unpaid period')} · {r.rows[i].months}{' '}
+                        {t('толық ай', 'полных мес.', 'full months')} {r.rows[i].twelve === 'no' &&
+                          ' · ' + t('12 ай толатын күн', '12 месяцев исполняется', '12-month mark') + ' ' +
+                            printDate(r.rows[i].anniversaryDate)}
+                      </p>
+                    )}
                     {d.kind === 'collection' && (
                       <p className='bk-fine'>
                         {t(
@@ -624,20 +732,25 @@ function Workspace({ author }: { author: string }) {
                     'Include shares, vehicles, sole residence and collateral.',
                   ),
                 )}
+                {data.property === 'yes' && <Inventory s={summary} patch={patch} />}
                 {data.property !== 'no' && (
                   <div className='bk-grid'>
                     {data.property === 'yes' &&
                       field(
                         'assetValue',
-                        t('Барлық мүліктің құны, ₸', 'Стоимость имущества, ₸', 'Asset value, ₸'),
+                        t(
+                          'Клиентке тиесілі мүлік пен үлестердің жалпы құны, ₸',
+                          'Общая стоимость активов и долей клиента, ₸',
+                          'Total value of the client’s assets and shares, ₸',
+                        ),
                         { amount: true },
                       )}
                     {field(
                       'assets',
                       t(
-                        'Мүлік, иесі, үлесі және кепілі',
-                        'Имущество, собственник, доля и залог',
-                        'Assets, owner, share and collateral',
+                        'Мүлік туралы қосымша мәлімет',
+                        'Примечания об имуществе',
+                        'Property notes',
                       ),
                       { long: true, max: 500 },
                     )}
@@ -651,10 +764,11 @@ function Workspace({ author }: { author: string }) {
                     'Assets sold or transferred in the last three years?',
                   ),
                 )}
+                {data.sales === 'yes' && <Inventory s={summary} patch={patch} sold />}
                 {data.sales !== 'no' &&
                   field(
                     'transfers',
-                    t('Мәміле, күні және сомасы', 'Сделка, дата и сумма', 'Transfers, dates and amounts'),
+                    t('Мәмілелерге түсініктеме', 'Пояснения к сделкам', 'Transaction notes'),
                     { long: true, max: 350 },
                   )}
                 {q('stable', t('Тұрақты табыс бар ма?', 'Есть стабильный доход?', 'Stable income?'))}
@@ -666,23 +780,32 @@ function Workspace({ author }: { author: string }) {
                   {field('family', t('Отбасы жағдайы', 'Семейное положение', 'Family status'))}
                   {field(
                     'partner',
-                    t('Жұбайының жұмысы мен табысы', 'Работа и доход супруга', 'Spouse’s work and income'),
+                    t('Жұбайының қызметі', 'Занятость супруга', 'Spouse’s employment'),
+                  )}
+                  {field(
+                    'spouseIncome',
+                    t('Жұбайының айлық табысы, ₸', 'Доход супруга в месяц, ₸', 'Spouse’s monthly income, ₸'),
+                    { amount: true },
                   )}
                   {field(
                     'reason',
                     t('Қарызды төлей алмау себебі', 'Причина неплатежей', 'Reason for non-payment'),
                     { long: true, max: 400 },
                   )}
-                  {field(
+                </div>
+                {q('receivableStatus', u.debtor)}
+                {data.receivableStatus === 'yes' && <Receivables s={summary} patch={patch} />}
+                <div className='bk-grid'>
+                  {data.receivableStatus !== 'no' && field(
                     'debtors',
-                    t('Клиентке кім қанша қарыз?', 'Кто и сколько должен клиенту?', 'Receivables'),
+                    t('Дебиторлар туралы ескертпе', 'Комментарий о дебиторах', 'Receivables note'),
                     { long: true, max: 400 },
                   )}
                   {field('remarks', l.extra, {
                     long: true,
                     max: 600,
                     placeholder: t(
-                      'ЖК қарыздары, заңды тұлғалардағы үлес, әлеуметтік мәртебе және басқа мән-жайлар',
+                      'Талдауға қажет өзге мән-жайлар',
                       'Долги ИП, доли в компаниях, социальный статус и другие обстоятельства',
                       'Business obligations, company shares, social status and other factors',
                     ),
