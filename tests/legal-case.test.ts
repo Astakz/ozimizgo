@@ -283,3 +283,45 @@ test('keeps the signing line and date together at an A4 page boundary', async ()
     await reader.loadingTask.destroy();
   }
 });
+
+test('repairs an unsupported analysis citation in place without repeating intake or law lookup', async () => {
+  let calls = 0, reads = 0;
+  const result = await runCase(base, async (prompt) => {
+    if (++calls === 1) return intake;
+    if (calls === 2) return { ...response, overview: 'ст. 72' };
+    assert.match(prompt, /citation failed validation/);
+    assert.match(prompt, /No law texts were verified/);
+    return response;
+  }, silent, signal, async (keys, lang, sig) => {
+    reads++;
+    return lookup(keys, lang, sig, async () => { throw Error('offline'); });
+  });
+  assert.equal(calls, 3);
+  assert.equal(reads, 1);
+  assert.equal(result.report?.overview, response.overview);
+  assert.equal(result.report?.laws[0].status, 'unavailable');
+});
+
+test('invalid filing fields trigger only a filing retry and never attach unconfirmed documents', async () => {
+  let calls = 0;
+  const result = await runCase({ ...base, action: 'draft', note: 'Үлгі' }, async (prompt) => {
+    if (++calls === 1) return intake;
+    if (calls === 2) return response;
+    if (calls === 3) return { question: '', draft: { ...draft, requests: ['Қате'] } };
+    assert.match(prompt, /draft.requests invalid_type/);
+    return { question: '', draft };
+  }, silent, signal, check);
+  assert.equal(calls, 4);
+  assert.equal(result.report?.draft?.attachments, '___');
+  assert.equal(result.report?.draft?.title, draft.title);
+});
+
+test('never accepts an unsupported citation after the bounded correction attempt', async () => {
+  let calls = 0;
+  await assert.rejects(runCase({ ...base, note: 'Үлгі', action: 'draft' }, async () => {
+    if (++calls === 1) return intake;
+    if (calls === 2) return response;
+    return { question: '', draft: { ...draft, grounds: '[[L8]]' } };
+  }, silent, signal, check), /citation/);
+  assert.equal(calls, 4);
+});
