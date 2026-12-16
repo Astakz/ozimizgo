@@ -1,7 +1,8 @@
 import { PageSizes, PDFDocument, PDFName, type PDFPage, PDFString, rgb } from 'pdf-lib';
+import { comparison, guidance, type Schedule, schedules } from './analysis';
 import fontkit from '@pdf-lib/fontkit';
-import { budget, law, settlementText, type Summary } from './content';
-import { type Answer, money, printDate, tenge } from './assessment';
+import { budget, law, type Summary } from './content';
+import { type Answer, printDate, tenge } from './assessment';
 
 interface Assets {
   normal: Uint8Array;
@@ -140,182 +141,210 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
     text(index, L + 8, 92, 10, blue, true);
     const heading = title + (continued ? t(' · жалғасы', ' · продолжение', ' · continued') : '');
     text(heading, L + 40, 85, Math.min(20, 20 * (A - 40) / measure(heading, 20, true)), ink, true);
-    y = 132;
+    y = 125;
   }
   function room(h: number) {
     if (y + h > B) start(section, num, true);
   }
-  function note(str: string, shade = light, fg = muted) {
-    const parts = wrap(str, A - 30, 10);
-    const h = parts.length * 15 + 21;
-    room(h);
-    box(L, y, A, h, shade, 9);
-    lines(parts, L + 15, y + 9, 10, fg);
-    y += h + 14;
-  }
-  function row(a: string, b: string, idx: number, split = 205) {
-    const left = wrap(a, split - 20, 10), right = wrap(b, A - split - 18, 10, true);
-    while (right.length) {
-      const chunk = right.splice(0, 35);
-      const h = Math.max(left.length, chunk.length) * 15 + 15;
-      room(h);
-      if (idx % 2 === 0) box(L, y, A, h, light, 4);
-      lines(left, L + 10, y + 6, 10, muted);
-      lines(chunk, L + split, y + 6, 10, ink, true);
-      y += h;
-    }
-  }
-  function title(name: string) {
-    room(57);
-    text(name, L, y, 13, ink, true);
-    y += 27;
-  }
+  const g = guidance(s), u = g.u, tables = schedules(s);
   const person = data.client + (data.suffix ? '  /  •••• ' + data.suffix : '');
-  const decision = l.decision[r.overall];
-  const signed = (compact = false) => {
-    const content = wrap(data.author + (data.contact ? '   ·   ' + data.contact : ''), A - 12, 10, true);
-    const h = content.length * 15 + 24;
-    room(h);
-    if (!compact) y = Math.max(y, B - h - 12);
-    text(l.author, L, y, 9, muted);
-    lines(content, L, y + 15, 10, ink, true);
-    y += h;
-  };
-
-  start(l.name, '01');
-  const names = wrap(person, A - 76, 11, true);
-  text(l.client, L, y, 10, muted);
-  lines(names, L + 72, y, 11, ink, true, 16);
-  y += names.length * 16 + 13;
-  const desc = wrap(
-    s.target ||
-      t(
-        'Екі рәсім бойынша негіздер төменде берілген.',
-        'Основания по обеим процедурам приведены ниже.',
-        'See both bankruptcy routes below.',
-      ),
-    A - 120,
-    11,
-  );
-  const hero = 104 + desc.length * 16;
-  box(L, y, A, hero, navy, 15);
-  for (const path of paths) {
-    page.drawSvgPath(path, { x: R - 96, y: H - y - 20, scale: 1.83, color: color('204681') });
-  }
-  text(l.preliminary.toUpperCase(), L + 20, y + 17, 9.4, 'ACC9FF', true);
-  text(decision, L + 20, y + 35, 25, white, true);
-  lines(desc, L + 20, y + 76, 11, 'DFECFF', false, 16);
-  y += hero + 12;
-  const metrics = [[l.sum, r.debt ? tenge(r.debt) : '—'], [l.threshold, s.limit], [
-    t('Шарт саны', 'Договоров', 'Agreements'),
-    String(data.loans.length),
-  ]];
-  const widths = [.412, .36, .228];
-  let x = L;
-  metrics.forEach(([label, val], i) => {
-    const w = widths[i] * (A + 9) - 9;
-    box(x, y, w, 61, light, 9);
-    text(label, x + 12, y + 10, 8.8, muted, true);
-    text(val, x + 12, y + 27, Math.min(14, 14 * (w - 22) / measure(val, 14, true)), ink, true);
-    x += w + 9;
-  });
-  y += 81;
-  title(t('Рәсімдер бойынша бағалау', 'Оценка по процедурам', 'Comparison of procedures'));
-  for (const [name, status, why] of s.paths) {
-    const para = wrap(why, A - 160, 10), h = 35 + 15 * para.length;
-    room(h);
-    box(L, y, A, .7, border);
-    text(name, L, y + 10, 11.3, ink, true);
-    tag(status, R, y + 10);
-    lines(para, L, y + 29, 10, muted);
-    y += h + 7;
-  }
-  y += 6;
-  note(l.warning);
-  signed();
-  start(l.details, '02');
-  row(l.client, person, 0);
-  s.who.forEach(([k, v], i) => row(k, v, i + 1));
-  y += 18;
-  note(
-    t(
-      'Талдауға клиенттің өзі берген деректер қолданылды. Қарыздар мен ортақ мүлікті растайтын құжаттарды өтініш бермес бұрын салыстырыңыз.',
-      'В отчёте используются сведения клиента. До обращения сверьте документы о долгах и общей собственности.',
-      'This report uses information supplied by the client. Verify the debts and joint property records before applying.',
-    ),
-  );
-  start(l.loans, '03');
-  box(L, y, A, 55, navy, 9);
-  text(l.sum, L + 16, y + 17, 11, white, true);
-  text(r.debt ? tenge(r.debt) : '—', R - 16, y + 14, 15, white, true, true);
-  y += 74;
-  for (const [i, d] of data.loans.entries()) {
-    const amount = money(d.amount) ?? 0;
-    const name = wrap((i + 1) + '.  ' + d.name, A - 187, 11.6, true);
-    const fields = [
-      l.types[d.kind],
-      l.contract + ' · ' + printDate(d.contract) + '     /     ' + l.since + ' · ' + printDate(d.since),
-      '12 ' + t('ай', 'мес.', 'months') + ' · ' + l.choice[r.rows[i].twelve] + '    /    ' + l.settlement +
-      ' · ' + settlementText(d, s, i),
-      d.secured && l.secured + ' · ' + d.secured,
-      d.enforcement && l.enforcement + ' · ' + d.enforcement,
-    ].filter(Boolean).flatMap((v) => wrap(v, A - 30, 9.6));
-    const h = name.length * 17 + fields.length * 14 + 45;
-    room(h);
-    box(L, y, A, h, light, 10);
-    lines(name, L + 14, y + 11, 11.6, ink, true, 17);
-    text(tenge(amount), R - 14, y + 11, 11.4, blue, true, true);
-    const top = y + name.length * 17 + 16;
-    lines(fields, L + 14, top, 9.6, muted, false, 14);
-    box(L + 14, y + h - 15, A - 28, 4, 'DDE7F7', 2);
-    if (r.debt) box(L + 14, y + h - 15, (A - 28) * amount / r.debt, 4, blue, 2);
-    y += h + 11;
-  }
-  note(
-    t(
-      'Жолақ әр шарттың жалпы қарыздағы үлесін көрсетеді. Мерзім соңғы елеулі төлемнен есептеледі. Өтеу ретінде төлем жасалған күнгі 1 АЕК-тен асатын сома ескеріледі.',
-      'Полоса показывает долю долга. Для расчёта учитывается последний платёж свыше 1 МРП на дату платежа.',
-      'The bar shows each balance as a share of the total. Use the last payment above one MCI on the payment date.',
-    ),
-  );
-  start(l.titleCheck, '04');
-  s.checks.forEach(([k, v], i) => row(k, v, i, 320));
-  y += 12;
-  note(
-    t(
-      'Соңғы екі жол арнайы жағдайларға қатысты. Бұл жеңілдіктерді қолданбау жалпы тәртіппен өтініш беруге кедергі емес.',
-      'Последние две строки относятся к исключениям. Их отсутствие не мешает обращению на общих основаниях.',
-      'The last two checks are exceptions and are not required for the general route.',
-    ),
-  );
-  title(l.next);
-  for (const [i, action] of s.actions.entries()) {
-    const body = wrap(action, A - 35, 10.2);
-    while (body.length) {
-      const parts = body.splice(0, 35);
-      room(parts.length * 15 + 12);
-      box(L, y, 20, 20, 'E6EEFF', 6);
-      text(String(i + 1), L + 6, y + 3, 9.5, blue, true);
-      lines(parts, L + 30, y + 1, 10.2, ink, false, 15);
-      y += parts.length * 15 + 13;
+  function paragraph(value: string, size = 10, shade = ink, offset = 0, bold = false) {
+    const rows = wrap(value, A - offset, size, bold);
+    const lead = size * 1.39;
+    while (rows.length) {
+      const batch = rows.splice(0, 34);
+      room(batch.length * lead + 6);
+      lines(batch, L + offset, y, size, shade, bold, lead);
+      y += batch.length * lead + 6;
     }
   }
-  y += 5;
-  note(l.note, 'FFF4DB', '745109');
-  room(102);
-  box(L, y, A, 46, light, 9);
-  text(l.preliminary, L + 12, y + 13, 11, ink, true);
-  tag(r.overall, R - 13, y + 11);
-  y += 59;
+  function note(value: string, warn = false) {
+    const ps = wrap(value, A - 30, 9.5), h = ps.length * 13.7 + 18;
+    room(h + 6);
+    box(L, y, A, h, warn ? 'FFF5E2' : light, 7);
+    box(L, y + 7, 2.4, h - 14, warn ? 'C9821B' : blue);
+    lines(ps, L + 14, y + 8, 9.5, warn ? '734608' : muted, false, 13.7);
+    y += h + 8;
+  }
+  function heading(label: string, reserve = 32) {
+    room(24 + reserve);
+    text(label, L, y + 2, Math.min(12, 12 * (A - 5) / measure(label, 12, true)), ink, true);
+    y += 24;
+  }
+  function table(table: Schedule, size = 9.1, showTitle = true) {
+    const widths = table.widths.map((n) => A * n / 100);
+    const leading = size * 1.31;
+    const prepare = (row: string[], head = false) =>
+      row.map((v, i) => v.split('\n').flatMap((piece) => wrap(piece, widths[i] - 11, size, head || i === 0)));
+    const height = (cells: string[][]) => Math.max(...cells.map((c) => c.length)) * leading + 7;
+    const header = prepare(table.headings, true);
+    const draw = (cells: string[][], i: number) => {
+      const h = height(cells), head = i < 0;
+      box(L, y, A, h, head ? navy : i % 2 === 0 ? light : white);
+      let x = L;
+      for (const [j, col] of cells.entries()) {
+        if (j) box(x, y, .5, h, head ? '394E72' : border);
+        lines(col, x + 5.5, y + 3, size, head ? white : j === 0 ? ink : '263D5E', head || j === 0, leading);
+        x += widths[j];
+      }
+      if (!head) box(L, y + h - .45, A, .45, border);
+      y += h;
+    };
+    const body = table.rows.map((row) => prepare(row));
+    function top(continued = false) {
+      if (showTitle) {
+        heading(
+          table.title + (continued ? t(' · жалғасы', ' · продолжение', ' · continued') : ''),
+          height(header) + 25,
+        );
+      }
+      draw(header, -1);
+    }
+    const first = body.length ? Math.min(30 * leading + 7, height(body[0])) : 20;
+    room(height(header) + first + (showTitle ? 24 : 0));
+    top();
+    for (const [i, row] of body.entries()) {
+      while (row.some((cell) => cell.length)) {
+        const part = row.map((col) => col.splice(0, 30));
+        const last = i === body.length - 1 && !row.some((cell) => cell.length);
+        if (y + height(part) + (last && table.total ? 25 : 0) > B) {
+          start(section, num, true);
+          top(true);
+        }
+        draw(part, i);
+      }
+    }
+    if (table.total) {
+      box(L, y, A, 24, 'DFEBFF');
+      text(l.sum, L + 7, y + 4.5, 10, navy, true);
+      text(table.total, R - 7, y + 4.5, 10, blue, true, true);
+      y += 24;
+    }
+    y += 9;
+  }
+  function personLine() {
+    const names = wrap(person, A - 75, 10.2, true);
+    text(l.client, L, y, 10, muted);
+    lines(names, L + 68, y, 10.2, ink, true, 14);
+    y += names.length * 14 + 10;
+  }
+  function sign() {
+    const names = wrap([data.author, data.contact].filter(Boolean).join(' · '), A - 119, 10, true);
+    const h = names.length * 14 + 15;
+    room(h);
+    y = Math.max(y, B - h);
+    box(L, y, A, .75, border);
+    text(l.author, L, y + 7, 9, muted);
+    lines(names, L + 103, y + 6, 10, ink, true, 14);
+    y += h;
+  }
+  function list(values: string[]) {
+    for (const [i, item] of values.entries()) {
+      const groups = wrap(item, A - 29, 9.7);
+      while (groups.length) {
+        const body = groups.splice(0, 35), h = Math.max(19, body.length * 13.5) + 4;
+        room(h);
+        box(L, y, 19, 18, 'E6EEFF', 5);
+        const label = String(i + 1);
+        text(label, L + (19 - measure(label, 8.5, true)) / 2, y + 3, 8.5, blue, true);
+        lines(body, L + 26, y + 1, 9.7, ink, false, 13.5);
+        y += h;
+      }
+    }
+    y += 4;
+  }
+
+  start(t('Жеке тұлғаның банкроттығы', 'Банкротство физического лица', 'Personal bankruptcy'), '01');
+  personLine();
+  box(L, y, A, 59, navy, 9);
+  text(l.sum, L + 15, y + 8, 9, 'C0D4F8', true);
+  text(r.debt ? tenge(r.debt) : '—', L + 15, y + 23, 14.4, white, true);
+  text(l.threshold, L + 235, y + 8, 9, 'C0D4F8', true);
+  text(s.limit, L + 235, y + 23, 14.4, white, true);
+  for (const path of paths) {
+    page.drawSvgPath(path, { x: R - 55, y: H - y - 10, scale: 1.02, color: color('2D5184') });
+  }
+  y += 71;
+  paragraph(g.intro, 10, muted);
+  for (const [label, body] of g.overview) {
+    room(24 + wrap(body, A, 9.85).length * 14);
+    text(label, L, y + 3, 10.7, blue, true);
+    y += 20;
+    paragraph(body, 9.85);
+  }
+  heading(g.procedure, 55);
+  list(g.stages);
+  sign();
+
+  start(t('Клиенттің жағдайын талдау', 'Анализ ситуации клиента', 'Client assessment'), '02');
+  personLine();
+  table(tables.profile, 9.1, false);
+  table(tables.loans, 8.3);
+  note(g.period);
+  if (data.remarks.trim()) paragraph(l.extra + ' · ' + data.remarks, 9.6, muted);
+
+  start(t('Мүлік пен міндеттемелер', 'Имущество и обязательства', 'Assets and obligations'), '03');
+  table(tables.receivables);
+  table(tables.collateral);
+  table(tables.holdings, 8.7);
+  table(tables.disposed, 8.7);
+  heading(u.risk, 60);
+  note(g.review, true);
+  paragraph(g.house, 9.8);
+  heading(u.costs, 65);
+  paragraph(g.fee, 9.8);
+  heading(t('Банкроттықтың салдары', 'Последствия банкротства', 'Consequences of bankruptcy'), 56);
+  paragraph(g.effects, 9.55);
+  note(l.note);
+  for (const [a, b] of s.notes) {
+    if (a === l.extra) continue;
+    heading(a);
+    paragraph(b, 9.6, muted);
+  }
+
+  start(l.titleCheck, '04');
+  table(comparison(s), 8.9, false);
+  paragraph(
+    t(
+      '5 және 6-баптар бойынша бағалау. Мүлік не өзге кредитор болса, сотқа жүгінуге сома шегі кедергі болмайды. Сызықша бұл шарттың қолданылмайтынын білдіреді.',
+      'Оценка по ст. 5 и 6. При наличии имущества или иных кредиторов сумма ниже порога не препятствует обращению в суд. Прочерк означает, что критерий не применяется.',
+      'Arts. 5 and 6. Assets or other creditors may permit a court application below the threshold. A dash marks an inapplicable test.',
+    ),
+    9.2,
+    muted,
+  );
+  room(104);
+  box(L, y, A, 54, navy, 8);
+  text(l.preliminary, L + 13, y + 7, 9.5, 'BFD5FC', true);
+  text(l.decision[r.overall], L + 13, y + 21, 15.5, white, true);
+  const brief = wrap(g.result, A - 230, 9.5);
+  lines(brief, L + 216, y + (52 - 13 * brief.length) / 2, 9.5, white, false, 13);
+  y += 63;
+  for (const [label, state, desc] of s.paths) {
+    const why = wrap(desc, A - 146, 9.1);
+    const h = 21 + why.length * 12.4;
+    room(h);
+    text(label, L, y, 10.2, ink, true);
+    lines(why, L, y + 14, 9.1, muted, false, 12.4);
+    tag(state, R, y + 1);
+    box(L, y + h - 3, A, .55, border);
+    y += h;
+  }
+
+  heading(l.next);
+  list(s.actions);
+  room(40 + wrap(l.warning, A - 30, 9.5).length * 13.7);
+  note(l.warning, true);
+  room(25);
   link(l.law, law, L, y);
   link(l.rates, budget(day), R - measure(l.rates, 9, true), y);
-  y += 20;
-  text(l.disclaimer, L, y, 9, muted);
+  y += 21;
   for (const [i, p] of pdf.getPages().entries()) {
     page = p;
     box(L, H - 48, A, .8, border);
     text('OzimizGO', L, H - 36, 9, blue, true);
-    text(t('Банкроттықты талдау', 'Анализ банкротства', 'Bankruptcy assessment'), L + 59, H - 36, 9, muted);
+    const by = i === 0 ? l.name : l.author + ' · ' + data.author;
+    text(by, L + 60, H - 36, Math.min(8.6, 8.6 * (A - 127) / measure(by, 8.6)), muted);
     text((i + 1) + '   /   ' + pdf.getPageCount(), R, H - 36, 9, muted, true, true);
   }
   const bytes = await pdf.save();
