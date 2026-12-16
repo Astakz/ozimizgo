@@ -6,10 +6,12 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   ArrowUp,
+  AudioLines,
   BookOpen,
   Check,
   ChevronDown,
   FileSearch,
+  FilePlus2,
   FileText,
   FolderOpen,
   Gavel,
@@ -54,6 +56,7 @@ import { accepted, readFile } from './legal/reader';
 import { Attachment } from './legal/Materials';
 import { OutlineDialog } from './legal/OutlineDialog';
 import { ChatReply, Mark } from './legal/ChatReply';
+import './aidana/layout.css';
 import {
   type Action,
   copy,
@@ -66,6 +69,7 @@ import {
 } from './legal/conversation';
 
 const Draft = lazy(() => import('./legal/Draft'));
+const CallStage = lazy(() => import('./aidana/CallStage'));
 const icons: Record<Mode, LucideIcon> = {
   court: FileSearch,
   issues: ShieldAlert,
@@ -171,6 +175,7 @@ function Workspace(
   const [privacy, setPrivacy] = useState(false);
   const [epoch, setEpoch] = useState(0);
   const [far, setFar] = useState(false);
+  const [voice, setVoice] = useState(false);
   const controller = useRef<AbortController>();
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -202,6 +207,14 @@ function Workspace(
   const send = say('Жіберу', 'Отправить', 'Send');
   const tools = say('Құралдар', 'Инструменты', 'Tools');
   const thinking = say('Ойланып жатырмын', 'Обдумываю ответ', 'Thinking');
+  const callTitle = say('Дауыстық кеңес', 'Голосовая консультация', 'Voice consultation');
+  const greeting = say('Сәлеметсіз бе! Сізге қалай көмектесе аламын?', 'Здравствуйте! Чем могу помочь?', 'Hello! How can I help?');
+  const transcript = say('Әңгіме мәтіні', 'Текст разговора', 'Transcript');
+  const backToChat = say('Чатқа оралу', 'Вернуться в чат', 'Back to chat');
+  const startCall = () => {
+    setVoice(true);
+    setFar(false);
+  };
   const showFiles = () => picker.current?.click();
   const clearError = () => {
     setDraftRejected(false);
@@ -224,7 +237,7 @@ function Workspace(
       const top = tail.current.getBoundingClientRect().top - pane.getBoundingClientRect().top;
       pane.scrollTop += top - 24;
     }
-  }, [pending, turns.length, epoch, failure]);
+  }, [pending, turns.length, epoch, failure, voice]);
   function reset() {
     if (busy || (hasChanges && !window.confirm(t('reset')))) return;
     setTurns([]);
@@ -320,7 +333,7 @@ function Workspace(
       setReviewed(false);
     });
   }
-  function submit(action: Action = nextAction) {
+  function submit(action: Action = nextAction, text = message) {
     if (busy || controller.current) return;
     if (unavailable(action)) {
       setFailure(error('limit'));
@@ -346,9 +359,10 @@ function Workspace(
       target,
       language: lang,
       added: picked,
-      text: message,
+      text,
       action,
     });
+    if (voice) turn.input.language = lang;
     const validated = inputSchema.safeParse(turn.input);
     if (!validated.success) {
       setFailure(error(validated.error.issues.find((i) => i.code === 'custom')?.message ?? 'invalid'));
@@ -373,6 +387,20 @@ function Workspace(
       if (mode === 'translate') setMode('consult');
       onUsageChange(response.used);
     }, action);
+    return true;
+  }
+  function dictated(text: string, automatic: boolean) {
+    if (controller.current || busy || mode === 'translate') return false;
+    clearError();
+    const next = [message.trimEnd(), text].filter(Boolean).join(' ');
+    setMessage(next);
+    // Never submit an existing draft, an attachment, or a filing command due to speech alone.
+    if (!automatic || hasText || picked.length || mode !== 'consult' ||
+      (waiting && current.action !== 'review') || requestAction(text, !!report) !== 'review') {
+      requestAnimationFrame(() => box.current?.focus());
+      return false;
+    }
+    return !!submit('review', next);
   }
   function saveChat() {
     if (!current) return;
@@ -465,7 +493,7 @@ function Workspace(
   const modeLabel = mode === 'consult' ? tools : t(mode);
   return (
     <div
-      className={'lc-work' + (active ? ' has-chat' : '')}
+      className={'lc-work' + (active || voice ? ' has-chat' : '') + (voice ? ' av-call' : '')}
       onDragOver={(e) => {
         if (e.dataTransfer.types.includes('Files')) {
           e.preventDefault();
@@ -487,10 +515,21 @@ function Workspace(
     >
       <div className='lc-bar layout-width'>
         <div className='lc-identity'>
-          <h1>{title}</h1>
+          <h1>{voice ? callTitle : title}</h1>
           {usage}
         </div>
         <div className='lc-controls'>
+          {voice ? (
+            <button className='lc-action lc-new' title={attach} aria-label={attach}
+              disabled={disabled || total >= fileLimit(mode)} onClick={showFiles}>
+              <FilePlus2 size={18} /><span>{attach}</span>
+            </button>
+          ) : (
+            <button className='lc-action av-start' title={callTitle} aria-label={callTitle}
+              disabled={disabled} onClick={startCall}>
+              <AudioLines size={18} /><span>{callTitle}</span>
+            </button>
+          )}
           {latest && (
             <button
               className='lc-action'
@@ -503,7 +542,7 @@ function Workspace(
               <span>{saved ? t('stored') : t('save')}</span>
             </button>
           )}
-          <button
+          {!voice && <button
             className='lc-action'
             aria-label={t('saved')}
             title={t('saved')}
@@ -512,8 +551,8 @@ function Workspace(
           >
             <FolderOpen size={18} />
             <span>{t('saved')}</span>
-          </button>
-          <button
+          </button>}
+          {!voice && <button
             className='lc-action lc-new'
             aria-label={titleNew}
             title={titleNew}
@@ -522,16 +561,36 @@ function Workspace(
           >
             <SquarePen size={16} />
             <span>{titleNew}</span>
-          </button>
+          </button>}
         </div>
       </div>
 
-      {active && (
+      {voice && (
+        <>
+          <Suspense fallback={<div className='av-stage grid place-items-center'><Loader2 className='animate-spin' /></div>}>
+            <CallStage
+              language={lang} greeting={greeting} busy={busy} last={latest} count={turns.length}
+              disabled={unavailable('review') || mode === 'translate' || !!failure || access.state !== 'ok'}
+              onFinal={dictated}
+              end={() => {
+                if (controller.current) stop();
+                setVoice(false);
+              }}
+            />
+          </Suspense>
+          <div className='av-heading'>
+            <MessageSquareText size={20} />{transcript}
+            <button title={backToChat} aria-label={backToChat}
+              onClick={() => setVoice(false)}><X size={19} /></button>
+          </div>
+        </>
+      )}
+      {(active || voice) && (
         <div
           className='lc-thread'
           ref={thread}
           role='log'
-          aria-label={title}
+          aria-label={voice ? transcript : title}
           aria-live='polite'
           onScroll={(e) => {
             const node = e.currentTarget;
@@ -539,6 +598,15 @@ function Workspace(
           }}
         >
           <div className='lc-width'>
+            {voice && !turns.length && <div className='av-greeting'>
+              <b>{lang === 'en' ? 'Aidana' : 'Айдана'}</b><p>{greeting}</p>
+              <small>{say('Микрофонды басыңыз немесе сұрағыңызды төменге жазыңыз.',
+                'Нажмите на микрофон или напишите вопрос ниже.',
+                'Tap the mic or type your question below.')}</small>
+              <small>{say('Жауап дауыстап оқылады. Дыбысты өшіруге болады.',
+                'Ответ прозвучит вслух. При желании отключите звук.',
+                'Replies are read aloud. You can mute the speaker.')}</small>
+            </div>}
             {turns.map((turn, index) => (
               <div key={epoch + '-' + index} className='lc-turn'>
                 {turn.previousQuestion && (
@@ -552,6 +620,7 @@ function Workspace(
                   <div className='lc-answer' ref={index === turns.length - 1 ? tail : undefined}>
                     <Mark />
                     <div className='lc-answer-body'>
+                      {voice && <b className='av-label'>{lang === 'en' ? 'Aidana' : 'Айдана'}</b>}
                       <ChatReply turn={turn} first={index === 0 || !!turn.previousQuestion} />
                       {turn.document && (
                         <Suspense fallback={<Loader2 className='animate-spin' />}>
@@ -610,11 +679,14 @@ function Workspace(
 
       <div className='lc-dock'>
         <div className='lc-width'>
-          {!active && (
+          {!active && !voice && (
             <>
               <div className='lc-intro'>
                 <Mark />
                 <h2>{say('Қалай көмектесейін?', 'Чем могу помочь?', 'How can I help?')}</h2>
+                <button className='av-mobile' onClick={startCall} disabled={disabled}>
+                  <AudioLines size={17} />{callTitle}
+                </button>
                 <p>
                   {say(
                     'Құжат жіберіңіз. Кімнен келгенін, не талап етілетінін және қалай жауап беруге болатынын түсіндіремін.',
@@ -834,7 +906,7 @@ function Workspace(
             </div>
           </div>
 
-          {!active && !picked.length && mode === 'consult' && (
+          {!voice && !active && !picked.length && mode === 'consult' && (
             <div className='lc-suggestions lc-starters'>
               {starters.map(([m, label]) => {
                 const Icon = m === 'consult' ? FileSearch : icons[m];
@@ -852,10 +924,10 @@ function Workspace(
             </div>
           )}
           <div className='lc-meta'>
-            {!active && <span>PDF · DOCX · XLSX · TXT · CSV · JPG · PNG · WEBP</span>}
+            {!active && !voice && <span>PDF · DOCX · XLSX · TXT · CSV · JPG · PNG · WEBP</span>}
             <button onClick={() => setPrivacy(true)}>
               <Info size={13} />
-              {say(
+              {voice ? say('AI қателесуі мүмкін · Құпиялылық', 'ИИ может ошибаться · Конфиденциальность', 'AI can make mistakes · Privacy') : say(
                 'Фото мен скан жүктелгенде AI-ға жіберіледі',
                 'Фото и сканы передаются ИИ при загрузке',
                 'Photos and scans go to AI on upload',
@@ -864,7 +936,7 @@ function Workspace(
           </div>
         </div>
       </div>
-      {!active && (
+      {!active && !voice && (
         <p className='lc-foot'>
           {say(
             'AI қателесуі мүмкін. Маңызды деректерді тексеріңіз.',
@@ -891,6 +963,9 @@ function Workspace(
         <DialogContent className='w-[94vw] rounded-2xl'>
           <DialogTitle>{t('files')}</DialogTitle>
           <DialogDescription className='leading-6'>{t('privacy')}</DialogDescription>
+          {voice && <p className='text-sm'>{say('Дауыс пен мәтінді браузердің сөйлеу сервистері өңдеуі мүмкін.',
+            'Голос и текст могут обрабатываться речевыми сервисами браузера.',
+            'Browser speech services may process your audio and text.')}</p>}
           <p className='text-sm'>{t('limits')} · {say('8 файлға дейін', 'До 8 файлов', 'Up to 8 files')}</p>
           <p className='text-sm text-muted-foreground'>{t('savedNote')}</p>
           <p className='text-sm'>{t('disclaimer')}</p>
