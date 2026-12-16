@@ -11,7 +11,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { ParsedDocument, NotarialData } from '@/types/notarial';
 import { Link } from 'react-router-dom';
-import { Check, ChevronRight, FilePenLine, ShieldCheck, Signature, Sparkles } from 'lucide-react';
+import { Check, ChevronRight, Landmark, FilePenLine, ShieldCheck, Signature, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import './Index.css';
@@ -20,6 +20,7 @@ const shortcuts = [
   { to: '/documents', icon: FilePenLine, title: 'index.editPdf', detail: 'index.editHint' },
   { to: '/sign-builder', icon: Signature, title: 'documents.action.sendToSigner', detail: 'index.signHint' },
   { to: '/ai-lawyer', icon: Sparkles, title: 'nav.aiLawyer', detail: 'index.askHint' },
+  { to: '/bankruptcy', icon: Landmark, title: 'nav.bankruptcy', detail: 'index.bankruptcyHint' },
 ];
 
 const steps = ['index.upload', 'index.review', 'index.result'];

@@ -14,6 +14,8 @@ export const en = {
     'nav.account': 'Account menu',
     'language.title': 'Language',
     'nav.menu': 'Menu',
+    'nav.bankruptcy': 'Bankruptcy',
+    'index.bankruptcyHint': 'Check eligibility and create a PDF',
     'nav.aiLawyer': 'AI Lawyer',
 
     // Footer

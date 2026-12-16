@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react';
 import {
-  ChevronDown, Files, History, House, LogOut, PenLine, Settings, Sparkles, UserRound,
+  ChevronDown, Files, Landmark, History, House, LogOut, PenLine, Settings, Sparkles, UserRound,
 } from 'lucide-react';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -65,6 +65,9 @@ export function Header() {
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" sideOffset={10} className="w-52 rounded-xl p-1.5">
+                  <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
+                    <Link to="/bankruptcy"><Landmark size={17} />{t('nav.bankruptcy')}</Link>
+                  </DropdownMenuItem>
                   <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
                     <Link to="/profile" aria-current={pathname === '/profile' ? 'page' : undefined}>
                       <UserRound size={17} />{t('nav.profile')}
