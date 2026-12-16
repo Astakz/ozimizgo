@@ -47,6 +47,7 @@ import {
   type Profile,
   type Service,
 } from './control';
+import { priorUsage, savePriorLimit, priorLimit } from './priorUsage';
 import { Countdown } from './Access';
 import './controls.css';
 
@@ -115,9 +116,9 @@ function Feedback({
         <>
           <AlertCircle />
           {t(
-            'Supabase жаңартуы қажет.',
-            'Требуется обновление базы Supabase.',
-            'The Supabase migration is required.',
+            'Бұл бөлімге қажетті серверлік функция әлі қолжетімсіз. Профильдерді «Қолданушылар» бөлімінен көре аласыз.',
+            'Серверная функция для этого раздела пока недоступна. Профили можно посмотреть в разделе «Пользователи».',
+            'The server function for this section is not available yet. Saved profiles are available under Users.',
           )}
           <button className="oz-button" onClick={refresh}>
             {t('Қайталау', 'Повторить', 'Retry')}
@@ -276,11 +277,183 @@ type StoredProfile = Pick<Tables<'profiles'>, 'user_id' | 'email' | 'name' | 'cr
     >
   >;
 
+function StoredDetails({ profile, close }: { profile: StoredProfile; close: () => void }) {
+  const t = useCopy();
+  const id = profile.user_id;
+  const [page, setPage] = useState(0);
+  const usage = useQuery({
+    queryKey: ['oz-admin', 'profile-usage', id],
+    queryFn: () => priorUsage(id),
+    retry: 1,
+    gcTime: 0,
+  });
+  const log = useQuery({
+    queryKey: ['oz-admin', 'prior-log', id, page],
+    queryFn: async ({ signal }) => {
+      const { data, count, error } = await supabase
+        .from('ai_consultations')
+        .select('id,created_at', { count: 'exact' })
+        .eq('user_id', id)
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(page * 10, page * 10 + 9)
+        .abortSignal(signal);
+      if (error || !data) throw error ?? Error('History unavailable');
+      return { data, count };
+    },
+    gcTime: 0,
+    retry: 1,
+  });
+  const stats = usage.data;
+  return (
+    <Modal title={profile.full_name || profile.name || profile.email} subtitle={profile.email} close={close}>
+      <code>{id}</code>
+      <small>
+        {t('Тіркелді', 'Регистрация', 'Joined')} · {formatDate(profile.created_at)} · {zone}
+      </small>
+      {stats ? (
+        <>
+          <div className="oz-metadata">
+            <p>
+              {t('Күндік сұраныстар', 'Запросы за день', 'Daily requests')}
+              <b>
+                {num(stats.count)} / {stats.daily === null ? '∞' : num(stats.daily)}
+              </b>
+            </p>
+            <p>
+              {t('Қалды', 'Осталось', 'Remaining')}
+              <b>{stats.daily === null ? '∞' : num(Math.max(0, stats.daily - stats.count))}</b>
+            </p>
+            <p>
+              {t('Барлық сұраныс', 'Всего запросов', 'All requests')}
+              <b>{log.data?.count == null ? '—' : num(log.data.count)}</b>
+            </p>
+          </div>
+          {stats.daily !== null && (
+            <progress
+              className="w-full accent-primary"
+              max={100}
+              value={percent(stats.count, stats.daily)}
+              aria-label={t('Лимит', 'Лимит', 'Limit')}
+            />
+          )}
+          <small>
+            {t('Келесі жаңарту', 'Следующее обновление', 'Next reset')} · {formatDate(stats.next)} · {zone}
+          </small>
+          {stats.profile && <StoredLimit id={id} initial={stats} close={close} />}
+        </>
+      ) : (
+        <Feedback error={usage.isError} refresh={usage.refetch} />
+      )}
+      <h3 className="font-bold">
+        {t('Сақталған AI сұраныстары', 'Сохранённые запросы ИИ', 'Saved AI requests')}
+      </h3>
+      {!log.data ? (
+        <Feedback error={log.isError} refresh={log.refetch} />
+      ) : log.data.data.length === 0 ? (
+        <small>{t('Сұраныс жоқ', 'Запросов пока нет', 'No requests')}</small>
+      ) : (
+        log.data.data.map((item, i) => (
+          <div className="oz-between border-b py-1" key={item.id}>
+            <small>#{page * 10 + i + 1}</small>
+            <time dateTime={item.created_at}>{formatDate(item.created_at)}</time>
+          </div>
+        ))
+      )}
+      <Pager page={page} set={setPage} more={(page + 1) * 10 < (log.data?.count ?? 0)} />
+    </Modal>
+  );
+}
+
+function StoredLimit({
+  id,
+  initial,
+  close,
+}: {
+  id: string;
+  initial: Awaited<ReturnType<typeof priorUsage>>;
+  close: () => void;
+}) {
+  const [baseline] = useState(initial.profile);
+  const [daily, setDaily] = useState(String(baseline.ai_daily_limit));
+  const [unlimited, setUnlimited] = useState(initial.daily === null);
+  const [when, setWhen] = useState(initial.until ? inputTime(Date.parse(initial.until)) : '');
+  const until = unlimited && when ? fromAlmaty(when) : null;
+  const t = useCopy();
+  const qc = useQueryClient();
+  const invalidTime = unlimited && !!when && (!until || Date.parse(until) <= Date.now());
+  const save = useMutation({
+    mutationFn: () =>
+      savePriorLimit(id, baseline, unlimited ? baseline.ai_daily_limit : Number(daily), unlimited, until),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['oz-admin'] });
+      void qc.invalidateQueries({ queryKey: ['prior-usage', id] });
+      toast.success(t('Лимит сақталды', 'Лимит сохранён', 'Limit saved'));
+      close();
+    },
+  });
+  return (
+    <form
+      className="oz-form border-y py-4 my-2"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (!invalidTime && (unlimited || daily.trim()) && !save.isPending) save.mutate();
+      }}
+    >
+      <label>
+        {t('Күндік AI лимиті', 'Лимит ИИ в день', 'Daily AI limit')}
+        <input
+          type="number"
+          min="0"
+          max="2147483647"
+          step="1"
+          required
+          disabled={unlimited}
+          value={daily}
+          onChange={(e) => setDaily(e.target.value)}
+        />
+      </label>
+      <label className="oz-inline">
+        <input type="checkbox" checked={unlimited} onChange={(e) => setUnlimited(e.target.checked)} />
+        {t('Шектеусіз', 'Безлимит', 'Unlimited')}
+      </label>
+      {unlimited && (
+        <label>
+          {t('Аяқталуы (міндетті емес)', 'До (необязательно)', 'Ends (optional)')} · {zone}
+          <input
+            type="datetime-local"
+            min={inputTime(Date.now() + 60000)}
+            value={when}
+            onChange={(e) => setWhen(e.target.value)}
+          />
+        </label>
+      )}
+      {save.isError && (
+        <p role="alert" className="oz-limit-warning">
+          {t(
+            'Сақталмады. Профильді қайта ашып, рұқсатты тексеріңіз.',
+            'Не сохранено. Откройте профиль заново и проверьте права.',
+            'Not saved. Reopen the profile and check access.',
+          )}
+        </p>
+      )}
+      <div className="oz-between">
+        <small>{t('0 сұраныстарды тоқтатады', '0 отключает запросы', 'Zero disables requests')}</small>
+        <button type="submit" className="oz-button primary" disabled={save.isPending || invalidTime}>
+          <Check />
+          {t('Сақтау', 'Сохранить', 'Save')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 // Only for the interval when the frontend has shipped but oz_admin is still absent.
 // The existing admin route and the caller's profiles RLS policy both remain in effect.
 function ExistingProfiles({ refresh, checking }: { refresh: () => void; checking: boolean }) {
   const t = useCopy();
   const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState<StoredProfile>();
   const [status, setStatus] = useState('all');
   const [page, setPage] = useState(0);
   const { data, isError, isFetching, refetch } = useQuery({
@@ -343,9 +516,9 @@ function ExistingProfiles({ refresh, checking }: { refresh: () => void; checking
         </div>
         <p className="oz-note">
           {t(
-            'Сервер жаңартылғанша бұрынғы профильдерді тек көруге болады.',
-            'До обновления сервера сохранённые профили доступны только для просмотра.',
-            'Saved profiles are read-only until the server update.',
+            'Профильден бұрынғы AI сұраныстарын қарап, күндік лимитті өзгерте аласыз. Қалған шектеулер сервер жаңарған соң қосылады.',
+            'В профиле доступны история запросов и дневной лимит. Остальные ограничения появятся после обновления сервера.',
+            'View saved requests and edit daily limits in a profile. Other controls need the server update.',
           )}
         </p>
         <div className="flex flex-col gap-2 sm:flex-row">
@@ -388,9 +561,7 @@ function ExistingProfiles({ refresh, checking }: { refresh: () => void; checking
         ) : (
           matches.slice(current * 20, (current + 1) * 20).map((p) => {
             const blocked = isBlocked(p);
-            const unlimited =
-              p.ai_unlimited_access &&
-              (!p.ai_unlimited_expires_at || Date.parse(p.ai_unlimited_expires_at) > Date.now());
+            const unlimited = priorLimit(p).daily === null;
             return (
               <article key={p.user_id} className="oz-between border-b py-4">
                 <div>
@@ -426,10 +597,17 @@ function ExistingProfiles({ refresh, checking }: { refresh: () => void; checking
                     )}
                   </div>
                 )}
+                {'ai_daily_limit' in p && (
+                  <button className="oz-button" onClick={() => setSelected(p)}>
+                    <Settings2 />
+                    {t('Ашу', 'Открыть', 'Open')}
+                  </button>
+                )}
               </article>
             );
           })
         )}
+        {selected && <StoredDetails profile={selected} close={() => setSelected(undefined)} />}
         <Pager page={current} set={setPage} more={(current + 1) * 20 < (matches?.length ?? 0)} />
       </section>
     </div>
