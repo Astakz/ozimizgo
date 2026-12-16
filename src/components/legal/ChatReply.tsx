@@ -23,7 +23,15 @@ function FileFacts({ turn, report }: { turn: Turn; report: Report }) {
     <>
       {factGroups(input.files, report).map((item, i) => {
         const rows: [string, typeof item.title, boolean?][] = [
-          [say('Құжатты берген тарап', 'Кем выдан', 'Issued by'), item.issuer, true],
+          [
+            say(
+              'Құжатта аталған орган не жіберуші',
+              'Указанный орган или отправитель',
+              'Named authority or sender',
+            ),
+            item.issuer,
+            true,
+          ],
           [say('Күні', 'Дата', 'Date'), item.issued],
           [say('Іс нөмірі', 'Номер дела', 'Case number'), item.id],
           [say('Талапкер немесе арыз беруші', 'Истец или заявитель', 'Claimant or applicant'), item.claimant],

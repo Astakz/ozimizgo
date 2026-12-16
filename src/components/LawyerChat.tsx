@@ -52,6 +52,7 @@ import { ask, list, restore, save, toDocument } from './legal/data';
 import { locale, type T } from './legal/labels';
 import { accepted, readFile } from './legal/reader';
 import { Attachment } from './legal/Materials';
+import { OutlineDialog } from './legal/OutlineDialog';
 import { ChatReply, Mark } from './legal/ChatReply';
 import {
   type Action,
@@ -161,6 +162,7 @@ function Workspace(
   const [target, setTarget] = useState<Language>(lang === 'kk' ? 'ru' : 'kk');
   const [busy, setBusy] = useState('');
   const [pending, setPending] = useState<Turn>();
+  const [draftRejected, setDraftRejected] = useState(false);
   const [failure, setFailure] = useState('');
   const [retry, setRetry] = useState<Action>();
   const [saved, setSaved] = useState(false);
@@ -202,6 +204,7 @@ function Workspace(
   const thinking = say('Ойланып жатырмын', 'Обдумываю ответ', 'Thinking');
   const showFiles = () => picker.current?.click();
   const clearError = () => {
+    setDraftRejected(false);
     setFailure('');
     setRetry(undefined);
   };
@@ -248,6 +251,9 @@ function Workspace(
       if (!c.signal.aborted) {
         setFailure(error(e));
         if (again) setRetry(again);
+        if (
+          again === 'draft' && e instanceof Error && ['format', 'citation', 'evidence'].includes(e.message)
+        ) setDraftRejected(true);
       }
     } finally {
       if (controller.current === c) {
@@ -633,6 +639,25 @@ function Workspace(
           {failure && (
             <div role='alert' className='lc-error'>
               <span>{failure}</span>
+              {draftRejected && !disabled && !picked.length && !waiting && report && !report.question &&
+                current.mode === mode && !latest.document && !unavailable('draft') &&
+                (!hasText || requestAction(message, true) === 'draft') &&
+                (
+                  <OutlineDialog
+                    input={current}
+                    report={report}
+                    language={lang}
+                    accept={(document) => {
+                      clearError();
+                      setMessage('');
+                      setTurns((prev) => prev.map((turn) => turn === latest ? { ...turn, document } : turn));
+                      setSaved(false);
+                      requestAnimationFrame(() =>
+                        tail.current?.querySelector('fieldset')?.scrollIntoView({ block: 'start' })
+                      );
+                    }}
+                  />
+                )}
               {retry && (
                 <button onClick={() => submit(retry)}>
                   <RotateCcw size={15} />

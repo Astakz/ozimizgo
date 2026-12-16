@@ -118,3 +118,39 @@ test('XLSX includes visible cell addresses and values, excludes hidden sheets an
     sheetText(new TextEncoder().encode('<html>not a workbook</html>').buffer, new AbortController().signal),
   );
 });
+
+import { excerpts, outline } from '../src/components/legal/outline.ts';
+test('an editable response uses the last analysis and the user’s position, with no unverified claims or unconfirmed enclosures', () => {
+  const { input } = start();
+  const form = {
+    recipient: 'Сынақ сотына',
+    position: 'Талаппен келіспеймін.',
+    requests: 'Есепті сұратуды сұраймын.',
+  };
+  const report = {
+    question: '',
+    facts: [{ field: 'issuer', source: 'D1P1', quote: 'Сынақ соты' }],
+    strategy: { document: 'Пікір', basis: ['L1'] },
+    laws: [{ status: 'unavailable', label: 'UNVERIFIED' }],
+    issues: [{
+      problem: 'UNCHECKED',
+      evidence: [{ source: 'D1P1', quote: 'Хабарлама' }, { source: 'D1P1', quote: 'Хабарлама' }, {
+        source: 'D1P1',
+        quote: 'INVENTED',
+      }, { source: 'U0', quote: input.note }],
+    }],
+  } as unknown as Report;
+  const doc = outline(input, report, form);
+  assert.ok(doc);
+  assert.equal(doc.recipient, form.recipient);
+  assert.equal(doc.attachments, '');
+  assert.equal(doc.requests, form.requests);
+  assert.equal(doc.title, 'ЖОБА · Пікір');
+  assert.equal(doc.circumstances.split('Хабарлама').length, 2);
+  assert.match(doc.circumstances, /sample.pdf, Бет 1/);
+  assert.doesNotMatch(JSON.stringify(doc), /UNVERIFIED|UNCHECKED|INVENTED/);
+  assert.match(doc.grounds, /расталмады/);
+  assert.equal(outline(input, report, { ...form, recipient: '  ' }), undefined);
+  assert.equal(outline(input, { ...report, question: 'Кім?' }, form), undefined);
+  assert.deepEqual(excerpts({ ...input, files: [] }, report), []);
+});
