@@ -1,0 +1,57 @@
+import { blankFile, blankLoan, type FileData } from './assessment';
+// Fictional, separate from client data. Only loaded via the explicit example button.
+export function example(): FileData {
+  return {
+    ...blankFile('Әлия Сынақова'),
+    client: 'Үлгі клиент • 01',
+    contact: 'OzimizGO',
+    citizen: 'yes',
+    entrepreneur: 'no',
+    insolvent: 'yes',
+    prior: 'no',
+    aid: 'no',
+    property: 'no',
+    sales: 'no',
+    stable: 'no',
+    job: 'Уақытша жұмыссыз',
+    income: '0',
+    family: 'Некеде емес',
+    reason: 'Жұмыс орнын қысқартқаннан кейін тұрақты табысы тоқтаған.',
+    debtors: 'Жоқ',
+    remarks: 'Берешек сомаларын өтініш беретін күні кредиттік есеппен қайта салыстыру қажет.',
+    complete: true,
+    loans: [
+      {
+        ...blankLoan(),
+        name: 'Үлгі банк А',
+        amount: '3870000',
+        kind: 'bank',
+        contract: '2023-03-14',
+        since: '2024-08-12',
+        enforcement: 'Атқарушылық іс қозғалған',
+        secured: 'Жоқ',
+      },
+      {
+        ...blankLoan(),
+        name: 'Үлгі банк Б',
+        amount: '2910000',
+        kind: 'bank',
+        contract: '2024-01-09',
+        since: '2025-03-05',
+        enforcement: 'Жазбаша талап алынған',
+        secured: 'Жоқ',
+      },
+      {
+        ...blankLoan(),
+        name: 'Үлгі қаржы ұйымы',
+        amount: '1640000',
+        kind: 'mfo',
+        contract: '2025-02-04',
+        since: '2025-09-01',
+        settled: 'yes',
+        enforcement: 'Кредиторға өтініш берілген',
+        secured: 'Жоқ',
+      },
+    ],
+  };
+}

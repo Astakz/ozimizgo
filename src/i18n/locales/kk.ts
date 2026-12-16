@@ -14,6 +14,8 @@ export const kk = {
     'nav.account': 'Аккаунт мәзірі',
     'language.title': 'Тіл',
     'nav.menu': 'Мәзір',
+    'nav.bankruptcy': 'Банкроттық',
+    'index.bankruptcyHint': 'Сәйкестікті тексеру және PDF есеп',
     'nav.aiLawyer': 'AI-заңгер',
 
     // Footer

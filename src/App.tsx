@@ -1,3 +1,4 @@
+import {lazy, Suspense} from 'react';
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -21,6 +22,7 @@ import SignPage from "./pages/SignPage";
 import Documents from "./pages/Documents";
 import NotFound from "./pages/NotFound";
 
+const Bankruptcy = lazy(() => import('./pages/Bankruptcy'));
 const queryClient = new QueryClient();
 
 const App = () => (
@@ -38,6 +40,7 @@ const App = () => (
             <Route path="/" element={<ProtectedRoute><Index /></ProtectedRoute>} />
             <Route path="/history" element={<ProtectedRoute><History /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+            <Route path="/bankruptcy" element={<ProtectedRoute><Suspense fallback={<div className="p-10 text-center" role="status">OzimizGO…</div>}><Bankruptcy /></Suspense></ProtectedRoute>} />
             <Route path="/ai-lawyer" element={<ProtectedRoute><AILawyer /></ProtectedRoute>} />
             <Route path="/documents" element={<ProtectedRoute><Documents /></ProtectedRoute>} />
             <Route path="/sign-builder" element={<ProtectedRoute><SignBuilder /></ProtectedRoute>} />

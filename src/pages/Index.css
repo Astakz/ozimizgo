@@ -341,6 +341,11 @@
   color: #804aea;
 }
 
+.home-shortcuts a[href="/bankruptcy"] .shortcut-icon {
+  background: #fff1d9;
+  color: #ae6100;
+}
+
 .dark .home-shortcuts a:nth-of-type(n) .shortcut-icon {
   background: color-mix(in srgb, currentColor 16%, #000);
   filter: brightness(1.55);

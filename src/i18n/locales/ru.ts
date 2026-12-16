@@ -14,6 +14,8 @@ export const ru = {
     'nav.account': 'Меню аккаунта',
     'language.title': 'Язык',
     'nav.menu': 'Меню',
+    'nav.bankruptcy': 'Банкротство',
+    'index.bankruptcyHint': 'Проверить условия и получить PDF',
     'nav.aiLawyer': 'AI-юрист',
 
     // Footer
