@@ -2,22 +2,29 @@ import type { Language } from '../../../supabase/functions/legal-case/schema';
 
 export const locales = { kk: 'kk-KZ', ru: 'ru-RU', en: 'en-US' };
 
-// Stay in the language selected for this turn, even if the OS default is different.
-export function pickVoice(voices: SpeechSynthesisVoice[], lang: Language) {
-  const candidates = voices.filter(v => v.lang.toLowerCase().split(/[-_]/)[0] === lang);
+// Never let the OS fall back to an unrelated language or an online service.
+export function localVoices(voices: SpeechSynthesisVoice[], lang: Language) {
   const score = (v: SpeechSynthesisVoice) =>
-    Number(/aigul|айг[үу]ль?|svetlana|светлана|milena|милена|irina|ирина|katya|katja|екатерина|samantha|zira|aria\b|jenny|female/i.test(v.name)) * 10 +
-    Number(/neural|natural|premium/i.test(v.name)) * 4 + Number(v.localService) * 2 + Number(v.default);
-  return candidates.sort((a, b) => score(b) - score(a))[0];
+    Number(/neural|natural|premium|естествен|жанды/i.test(v.name)) * 12 +
+    Number(/enhanced|улучшенн|high quality/i.test(v.name)) * 6 +
+    Number(v.lang.replace('_', '-').toLowerCase() === locales[lang].toLowerCase()) * 2 +
+    Number(!!v.default);
+  return voices.filter(v => v.localService === true && v.lang.toLowerCase().split(/[-_]/)[0] === lang)
+    .sort((a, b) => score(b) - score(a));
 }
 
+export const rate = 1.1;
+
 // Some engines stop in the middle of long utterances. Keep sentences together where possible.
-export function segments(text: string) {
+export function segments(text: string, neural = false) {
   const words = text.replace(/https?:\/\/\S+/gi, '').replace(/[*_#`]+/g, '').trim().split(/\s+/);
   const parts: string[] = [];
   let part = '';
   for (const word of words) {
-    if (part && (part.length + word.length > 155 || /[.?!…]$/.test(part))) {
+    // Start a neural reply with a short phrase while rendering the next one.
+    const first = neural && !parts.length;
+    const boundary = first ? part.length >= 15 && /[.?!…,]$/.test(part) : part.length > 92 && /[.?!…]$/.test(part);
+    if (part && (part.length + word.length > (first ? 65 : 155) || boundary)) {
       parts.push(part);
       part = '';
     }
@@ -31,12 +38,11 @@ export function segments(text: string) {
   return parts;
 }
 
-export type Cue = { text: string; start: number; offset: number };
+export type Cue = { text: string; start: number; offset: number; speed?: number };
 
 export type VoicePhase = 'idle' | 'listening' | 'thinking' | 'speaking';
 
 export function voicePhase(busy: boolean, speaking: boolean, listening: boolean): VoicePhase {
-  // The microphone can still be listening for an interruption during playback.
   if (busy) return 'thinking';
   if (speaking) return 'speaking';
   return listening ? 'listening' : 'idle';
@@ -46,7 +52,7 @@ export function voicePhase(busy: boolean, speaking: boolean, listening: boolean)
 // to those events, estimating syllables between them or on engines without boundaries.
 export function speechPulse(cue: Cue | null, now: number) {
   if (!cue || now < cue.start) return 0;
-  let elapsed = now - cue.start;
+  let elapsed = (now - cue.start) * (cue.speed ?? 1);
   for (let i = cue.offset; i < cue.text.length; i++) {
     const letter = cue.text[i];
     const vowel = /[аәоөёүұуяиюіыэеaeiou]/i.test(letter);
@@ -61,14 +67,4 @@ export function speechPulse(cue: Cue | null, now: number) {
     elapsed -= duration;
   }
   return 0;
-}
-
-export function echoOfVoice(heard: string, prompt: string) {
-  const normalize = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const words = normalize(prompt);
-  const phrase = normalize(heard);
-  if (!phrase || words.includes(phrase)) return true;
-  const tokens = phrase.split(' ');
-  const spoken = new Set(words.split(' '));
-  return tokens.filter(t => spoken.has(t)).length / tokens.length >= .7;
 }

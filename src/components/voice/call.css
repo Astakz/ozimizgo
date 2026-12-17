@@ -191,3 +191,34 @@
   .av-controls button { width: 45px; }
   .av-controls .av-mic { width: 52px; }
 }
+.av-languages {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 25px;
+  background: #101b32dc;
+  border: 1px solid #a4c7ff26;
+}
+.av-languages button { min-height: 32px; width: 46px; color: #b3c5e5; font-size: 12px; font-weight: 650; border: none; }
+.av-languages button[aria-pressed=true] { color: white; background: #2164e8; }
+.av-choice:first-of-type { border-color: var(--blue); background: var(--ice); }
+@container (max-width: 407px) {
+  .av-languages button { width: 40px; font-size: 11px; }
+}
+.av-warning .av-link {
+  display: inline;
+  min-height: 32px;
+  width: auto;
+  padding: 0 3px;
+  text-decoration: underline;
+  color: #89c5ff;
+  font-weight: 600;
+}
+@container (max-width: 480px) {
+  .av-state span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+}
+@container (max-width: 310px) {
+  .av-top > button { width: 33px; min-height: 33px; }
+  .av-state { font-size: 11px; padding: 0 6px; }
+  .av-languages button { width: 36px; }
+}

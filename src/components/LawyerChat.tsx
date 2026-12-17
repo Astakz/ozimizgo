@@ -176,6 +176,8 @@ function Workspace(
   const [epoch, setEpoch] = useState(0);
   const [far, setFar] = useState(false);
   const [voice, setVoice] = useState(false);
+  const [callLanguage, setCallLanguage] = useState<Language>(lang);
+  useEffect(() => setCallLanguage(lang), [lang]);
   const controller = useRef<AbortController>();
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -208,10 +210,11 @@ function Workspace(
   const tools = say('Құралдар', 'Инструменты', 'Tools');
   const thinking = say('Ойланып жатырмын', 'Обдумываю ответ', 'Thinking');
   const callTitle = say('Дауыстық кеңес', 'Голосовая консультация', 'Voice consultation');
-  const greeting = say('Сәлеметсіз бе! Сізге қалай көмектесе аламын?', 'Здравствуйте! Чем могу помочь?', 'Hello! How can I help?');
+  const greeting = copy(callLanguage)('Сәлеметсіз бе! Сізге қалай көмектесе аламын?', 'Здравствуйте! Чем могу помочь?', 'Hello! How can I help?');
   const transcript = say('Әңгіме мәтіні', 'Текст разговора', 'Transcript');
   const backToChat = say('Чатқа оралу', 'Вернуться в чат', 'Back to chat');
   const startCall = () => {
+    setCallLanguage(lang);
     setVoice(true);
     setFar(false);
   };
@@ -362,7 +365,7 @@ function Workspace(
       text,
       action,
     });
-    if (voice) turn.input.language = lang;
+    if (voice) turn.input.language = callLanguage;
     const validated = inputSchema.safeParse(turn.input);
     if (!validated.success) {
       setFailure(error(validated.error.issues.find((i) => i.code === 'custom')?.message ?? 'invalid'));
@@ -569,7 +572,7 @@ function Workspace(
         <>
           <Suspense fallback={<div className='av-stage grid place-items-center'><Loader2 className='animate-spin' /></div>}>
             <CallStage
-              language={lang} greeting={greeting} busy={busy} last={latest} count={turns.length}
+              language={callLanguage} onLanguage={setCallLanguage} greeting={greeting} busy={busy} last={latest} count={turns.length}
               disabled={unavailable('review') || mode === 'translate' || !!failure || access.state !== 'ok'}
               onFinal={dictated}
               end={() => {

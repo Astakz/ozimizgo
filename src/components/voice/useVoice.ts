@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Language } from '../../../supabase/functions/legal-case/schema';
-import { type Cue, echoOfVoice, locales, pickVoice, segments } from './speech';
+import { type Cue, locales, segments } from './speech';
+import { speakNative } from './native';
+import { createPack } from './pack';
 
 type Recognition = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
+  processLocally?: boolean;
   onstart: () => void;
   onresult: (e: { results: SpeechRecognitionResultList }) => void;
   onend: () => void;
@@ -13,9 +16,12 @@ type Recognition = {
   start: () => void;
   abort: () => void;
 };
-type Engine = new () => Recognition;
+type Engine = {
+  new (): Recognition;
+  available?: (options: { langs: string[]; processLocally: boolean }) => Promise<string>;
+};
 type Browser = Window & { SpeechRecognition?: Engine; webkitSpeechRecognition?: Engine };
-type Issue = 'mic' | 'permission' | 'network' | 'silence' | 'voice' | 'language' | '';
+type Issue = 'mic' | 'permission' | 'network' | 'silence' | 'voice' | 'blocked' | 'language' | 'pack' | '';
 type Options = {
   lang: Language;
   busy: boolean;
@@ -37,29 +43,30 @@ export function useVoice(options: Options) {
   const [muted, setMuted] = useState(false);
   const [handsFree, setHandsFree] = useState(false);
   const [issue, setIssue] = useState<Issue>('');
+  const [preparing, setPreparing] = useState(false);
+  const [download, setDownload] = useState<number | null>(null);
+  const [installed, setInstalled] = useState(false);
+  const pack = useRef<ReturnType<typeof createPack>>();
   const cue = useRef<Cue | null>(null);
   const mic = useRef<Recognition>();
-  const reading = useRef<SpeechSynthesisUtterance>();
+  const reading = useRef<AbortController>();
   const automatic = useRef(false);
   const awaitingAnswer = useRef(false);
   const mute = useRef(false);
   const previous = useRef(responseId);
-  const timers = useRef({ restart: 0, timeout: 0, echoUntil: 0, echo: '' });
+  const restart = useRef<number>();
+  const localDictation = useRef(false);
 
-  function silence() {
-    clearTimeout(timers.current.timeout);
-    const running = reading.current;
+  const silence = useCallback(() => {
+    reading.current?.abort();
     reading.current = undefined;
     cue.current = null;
-    if (running) {
-      timers.current.echoUntil = performance.now() + 900;
-      window.speechSynthesis?.cancel();
-    }
     setSpoken('');
-  }
+    setPreparing(false);
+  }, []);
 
   const disconnect = useCallback(() => {
-    clearTimeout(timers.current.restart);
+    clearTimeout(restart.current);
     const old = mic.current;
     mic.current = undefined;
     old?.abort();
@@ -74,16 +81,23 @@ export function useVoice(options: Options) {
     disconnect();
   }, [disconnect]);
 
-  function resume(delay = 320) {
-    clearTimeout(timers.current.restart);
-    if (!automatic.current) return;
-    timers.current.restart = window.setTimeout(() => {
-      if (automatic.current && !mic.current && !document.hidden) listen();
-    }, delay);
+  const removePack = useCallback(() => {
+    pack.current?.close();
+    pack.current = undefined;
+    setInstalled(false);
+    setDownload(null);
+  }, []);
+
+  function resume(retrying = false) {
+    clearTimeout(restart.current);
+    if (!automatic.current || props.current.disabled) return;
+    restart.current = window.setTimeout(() => {
+      if (automatic.current && !reading.current && !document.hidden) listen(retrying);
+    }, 180);
   }
 
-  function listen() {
-    if (props.current.disabled || props.current.busy || document.hidden || mic.current) return;
+  function listen(retrying = false) {
+    if (props.current.disabled || props.current.busy || document.hidden || mic.current || reading.current) return;
     const browser = window as Browser;
     const Recognizer = browser.SpeechRecognition || browser.webkitSpeechRecognition;
     if (!Recognizer || !window.isSecureContext) {
@@ -96,51 +110,40 @@ export function useVoice(options: Options) {
       const engine = new Recognizer();
       mic.current = engine;
       engine.lang = locales[props.current.lang];
+      if (localDictation.current && 'processLocally' in engine) engine.processLocally = true;
       engine.interimResults = true;
       engine.continuous = false;
+      let interim = '';
       engine.onstart = () => {
         if (engine === mic.current) setListening(true);
       };
       engine.onresult = ({ results }) => {
         if (engine !== mic.current || document.hidden) return;
-        const text = Array.from(results, r => r[0]?.transcript || '').join(' ').trim();
-        const final = results[results.length - 1]?.isFinal;
-        if (!text) return;
-        // During hands-free playback, reject the loudspeaker's own words.
-        // A genuine interruption immediately cancels the remaining utterances.
-        if (reading.current || performance.now() < timers.current.echoUntil) {
-          if (echoOfVoice(text, timers.current.echo)) return;
-          if (!final && text.length < 4) return;
-          silence();
-        }
-        setPartial(text);
-        if (!final) return;
+        interim = Array.from(results, r => r[0]?.transcript || '').join(' ').trim();
+        setPartial(interim);
+        if (!interim || !results[results.length - 1]?.isFinal) return;
         disconnect();
         if (props.current.disabled || props.current.busy) return pause();
-        awaitingAnswer.current = props.current.onFinal(text, automatic.current);
+        awaitingAnswer.current = props.current.onFinal(interim, automatic.current);
         if (!awaitingAnswer.current) pause();
+      };
+      const quiet = () => {
+        if (engine !== mic.current) return;
+        disconnect();
+        if (!interim && automatic.current && !retrying) return resume(true);
+        pause();
+        // Preserve unfinished recognition as a draft without spending a request.
+        if (interim && !props.current.busy && !props.current.disabled) props.current.onFinal(interim, false);
+        else setIssue('silence');
       };
       engine.onerror = ({ error }) => {
         if (engine !== mic.current) return;
-        if (error === 'no-speech' && reading.current) return;
+        if (error === 'no-speech') return quiet();
         pause();
         setIssue(error === 'not-allowed' || error === 'service-not-allowed' ? 'permission'
-          : error === 'network' ? 'network' : error === 'no-speech' ? 'silence'
-          : error === 'language-not-supported' ? 'language' : 'mic');
+          : error === 'network' ? 'network' : error === 'language-not-supported' ? 'language' : 'mic');
       };
-      engine.onend = () => {
-        if (engine !== mic.current) return;
-        mic.current = undefined;
-        setListening(false);
-        setPartial('');
-        if (reading.current) {
-          // Single-utterance engines can end on an echo before the user interrupts.
-          resume(600);
-        } else {
-          pause();
-          setIssue('silence');
-        }
-      };
+      engine.onend = quiet;
       engine.start();
     } catch {
       pause();
@@ -149,66 +152,89 @@ export function useVoice(options: Options) {
   }
 
   function play(text: string, language: Language) {
+    disconnect();
     silence();
-    const synth = window.speechSynthesis;
-    if (!text || mute.current || document.hidden) return resume();
-    const voice = synth && pickVoice(synth.getVoices(), language);
-    const fail = () => {
+    const parts = segments(text, pack.current?.lang === language);
+    if (!parts.length || mute.current || document.hidden) return resume();
+    reading.current = new AbortController();
+    const { signal } = reading.current;
+    setIssue('');
+    setPreparing(true);
+    const mark = (value: Cue) => {
+      if (signal.aborted) return;
+      cue.current = value;
+      setSpoken(value.text);
+      setPreparing(false);
+    };
+    const done = () => {
+      if (signal.aborted) return;
+      silence();
+      resume();
+    };
+    const fail = (problem: Issue) => {
+      if (signal.aborted) return;
       silence();
       pause();
-      setIssue('voice');
+      if (problem === 'pack') removePack();
+      setIssue(problem);
     };
-    if (!synth || !window.SpeechSynthesisUtterance || (!voice && synth.getVoices().length)) return fail();
-    const phrases = segments(text);
-    if (!phrases.length) return resume();
-    let index = 0;
-    const next = () => {
-      if (index >= phrases.length) {
-        reading.current = undefined;
-        timers.current.echoUntil = performance.now() + 900;
-        cue.current = null;
-        setSpoken('');
-        // Start a fresh recognition turn, dropping interim loudspeaker audio.
-        disconnect();
-        resume();
-        return;
-      }
-      const part = phrases[index++];
-      const speech = new SpeechSynthesisUtterance(part);
-      speech.lang = locales[language];
-      if (voice) speech.voice = voice;
-      speech.rate = .98;
-      reading.current = speech;
-      speech.onstart = () => {
-        if (reading.current !== speech) return;
-        timers.current.echo = phrases.slice(Math.max(0, index - 2), index).join(' ');
-        setSpoken(part);
-        cue.current = { text: part, start: performance.now(), offset: 0 };
-        if (index === 1) resume(500);
-      };
-      speech.onboundary = e => {
-        if (reading.current === speech && e.charIndex >= 0 && e.charIndex < part.length) {
-          cue.current = { text: part, start: performance.now(), offset: e.charIndex };
-        }
-      };
-      speech.onend = () => {
-        if (reading.current !== speech) return;
-        clearTimeout(timers.current.timeout);
-        next();
-      };
-      speech.onerror = () => { if (reading.current === speech) fail(); };
-      timers.current.timeout = window.setTimeout(fail, 10000 + part.length * 165);
-      try {
-        synth.speak(speech);
-      } catch { fail(); }
-    };
-    setIssue('');
-    next();
+    const voice = pack.current;
+    if (voice?.lang === language) {
+      void voice.play(parts, signal, mark).then(done, e => fail(e.message === 'blocked' ? 'blocked' : 'pack'));
+    } else {
+      speakNative(language, parts, signal, mark, done, blocked => fail(blocked ? 'blocked' : 'voice'));
+    }
   }
 
+  function replay() {
+    pause();
+    mute.current = false;
+    setMuted(false);
+    const { response, responseLanguage, greeting, lang } = props.current;
+    const read = () => play(responseLanguage === lang && response ? response : greeting, lang);
+    const voice = pack.current;
+    if (!voice) return read();
+    void voice.resume().then(() => {
+      if (pack.current === voice && !props.current.busy && !mic.current) read();
+    }, () => setIssue('blocked'));
+  }
+
+  async function install() {
+    if (lang === 'en') return;
+    pause();
+    silence();
+    removePack();
+    setIssue('');
+    setDownload(0);
+    let voice: typeof pack.current;
+    try {
+      voice = pack.current = createPack(lang, setDownload);
+      await voice.ready;
+      if (pack.current !== voice) return;
+      setDownload(null);
+      setInstalled(true);
+      if (!props.current.busy && !document.hidden) replay();
+    } catch {
+      if (pack.current !== voice) return;
+      removePack();
+      setIssue('pack');
+    }
+  }
+
+  const player = useRef(play);
+  useLayoutEffect(() => { player.current = play; });
   useEffect(() => {
-    // Voices load asynchronously on some devices. Warm the list before the first reply.
-    window.speechSynthesis?.getVoices();
+    let active = true;
+    const browser = window as Browser;
+    const Recognizer = browser.SpeechRecognition || browser.webkitSpeechRecognition;
+    localDictation.current = false;
+    Recognizer?.available?.({ langs: [locales[lang]], processLocally: true }).then(value => {
+      if (active) localDictation.current = value === 'available';
+    }).catch(() => {});
+    // Only a greeting on a fresh call, never auto-read a previous conversation.
+    if (!props.current.busy && !props.current.disabled && (!props.current.responseId || props.current.responseLanguage !== lang)) {
+      player.current(props.current.greeting, lang);
+    }
     function leave() {
       pause();
       silence();
@@ -217,23 +243,23 @@ export function useVoice(options: Options) {
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', leave);
     return () => {
+      active = false;
       document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('pagehide', leave);
       leave();
+      removePack();
     };
-  }, [lang, pause]);
+  }, [lang, pause, silence, removePack]);
 
   useEffect(() => {
     if (disabled || (busy && !awaitingAnswer.current)) pause();
     if (busy) {
       disconnect();
       silence();
+      if (pack.current && download !== null) removePack();
     }
-  }, [busy, disabled, disconnect, pause]);
+  }, [busy, disabled, disconnect, pause, silence, removePack, download]);
 
-  // Only play new responses. Opening a saved conversation must never read it aloud.
-  const player = useRef(play);
-  useLayoutEffect(() => { player.current = play; });
   useEffect(() => {
     if (busy) return;
     const newer = responseId > previous.current;
@@ -244,29 +270,25 @@ export function useVoice(options: Options) {
   }, [responseId, busy, pause]);
 
   return {
-    cue, spoken, partial, listening, issue, muted, handsFree,
+    cue, spoken, partial, listening, issue, muted, handsFree, preparing,
+    download, installed, install, removePack, replay,
     clearIssue: () => setIssue(''),
     start(auto: boolean) {
       silence();
       automatic.current = auto;
       setHandsFree(auto);
+      if (pack.current) void pack.current.resume().catch(() => setIssue('blocked'));
       listen();
     },
     pause,
     stop() { pause(); silence(); },
-    replay() {
-      pause();
-      mute.current = false;
-      setMuted(false);
-      play(options.response || options.greeting, options.response ? options.responseLanguage : lang);
-    },
     toggleSound() {
       mute.current = !mute.current;
       setMuted(mute.current);
       if (mute.current) {
         silence();
         resume();
-      } else if (!mic.current && !busy) play(options.response || options.greeting, options.response ? options.responseLanguage : lang);
+      } else if (!mic.current && !busy) replay();
     },
   };
 }
