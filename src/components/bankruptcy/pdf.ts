@@ -158,7 +158,6 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets, opti
     for (const p of paths) {
       page.drawSvgPath(p, { x: 20, y: H - 181, rotate: degrees(90), scale: .68, color: color(blue) });
     }
-    if (demo) vertical(t('ОҚУ ҮЛГІСІ', 'ОБРАЗЕЦ', 'SAMPLE'), 37, 297, 9, true, blue);
     page.drawSvgPath(qrPath, { x: 11, y: 81, scale: 1.45, color: color(ink) });
   }
   function room(h: number) {
