@@ -467,20 +467,7 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets, opti
     page = p;
     if (modern) {
       box(L, H - 46, A, .7, rule);
-      text(
-        demo
-          ? t(
-            'ОҚУ ҮЛГІСІ   ·   Деректер ойдан алынған',
-            'ОБРАЗЕЦ   ·   Данные вымышлены',
-            'SAMPLE   ·   Fictional client data',
-          )
-          : l.name,
-        L,
-        H - 32,
-        8.5,
-        quiet,
-        true,
-      );
+      if (!demo) text(l.name, L, H - 32, 8.5, quiet, true);
       const count = pdf.getPageCount();
       const n = Math.min(count, 10);
       for (let j = 0; j < n; j++) {
