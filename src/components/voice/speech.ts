@@ -32,43 +32,35 @@ export function segments(text: string) {
 }
 
 export type Cue = { text: string; start: number; offset: number };
-export type Pose = { open: number; round: number; wide: number };
-const rest = { open: .12, round: 0, wide: 0 };
 
-function viseme(letter: string): Pose {
-  if (/[мбпmbp]/.test(letter)) return { open: 0, round: .12, wide: 0 };
-  if (/[аәяa]/.test(letter)) return { open: .97, round: .05, wide: .4 };
-  if (/[оөёo]/.test(letter)) return { open: .74, round: .9, wide: 0 };
-  if (/[уұүюuw]/.test(letter)) return { open: .43, round: 1, wide: 0 };
-  if (/[еэиіыейeiy]/.test(letter)) return { open: .44, round: 0, wide: .86 };
-  if (/[фвfv]/.test(letter)) return { open: .13, round: 0, wide: .32 };
-  if (/[жшчщсзцsz]/.test(letter)) return { open: .25, round: .29, wide: .18 };
-  if (/\p{L}|\d/u.test(letter)) return { open: .39, round: .07, wide: .18 };
-  return rest;
+export type VoicePhase = 'idle' | 'listening' | 'thinking' | 'speaking';
+
+export function voicePhase(busy: boolean, speaking: boolean, listening: boolean): VoicePhase {
+  // The microphone can still be listening for an interruption during playback.
+  if (busy) return 'thinking';
+  if (speaking) return 'speaking';
+  return listening ? 'listening' : 'idle';
 }
 
-// Re-anchor to native word boundaries when provided. In between, estimate timing
-// from the sounds. Speech synthesis does not expose a PCM stream or phoneme times.
-export function mouthAt(cue: Cue | null, now: number): Pose {
-  if (!cue) return rest;
-  const text = cue.text.toLowerCase();
-  let elapsed = Math.max(0, now - cue.start);
-  for (let i = cue.offset; i < text.length; i++) {
-    const duration = /[.!?…]/.test(text[i]) ? 235 : /[,—:]/.test(text[i]) ? 130 :
-      /[аәоөёүұуяиюіыэеaeiou]/.test(text[i]) ? 94 : /\s/.test(text[i]) ? 47 : 64;
+// Native synthesis reports word boundaries, not a PCM stream. Anchor each pulse
+// to those events, estimating syllables between them or on engines without boundaries.
+export function speechPulse(cue: Cue | null, now: number) {
+  if (!cue || now < cue.start) return 0;
+  let elapsed = now - cue.start;
+  for (let i = cue.offset; i < cue.text.length; i++) {
+    const letter = cue.text[i];
+    const vowel = /[аәоөёүұуяиюіыэеaeiou]/i.test(letter);
+    const pause = /[.,!?…—:\s]/.test(letter);
+    const duration = /[.!?…]/.test(letter) ? 235 : /[,—:]/.test(letter) ? 135
+      : vowel ? 104 : pause ? 50 : 65;
     if (elapsed < duration) {
-      const a = viseme(text[i]);
-      const b = viseme(text[i + 1] || ' ');
-      const blend = (1 - Math.cos(Math.PI * elapsed / duration)) / 2;
-      return {
-        open: a.open + (b.open - a.open) * blend,
-        wide: a.wide + (b.wide - a.wide) * blend,
-        round: a.round + (b.round - a.round) * blend,
-      };
+      if (pause) return 0;
+      const strength = vowel ? 1 : i === cue.offset ? .8 : .46;
+      return strength * (.6 + .4 * Math.sin(Math.PI * elapsed / duration));
     }
     elapsed -= duration;
   }
-  return rest;
+  return 0;
 }
 
 export function echoOfVoice(heard: string, prompt: string) {

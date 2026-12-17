@@ -56,7 +56,7 @@ import { accepted, readFile } from './legal/reader';
 import { Attachment } from './legal/Materials';
 import { OutlineDialog } from './legal/OutlineDialog';
 import { ChatReply, Mark } from './legal/ChatReply';
-import './aidana/layout.css';
+import './voice/layout.css';
 import {
   type Action,
   copy,
@@ -69,7 +69,7 @@ import {
 } from './legal/conversation';
 
 const Draft = lazy(() => import('./legal/Draft'));
-const CallStage = lazy(() => import('./aidana/CallStage'));
+const CallStage = lazy(() => import('./voice/CallStage'));
 const icons: Record<Mode, LucideIcon> = {
   court: FileSearch,
   issues: ShieldAlert,
@@ -599,7 +599,7 @@ function Workspace(
         >
           <div className='lc-width'>
             {voice && !turns.length && <div className='av-greeting'>
-              <b>{lang === 'en' ? 'Aidana' : 'Айдана'}</b><p>{greeting}</p>
+              <b>OzimizGO AI</b><p>{greeting}</p>
               <small>{say('Микрофонды басыңыз немесе сұрағыңызды төменге жазыңыз.',
                 'Нажмите на микрофон или напишите вопрос ниже.',
                 'Tap the mic or type your question below.')}</small>
@@ -620,7 +620,7 @@ function Workspace(
                   <div className='lc-answer' ref={index === turns.length - 1 ? tail : undefined}>
                     <Mark />
                     <div className='lc-answer-body'>
-                      {voice && <b className='av-label'>{lang === 'en' ? 'Aidana' : 'Айдана'}</b>}
+                      {voice && <b className='av-label'>OzimizGO AI</b>}
                       <ChatReply turn={turn} first={index === 0 || !!turn.previousQuestion} />
                       {turn.document && (
                         <Suspense fallback={<Loader2 className='animate-spin' />}>

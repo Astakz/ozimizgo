@@ -1,15 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
-  AudioLines, Headphones, Maximize2, Mic, MicOff, Minimize2, PhoneOff, Play, Square,
-  Video, VideoOff, Volume2, VolumeX, X,
+  AudioLines, Maximize2, Mic, MicOff, Minimize2, PhoneOff, Play, Square,
+  Pause, Waves, Volume2, VolumeX, X,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { copy, type Turn } from '../legal/conversation';
 import { hasBasis, provisional } from '../legal/review';
 import type { Language } from '../../../supabase/functions/legal-case/schema';
 import { useVoice } from './useVoice';
-import { animateFace } from './face';
-import portrait from './aidana.webp';
+import { VoiceLogo } from './VoiceLogo';
+import { voicePhase } from './speech';
 import './call.css';
 
 type Props = {
@@ -47,57 +47,17 @@ function Clock() {
   return <time>{[Math.floor(secs/60), secs%60].map(v => String(v).padStart(2, '0')).join(':')}</time>;
 }
 
-function Face({ voice }: { voice: ReturnType<typeof useVoice> }) {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const state = useRef(voice);
-  useLayoutEffect(() => { state.current = voice; });
-  const [ready, setReady] = useState(false);
-  useEffect(() => {
-    const surface = canvas.current!;
-    const photo = new Image();
-    let stop: (() => void) | undefined;
-    const start = () => {
-      if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-      const container = surface.parentElement!;
-      const width = Math.max(container.clientWidth, container.clientHeight * 1.5);
-      const size = Math.round(Math.min(1200, Math.max(660, width * devicePixelRatio)) / 3);
-      surface.width = size * 3;
-      surface.height = size * 2;
-      stop = animateFace(surface, photo, () => ({
-        cue: state.current.cue.current,
-        listening: state.current.listening,
-      }));
-      setReady(!!stop);
-    };
-    const lost = (event: Event) => {
-      event.preventDefault();
-      stop?.();
-      setReady(false);
-    };
-    photo.onload = start;
-    photo.src = portrait;
-    surface.addEventListener('webglcontextlost', lost);
-    surface.addEventListener('webglcontextrestored', start);
-    return () => {
-      photo.onload = null;
-      stop?.();
-      surface.removeEventListener('webglcontextlost', lost);
-      surface.removeEventListener('webglcontextrestored', start);
-    };
-  }, []);
-  return (
-    <div className='av-face' aria-hidden='true'>
-      {!ready && <img src={portrait} alt='' />}
-      <canvas width='1200' height='800' ref={canvas} hidden={!ready} />
-    </div>
-  );
-}
-
 export default function CallStage({ language, busy, disabled, last, count, onFinal, end, greeting }: Props) {
   const say = copy(language);
   const [showSetup, setShowSetup] = useState(false);
   const [expanded, setExpanded] = useState(false);
-  const [showFace, setShowFace] = useState(true);
+  const [paused, setPaused] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const preference = matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setPaused(preference.matches);
+    preference.addEventListener('change', update);
+    return () => preference.removeEventListener('change', update);
+  }, []);
   const voice = useVoice({
     lang: language, busy: !!busy, disabled, onFinal, responseId: count, greeting,
     response: spokenSummary(last), responseLanguage: last?.input.language || language,
@@ -115,12 +75,24 @@ export default function CallStage({ language, busy, disabled, last, count, onFin
   };
   const soundLabel = muted ? say('Дыбысты қосу', 'Включить звук', 'Unmute') : say('Дыбысты өшіру', 'Выключить звук', 'Mute');
   const micLabel = micOn ? say('Микрофонды өшіру', 'Выключить микрофон', 'Turn off mic') : say('Сөйлеу', 'Говорить', 'Speak');
-  const videoLabel = showFace ? say('Аватарды жасыру', 'Скрыть аватар', 'Hide avatar') : say('Аватарды көрсету', 'Показать аватар', 'Show avatar');
+  const motionLabel = paused ? say('Анимацияны қосу', 'Включить анимацию', 'Enable animation')
+    : say('Анимацияны кідірту', 'Приостановить анимацию', 'Pause animation');
   const hangLabel = say('Дауыстық кеңесті аяқтау', 'Завершить голосовую консультацию', 'End voice call');
   const sizeLabel = expanded ? say('Кішірейту', 'Свернуть', 'Minimize') : say('Үлкейту', 'Развернуть', 'Expand');
   const replay = spoken ? say('Тоқтату', 'Остановить', 'Stop') : say('Тыңдау', 'Слушать', 'Listen');
-  const status = listening ? say('Тыңдап тұрмын', 'Слушаю', 'Listening') :
-    handsFree ? say('Диалог', 'Диалог', 'Conversation') : say('Микрофон өшірулі', 'Микрофон выключен', 'Mic off');
+  const phase = voicePhase(!!busy, !!spoken, listening);
+  const callTitle = say('Дауыстық кеңес', 'Голосовая консультация', 'Voice consultation');
+  const indicator = listening ? say('Микрофон қосулы', 'Микрофон включён', 'Mic on')
+    : say('Микрофон өшірулі', 'Микрофон выключен', 'Mic off');
+  const status = {
+    idle: disabled ? callTitle : say('Сұрағыңызды қойыңыз', 'Задайте вопрос', 'Ask a question'),
+    listening: say('Тыңдап тұрмын', 'Слушаю', 'Listening'),
+    thinking: say('Ойланып жатырмын', 'Обдумываю ответ', 'Thinking'),
+    speaking: say('Жауап беріп жатырмын', 'Отвечаю', 'Speaking'),
+  }[phase];
+  const caption = voice.partial || spoken || (busy && busy !== status ? busy : '') ||
+    (phase === 'idle' && !disabled ? say('Сөйлесу үшін микрофонды басыңыз',
+      'Нажмите на микрофон, чтобы начать разговор', 'Tap the microphone to start talking') : '');
   useEffect(() => {
     if (!expanded) return;
     const close = (event: KeyboardEvent) => { if (event.key === 'Escape') setExpanded(false); };
@@ -128,33 +100,28 @@ export default function CallStage({ language, busy, disabled, last, count, onFin
     return () => window.removeEventListener('keydown', close);
   }, [expanded]);
   return (
-    <section className={'av-stage' + (expanded ? ' av-full' : '')} aria-label={say('Айдана', 'Айдана', 'Aidana')}>
-      {showFace ? <Face voice={voice} /> : <div className='av-audio'><Headphones size={56} /></div>}
+    <section className={'av-stage' + (expanded ? ' av-full' : '')} aria-label={callTitle}
+      data-phase={phase} data-paused={paused}>
       <div className='av-top'>
-        <div className='av-state'><i className={micOn ? 'on' : ''} /><Clock /><span>{status}</span></div>
+        <div className='av-state'><i className={listening ? 'on' : ''} /><Clock /><span>{indicator}</span></div>
+        <button aria-label={motionLabel} title={motionLabel} onClick={() => setPaused(!paused)}>
+          {paused ? <Waves /> : <Pause />}
+        </button>
         <button aria-label={sizeLabel} title={sizeLabel} onClick={() => setExpanded(!expanded)}>
           {expanded ? <Minimize2 /> : <Maximize2 />}
         </button>
       </div>
+      <VoiceLogo phase={phase} paused={paused} cue={voice.cue} partial={voice.partial} />
       {voice.issue && <div role='alert' className='av-warning'>
         <span>{messages[voice.issue]}</span>
         <button onClick={voice.clearIssue} aria-label={say('Жабу', 'Закрыть', 'Close')}><X /></button>
       </div>}
       <div className='av-bottom'>
-        <div className='av-name'>
-          <b>{language === 'en' ? 'Aidana' : 'Айдана'}</b>
-          <span>{say('AI-адвокат', 'AI-адвокат', 'AI lawyer')}</span>
-          {!busy && <button onClick={() => spoken ? voice.stop() : voice.replay()} title={replay} aria-label={replay}>
-            {spoken ? <Square fill='currentColor' /> : <Play fill='currentColor' />}{replay}
-          </button>}
+        <div className='av-status' role='status'>
+          <span className='av-wave' aria-hidden='true'><i /><i /><i /><i /><i /></span>
+          {status}
         </div>
-        <p className={voice.partial ? 'av-dictating' : ''}>{voice.partial || spoken || busy || (listening ? status : last?.result?.report?.question ||
-          (last ? say('Сұрағыңызды қойыңыз', 'Задайте ваш вопрос', 'Ask your question') : greeting))}</p>
-        <div className={'av-wave' + (spoken || voice.partial ? ' moving' : '')} aria-hidden='true'>
-          {Array.from({ length: 55 }, (_, i) =>
-            <i key={i} style={{ height: (4 + Math.sin(i*Math.PI/54) * (9 + 22*Math.sin(i*7.47)**2)) + 'px',
-              animationDelay: -i*.18+'s', animationDuration: (.35 + (i%6)*.075)+'s' }} />)}
-        </div>
+        <p className={voice.partial ? 'av-dictating' : ''}>{caption}</p>
         <div className='av-controls'>
           <button onClick={voice.toggleSound} aria-label={soundLabel} title={soundLabel} aria-pressed={!muted}>
             {muted ? <VolumeX /> : <Volume2 />}
@@ -167,8 +134,8 @@ export default function CallStage({ language, busy, disabled, last, count, onFin
             }}>
             {micOn ? <MicOff /> : <Mic />}
           </button>
-          <button onClick={() => setShowFace(!showFace)} aria-label={videoLabel} title={videoLabel} aria-pressed={showFace}>
-            {showFace ? <Video /> : <VideoOff />}
+          <button disabled={!!busy} onClick={() => spoken ? voice.stop() : voice.replay()} title={replay} aria-label={replay}>
+            {spoken ? <Square fill='currentColor' /> : <Play fill='currentColor' />}
           </button>
           <button className='av-end' onClick={() => { voice.stop(); end(); }} title={hangLabel} aria-label={hangLabel}>
             <PhoneOff />
@@ -177,7 +144,7 @@ export default function CallStage({ language, busy, disabled, last, count, onFin
       </div>
       <Dialog open={showSetup} onOpenChange={setShowSetup}>
         <DialogContent className='w-[94vw] rounded-2xl max-h-[90dvh] overflow-y-auto'>
-          <DialogTitle className='pr-5'>{say('Айданамен сөйлесу', 'Разговор с Айданой', 'Talk to Aidana')}</DialogTitle>
+          <DialogTitle className='pr-5'>{callTitle}</DialogTitle>
           <DialogDescription className='leading-6'>{say(
             'Браузер дауысты тану және жауапты оқу үшін сыртқы сервисті қолдануы мүмкін. Жеке деректеріңізді айтпаңыз. Әр жіберілген сұрақ AI лимитіне кіреді.',
             'Браузер может передавать звук и текст сервисам распознавания и озвучивания. Не называйте личные данные. Каждый отправленный вопрос расходует лимит ИИ.',

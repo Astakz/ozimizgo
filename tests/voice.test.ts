@@ -1,6 +1,6 @@
 import { strict as assert } from 'node:assert';
 import test from 'node:test';
-import { echoOfVoice, locales, mouthAt, pickVoice, segments } from '../src/components/aidana/speech.ts';
+import { echoOfVoice, locales, speechPulse, voicePhase, pickVoice, segments } from '../src/components/voice/speech.ts';
 
 test('voice selection respects the active language even with a different device default', () => {
   const voices = [
@@ -32,14 +32,20 @@ test('rejects playback echo and accepts a new interruption in Kazakh and Russian
   assert.ok(!echoOfVoice('Секунду, я хочу уточнить', 'Проверьте срок.'));
 });
 
-test('word boundary aligns the jaw to Kazakh and Russian speech, then relaxes', () => {
-  const pose = (offset: number) => mouthAt({ text: 'бәуөипя', offset, start: 480 }, 480);
-  assert.equal(pose(0).open, 0);
-  assert.ok(pose(1).open > .85);
-  assert.ok(pose(2).round > .9);
-  assert.ok(pose(3).round > .8);
-  assert.ok(pose(4).wide > .7);
-  assert.equal(pose(5).open, 0);
-  assert.ok(pose(6).open > .85);
-  assert.deepEqual(mouthAt({text: 'тест', offset: 0, start: 0}, 1000), mouthAt(null, 0));
+test('playback takes priority over an open mic and yields to a new request', () => {
+  assert.equal(voicePhase(false, false, false), 'idle');
+  assert.equal(voicePhase(false, false, true), 'listening');
+  assert.equal(voicePhase(false, true, true), 'speaking');
+  assert.equal(voicePhase(false, true, false), 'speaking');
+  assert.equal(voicePhase(true, true, true), 'thinking');
+});
+
+test('word boundaries re-anchor the wave and silence clears it', () => {
+  const cue = { text: 'Иә, отвечает.', offset: 0, start: 100 };
+  assert.equal(speechPulse(null, 150), 0);
+  assert.equal(speechPulse(cue, 88), 0);
+  assert.ok(speechPulse(cue, 152) > .9);
+  assert.equal(speechPulse(cue, 310), 0);
+  assert.ok(speechPulse({ ...cue, offset: 4, start: 258 }, 310) > .9);
+  assert.equal(speechPulse(cue, 3000), 0);
 });
