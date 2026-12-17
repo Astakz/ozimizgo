@@ -14,7 +14,7 @@ export function example(): FileData {
     sales: 'yes',
     business: 'no',
     participant: 'no',
-    vulnerable: 'unknown',
+    vulnerable: 'no',
     receivableStatus: 'no',
     disposed: [{
       category: 'movable',
@@ -61,9 +61,10 @@ export function example(): FileData {
         contract: '2025-02-04',
         since: '2025-09-01',
         overdue: '2025-10-01',
-        steps: 'Өтініш 17.10.2025',
+        steps: 'Өтініш берілді',
+        measureDate: '2025-10-17',
         settled: 'yes',
-        enforcement: 'Кредиторға өтініш берілген',
+        enforcement: 'Жауап хат алынды',
       },
       {
         ...blankLoan(),

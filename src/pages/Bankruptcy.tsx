@@ -24,7 +24,6 @@ import {
   blankHolding,
   blankLoan,
   type Debt,
-  elapsedMonths,
   type FileData,
   money,
   needsSettlement,
@@ -39,6 +38,13 @@ import {
 import { budget, type Lang, law, report, type Summary } from '@/components/bankruptcy/content';
 import { comparison, guidance, schedules, terms } from '@/components/bankruptcy/analysis';
 import { Inventory, Receivables, ReportTable } from '@/components/bankruptcy/Records';
+import {
+  dossier,
+  grounds,
+  individualReview,
+  preparation,
+  serviceTitles,
+} from '@/components/bankruptcy/dossier';
 import { example } from '@/components/bankruptcy/example';
 import '@/components/bankruptcy/styles.css';
 
@@ -55,7 +61,7 @@ function Status({ value, s }: { value: Answer; s: Summary }) {
 }
 function Results({ s }: { s: Summary }) {
   const { r, l, t, paths, actions, day, data } = s;
-  const g = guidance(s), tables = schedules(s);
+  const g = guidance(s), tables = schedules(s), a = dossier(s);
   return (
     <>
       <div className={'bk-result ' + r.overall}>
@@ -80,6 +86,14 @@ function Results({ s }: { s: Summary }) {
           </div>
         </div>
       </div>
+      <div className='bk-card bk-read'>
+        <h3>{t('Сіздің жағдайыңыз', 'Ваша ситуация', 'Your situation')}</h3>
+        <p>{a.facts}</p>
+        {individualReview(s).map((v, i) => <p key={i}>{v}</p>)}
+        <p>
+          <strong>{a.conclusion}</strong>
+        </p>
+      </div>
       <div className='bk-card'>
         <h3>{t('Рәсімдер бойынша нәтиже', 'Результат по процедурам', 'Result by procedure')}</h3>
         {paths.map(([name, status, desc]) => (
@@ -99,7 +113,13 @@ function Results({ s }: { s: Summary }) {
           )}
         </p>
       </div>
-      <ReportTable table={comparison(s)} open />
+      <ReportTable table={grounds(s)} open />
+      <ReportTable
+        table={{
+          ...comparison(s),
+          title: t('Екі рәсімді салыстыру', 'Сравнение двух процедур', 'Compare the two procedures'),
+        }}
+      />
       <ReportTable table={tables.profile} />
       <ReportTable table={tables.loans} open />
       <p className='bk-fine'>{g.period}</p>
@@ -107,23 +127,35 @@ function Results({ s }: { s: Summary }) {
         <ReportTable table={table} key={table.title} />
       ))}
       <details className='bk-card bk-read'>
-        <summary>{g.u.rules}</summary>
-        <p>{g.intro}</p>
-        {g.overview.map(([a, b]) => (
-          <div key={a}>
-            <h4>{a}</h4>
-            <p>{b}</p>
-          </div>
-        ))}
-        <h4>{g.procedure}</h4>
+        <summary>{a.title}</summary>
+        <p>{a.intro}</p>
+        <h4>{a.kinds}</h4>
+        <p>{l.outside} · {l.court}</p>
+        <p>{l.recovery}. {g.overview[4][1]}</p>
+        <h4>{a.applies}</h4>
+        <ol>{a.common.map((v) => <li key={v}>{v}</li>)}</ol>
+        <h4>{a.outsideHeading}</h4>
+        <ol>{a.outside.map((v) => <li key={v}>{v}</li>)}</ol>
+        <p>{a.exception}</p>
+        <h4>{a.courtHeading}</h4>
+        <ol>{a.court.map((v) => <li key={v}>{v}</li>)}</ol>
+        <h4>{a.stageTitle}</h4>
         <ol>{g.stages.map((v) => <li key={v}>{v}</li>)}</ol>
       </details>
       <div className='bk-card bk-read'>
         <h3>{g.u.costs}</h3>
-        <p>{g.fee}</p>
+        <p>{a.manager}</p>
+        <h4>{a.costHeading}</h4>
+        <ul>{a.duties.map((v) => <li key={v}>{v}</li>)}</ul>
+        <p>{a.funding}</p>
+        <p>{a.social}</p>
+        <p>
+          <strong>{g.fee}</strong>
+        </p>
         <h4>{g.u.risk}</h4>
         <p>{g.house}</p>
-        <p>{g.review}</p>
+        <p>{a.transfer}</p>
+        {a.risk.map((v) => <p key={v}>{v}</p>)}
         <h4>{t('Банкроттықтың салдары', 'Последствия банкротства', 'Consequences of bankruptcy')}</h4>
         <p>{g.effects}</p>
         {s.notes.map(([a, b]) => (
@@ -135,6 +167,20 @@ function Results({ s }: { s: Summary }) {
       <div className='bk-card'>
         <h3>{l.next}</h3>
         <ol>{actions.map((a, i) => <li key={i}>{a}</li>)}</ol>
+        <h4>{a.offer}</h4>
+        {preparation(s).map((o, i) => (
+          <p key={i} style={{ whiteSpace: 'pre-line', overflowWrap: 'anywhere' }}>
+            <strong>{o.title}</strong>
+            {'\n'}
+            {o.details}
+            {o.price && (
+              <>
+                <br />
+                <strong>{o.price}</strong>
+              </>
+            )}
+          </p>
+        ))}
         <p className='bk-fine'>{l.note} {l.warning}</p>
         <div className='bk-links'>
           <a target='_blank' rel='noreferrer' href={law}>{l.law}</a>
@@ -221,7 +267,9 @@ function Workspace({ author }: { author: string }) {
           );
         }
       }
-      if (!total(data.loans)) return setIssue(badMoney);
+      if (!total(data.loans) || data.recordedTotal.trim() && !money(data.recordedTotal)) {
+        return setIssue(badMoney);
+      }
     }
     if (step === 2) {
       if (
@@ -232,6 +280,15 @@ function Workspace({ author }: { author: string }) {
             'Иеліктен шыққан күн соңғы үш жылға кіруі керек.',
             'Укажите сделку за последние три года.',
             'Use a transfer date within the last three years.',
+          ),
+        );
+      }
+      if (data.offersEnabled && data.offers.some((o) => o.price.trim() && !o.details.trim())) {
+        return setIssue(
+          t(
+            'Бағасы бар қызметке сипаттама қосыңыз.',
+            'Добавьте описание для услуги с ценой.',
+            'Describe each priced service.',
           ),
         );
       }
@@ -400,6 +457,7 @@ function Workspace({ author }: { author: string }) {
       | 'aid'
       | 'business'
       | 'participant'
+      | 'seizable'
       | 'vulnerable'
       | 'receivableStatus',
     label: string,
@@ -609,7 +667,11 @@ function Workspace({ author }: { author: string }) {
                         <select
                           value={d.kind}
                           onChange={(e) =>
-                            update({ kind: e.target.value as Debt['kind'], settled: 'unknown' })}
+                            update({
+                              kind: e.target.value as Debt['kind'],
+                              settled: 'unknown',
+                              measureDate: '',
+                            })}
                         >
                           {Object.entries(l.types).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
                         </select>
@@ -617,16 +679,16 @@ function Workspace({ author }: { author: string }) {
                       {textField(t('Берешек, ₸', 'Остаток долга, ₸', 'Balance, ₸'), d.amount, (v) =>
                         update({ amount: v }), { required: true, amount: true })}
                       {textField(l.contract, d.contract, (v) =>
-                        update({ contract: v, settled: 'unknown' }), { date: true })}
-                      {textField(l.since, d.since, (v) =>
+                        update({ contract: v, settled: 'unknown', measureDate: '' }), { date: true })}
+                      {!d.neverPaid && textField(l.since, d.since, (v) =>
                         update({ since: v }), { date: true })}
                       {textField(u.overdue, d.overdue, (v) =>
                         update({ overdue: v, settled: 'unknown' }), { date: true })}
                       {textField(
                         t(
-                          'Реттеу шарасы және күні',
-                          'Мера урегулирования и дата',
-                          'Settlement action and date',
+                          'Соңғы 18 айдағы реттеу шаралары',
+                          'Урегулирование за последние 18 месяцев',
+                          'Settlement actions in the last 18 months',
                         ),
                         d.steps,
                         (v) =>
@@ -636,17 +698,63 @@ function Workspace({ author }: { author: string }) {
                         update({ secured: v }), { max: 100 })}
                       {textField(u.status, d.pledgeStatus, (v) =>
                         update({ pledgeStatus: v }))}
-                      {textField(l.enforcement, d.enforcement, (v) =>
-                        update({ enforcement: v }), { long: true, max: 230 })}
+                      {textField(
+                        t(
+                          'Соңғы 18 айда өндіріп алу жүрді ме? Хат, SMS, сот шешімі, атқарушылық іс',
+                          'Взыскание за последние 18 месяцев, письма, СМС, решение суда, исполнительное производство',
+                          'Collection in the past 18 months, notices, court orders or enforcement',
+                        ),
+                        d.enforcement,
+                        (v) =>
+                          update({ enforcement: v }),
+                        { long: true, max: 230 },
+                      )}
+                      {!d.neverPaid &&
+                        textField(
+                          t(
+                            'Шоттан ұсталған соңғы төлем күні (1 АЕК-тен жоғары)',
+                            'Дата последнего списания свыше 1 МРП',
+                            'Last deduction over one MCI',
+                          ),
+                          d.deduction,
+                          (v) =>
+                            update({ deduction: v }),
+                          { date: true },
+                        )}
+                      {needsSettlement(d) &&
+                        textField(
+                          t(
+                            'Алғашқы реттеу немесе өндіріп алу күні',
+                            'Первая мера урегулирования или взыскания',
+                            'First settlement or collection step',
+                          ),
+                          d.measureDate,
+                          (v) =>
+                            update({ measureDate: v, settled: 'unknown' }),
+                          { date: true },
+                        )}
                     </div>
+                    <label className='bk-confirm'>
+                      <input
+                        type='checkbox'
+                        checked={d.neverPaid}
+                        onChange={(e) =>
+                          update({ neverPaid: e.target.checked, since: '', deduction: '' })}
+                      />
+                      {t(
+                        'Есепке алынатын төлем де, ұсталым да болмады',
+                        'Не было платежей или удержаний выше 1 МРП',
+                        'No payments or deductions over one MCI',
+                      )}
+                    </label>
                     <p className='bk-fine'>
                       {t(
-                        'Кезең басы ретінде төлем күніндегі 1 АЕК-тен асқан соңғы төлемді, мүлде төлем болмаса, кешігу басталған күнді көрсетіңіз.',
-                        'Укажите дату последнего платежа свыше 1 МРП на день платежа. Если платежей не было, укажите начало просрочки.',
-                        'Use the last payment above one MCI at the payment date. If never paid, use the first overdue date.',
+                        'Төлем мен ұсталымның кейінгі күні есепке алынады. Екеуі де болмаса, белгіні қойып, кешігу күнін енгізіңіз. 18 айлық тарих анықтама үшін беріледі. Заңда көзделген жағдайда алғашқы 12 ай тексеріледі.',
+                        'Учитывается более поздняя дата оплаты или удержания. Если их не было, отметьте это и укажите начало просрочки. 18 месяцев показаны для справки. По закону проверяются первые 12 месяцев, если применимо.',
+                        'The later payment or deduction is used. If neither occurred, tick the box and enter the first overdue date. The 18-month history is descriptive. Where applicable, the first 12 months are assessed.',
                       )}
                     </p>
-                    {d.since && elapsedMonths(d.since, day) !== null && (
+                    {r.rows[i].months !== null && (
                       <p className='bk-duration'>
                         {t('Төлемсіз кезең', 'Без погашения', 'Unpaid period')} · {r.rows[i].months}{' '}
                         {t('толық ай', 'полных мес.', 'full months')} {r.rows[i].twelve === 'no' &&
@@ -672,7 +780,13 @@ function Workspace({ author }: { author: string }) {
                         )}
                       </p>
                     )}
-                    {needsSettlement(d) &&
+                    {needsSettlement(d) && d.measureDate && (
+                      <p className='bk-duration'>
+                        {l.settlement} · {l.decision[r.rows[i].settlement]}
+                        {!d.overdue && ' · ' + u.overdue}
+                      </p>
+                    )}
+                    {needsSettlement(d) && !d.measureDate &&
                       ask(
                         t(
                           'Кешігу басталғаннан кейінгі 12 айда реттеу немесе өндіріп алу шаралары болды ма?',
@@ -700,6 +814,22 @@ function Workspace({ author }: { author: string }) {
                 <Plus size={17} />
                 {t('Кредитор қосу', 'Добавить кредитора', 'Add creditor')}
               </button>
+              <section className='bk-card'>
+                {field(
+                  'recordedTotal',
+                  t(
+                    'Салыстыру үшін құжаттағы барлық қарыздың жалпы сомасы, ₸ (міндетті емес)',
+                    'Итог всех долгов по документу для сверки, ₸ (необязательно)',
+                    'Document total to cross-check all debts, ₸ (optional)',
+                  ),
+                  { amount: true },
+                )}
+                {data.recordedTotal && r.debt && (
+                  <p className={r.reconciled ? 'bk-duration' : 'bk-alert'}>
+                    {dossier(summary).totalCheck || badMoney}
+                  </p>
+                )}
+              </section>
               <label className='bk-confirm'>
                 <input
                   type='checkbox'
@@ -794,6 +924,20 @@ function Workspace({ author }: { author: string }) {
                   )}
                 </div>
                 {q('receivableStatus', u.debtor)}
+                {data.property !== 'no' &&
+                  q(
+                    'seizable',
+                    t(
+                      'Өндіріп алуға болатын мүлік бар ма?',
+                      'Есть имущество, на которое можно обратить взыскание?',
+                      'Are any assets subject to enforcement?',
+                    ),
+                    t(
+                      'Кепілде жоқ жалғыз тұрғынжайды қоспаңыз. Бұл жауап басқарушының ақысын бағалауға қажет.',
+                      'Не учитывайте единственное жильё без залога. Это нужно для оценки расходов на управляющего.',
+                      'Exclude a sole unpledged home. This helps estimate the manager’s fee.',
+                    ),
+                  )}
                 {data.receivableStatus === 'yes' && <Receivables s={summary} patch={patch} />}
                 <div className='bk-grid'>
                   {data.receivableStatus !== 'no' && field(
@@ -811,6 +955,60 @@ function Workspace({ author }: { author: string }) {
                     ),
                   })}
                 </div>
+              </section>
+              <section className='bk-card bk-read'>
+                <label className='bk-confirm'>
+                  <input
+                    type='checkbox'
+                    checked={data.offersEnabled}
+                    onChange={(e) => patch({ offersEnabled: e.target.checked })}
+                  />
+                  {t(
+                    'PDF-ке өз қызметтерім мен бағаларын қосу',
+                    'Добавить свои услуги и цены в PDF',
+                    'Include my services and pricing in the PDF',
+                  )}
+                </label>
+                {data.offersEnabled && (
+                  <>
+                    <p className='bk-fine'>
+                      {t(
+                        'Сипаттамасы бар қызметтер ғана көрсетіледі.',
+                        'В отчёт попадут только услуги с описанием.',
+                        'Only services with descriptions will appear.',
+                      )}
+                    </p>
+                    {data.offers.map((o, i) => {
+                      const edit = (v: Partial<typeof o>) =>
+                        patch({ offers: data.offers.map((a, j) => j === i ? { ...a, ...v } : a) });
+                      return (
+                        <div className='bk-entry' key={i}>
+                          <div className='bk-grid'>
+                            {textField(
+                              t('Пакет атауы', 'Название пакета', 'Package') + ' ' + (i + 1),
+                              o.title,
+                              (v) => edit({ title: v }),
+                              { max: 40, placeholder: serviceTitles(summary)[i] },
+                            )}
+                            {textField(
+                              t('Бағасы мен төлеу тәртібі', 'Цена и порядок оплаты', 'Price and terms'),
+                              o.price,
+                              (v) =>
+                                edit({ price: v }),
+                              { max: 140 },
+                            )}
+                            {textField(
+                              t('Қызметтер тізімі', 'Перечень услуг', 'Included services'),
+                              o.details,
+                              (v) => edit({ details: v }),
+                              { long: true, max: 450 },
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
               </section>
             </>
           )}

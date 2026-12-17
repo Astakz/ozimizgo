@@ -12,17 +12,17 @@ type T = Summary['t'];
 export function terms(t: T) {
   return {
     business: t(
-      'ЖК атынан алынған қарыз бар ма?',
+      'ЖК ретінде алған кредиттеріңіз бар ма?',
       'Есть долги, оформленные на ИП?',
       'Loans taken out as a sole trader?',
     ),
     participant: t(
-      'Заңды тұлғаның құрылтайшысы не қатысушысы ма?',
+      'ЖШС, АҚ немесе қоғамдық бірлестіктің құрылтайшысы не қатысушысысыз ба?',
       'Учредитель или участник организации?',
       'Company founder or member?',
     ),
     vulnerable: t(
-      'Халықтың әлеуметтік осал тобына жата ма?',
+      'Халықтың әлеуметтік осал тобына жатасыз ба?',
       'Относится к социально уязвимой категории?',
       'Legally recognised vulnerable group?',
     ),
@@ -90,34 +90,44 @@ export function schedules(s: Summary) {
   const profile: Schedule = {
     title: l.details,
     headings: ['№', t('Сұрақ', 'Вопрос', 'Question'), t('Жауап', 'Ответ', 'Answer')],
-    widths: [6, 49, 45],
+    widths: [5, 61, 34],
     rows: [
       [
-        t('Қазір ЖК ретінде тіркелген бе?', 'Зарегистрирован как ИП?', 'Registered as a sole trader?'),
+        t(
+          'Дара кәсіпкер (ЖК) ретінде тіркелгенсіз бе?',
+          'Зарегистрирован как ИП?',
+          'Registered as a sole trader?',
+        ),
         answer(d.entrepreneur),
       ],
       [u.business, answer(d.business)],
       [u.participant, answer(d.participant)],
       [u.vulnerable, answer(d.vulnerable)],
-      [t('Қайда, кім болып жұмыс істейді?', 'Место работы и должность', 'Job and employer'), d.job || absent],
-      [t('Ай сайынғы табысы қандай?', 'Доход в месяц', 'Monthly income'), amount(d.income)],
-      [t('Отбасы жағдайы қандай?', 'Семейное положение', 'Family status'), d.family || absent],
+      [
+        t('Жұмыс істейсіз бе? Қайда және кім болып?', 'Место работы и должность', 'Job and employer'),
+        d.job || absent,
+      ],
+      [t('Ай сайынғы табысыңыз қанша?', 'Доход в месяц', 'Monthly income'), amount(d.income)],
+      [t('Некедесіз бе?', 'Семейное положение', 'Family status'), d.family || absent],
       [
         t(
-          'Жұбайының жұмыс орны мен қызметі',
+          'Жұбайыңыз жұмыс істей ме? Қайда және кім болып?',
           'Место работы и должность супруга',
           'Spouse’s job and employer',
         ),
         d.partner || absent,
       ],
       [
-        t('Жұбайының айлық табысы', 'Доход супруга в месяц', 'Spouse’s monthly income'),
+        t('Жұбайыңыздың айлық табысы қанша?', 'Доход супруга в месяц', 'Spouse’s monthly income'),
         amount(d.spouseIncome),
       ],
-      [t('Неге қарызды төлей алмайды?', 'Причина неплатежей', 'Reason for non-payment'), d.reason || absent],
+      [
+        t('Қарызды қандай себеппен төлей алмай қалдыңыз?', 'Причина неплатежей', 'Reason for non-payment'),
+        d.reason || absent,
+      ],
       [
         t(
-          'Соңғы 3 жылда мүлік иеліктен шықты ма?',
+          'Соңғы 3 жылда өз мүлкіңізді не жұбайыңызбен ортақ мүлікті саттыңыз ба, басқа тұлғаға бердіңіз бе?',
           'Было отчуждение имущества за 3 года?',
           'Asset transfers in three years?',
         ),
@@ -132,8 +142,8 @@ export function schedules(s: Summary) {
       u.balance,
       t('Кешігу басы', 'Просрочка с', 'Overdue from'),
       t('Төлемсіз кезең, басы', 'Без оплаты, начало', 'Unpaid, start date'),
-      t('Реттеу талабы', 'Урегулирование', 'Settlement'),
-      l.enforcement,
+      t('Реттеу талабы, 18 айдағы шаралар', 'Условие и меры за 18 мес.', 'Rule and measures in 18 mo.'),
+      t('18 айда өндіріп алу жүрді ме?', 'Взыскание за 18 мес.', 'Collection in 18 mo.?'),
     ],
     widths: [22, 16, 13, 16, 17, 16],
     rows: d.loans.map((v, i) => {
@@ -146,8 +156,12 @@ export function schedules(s: Summary) {
         (i + 1) + '. ' + v.name + '\n' + type + ' · ' + printDate(v.contract),
         amount(v.amount),
         printDate(v.overdue),
-        period + '\n' + printDate(v.since),
-        [settlementText(v, s, i), v.steps].filter(Boolean).join('\n'),
+        period + '\n' + printDate(r.rows[i].from) +
+        (v.deduction ? '\n' + t('Ұсталым', 'Удержание', 'Deduction') + ' ' + printDate(v.deduction) : '') +
+        (v.neverPaid ? '\n' + t('Төлем жоқ', 'Не платил', 'Never paid') : ''),
+        [settlementText(v, s, i), v.measureDate && printDate(v.measureDate), v.steps].filter(Boolean).join(
+          '\n',
+        ),
         v.enforcement || '—',
       ];
     }),
@@ -373,19 +387,29 @@ export function guidance(s: Summary) {
       'File with the court and document debts, creditors, receivables and property.',
     ),
     t(
-      'Іс қозғалғанда кредиторларға хабарлап, уәкілетті орган тағайындаған қаржы басқарушысына құжат ұсыныңыз.',
-      'После возбуждения дела уведомите кредиторов и передайте документы назначенному финансовому управляющему.',
-      'Once proceedings begin, notify creditors and provide records to the appointed financial manager.',
+      'Іс қозғау туралы ұйғарым шыққан күннен кейінгі күннен бастап 5 жұмыс күнінен кешіктірмей әр кредиторға сотқа жүгінгеніңізді хабарлаңыз.',
+      'Со дня, следующего за вынесением определения о возбуждении дела, в течение 5 рабочих дней уведомите каждого кредитора.',
+      'Notify each creditor within five working days starting on the day after the order opening proceedings.',
     ),
     t(
-      'Басқарушы мүлік пен мәмілелерді тексереді. Іс қозғау туралы ұйғарым шыққан күннен бастап 20 жұмыс күні ішінде сотқа қорытынды береді. Рәсімді қолдануды сот шешеді.',
-      'Управляющий проверяет активы и сделки. Он представляет заключение в течение 20 рабочих дней с даты определения о возбуждении дела. Решение принимает суд.',
-      'The manager reviews assets and transactions and reports within 20 working days of the order opening the case. The court decides whether to proceed.',
+      'Уәкілетті орган тағайындаған қаржы басқарушысы мүлік пен мәмілелерді тексереді. Іс қозғау туралы ұйғарым шыққан күннен бастап 20 жұмыс күні ішінде сотқа қорытынды береді.',
+      'Управляющий проверяет активы и сделки. Он представляет заключение в течение 20 рабочих дней с даты определения о возбуждении дела.',
+      'The manager reviews assets and transactions and reports within 20 working days of the order opening the case.',
+    ),
+    t(
+      'Сот қорытындыны және істегі дәлелдерді қарап, рәсімді қолдану не одан бас тарту туралы шешім шығарады.',
+      'Суд рассматривает заключение и доказательства, затем применяет процедуру либо отказывает в ней.',
+      'The court weighs the report and the evidence and grants or refuses the procedure.',
     ),
     t(
       'Сот шешімі күшіне енген соң рәсім 6 айға дейін созылады. Заңда көрсетілген негіздер болса, сот оны тағы 6 айға дейін ұзарта алады.',
       'С даты вступления решения в силу процедура длится до 6 месяцев. Суд может продлить её ещё до 6 месяцев по законным основаниям.',
       'The procedure lasts up to six months after the order takes effect. A court may extend it by up to six more months on statutory grounds.',
+    ),
+    t(
+      'Рәсім аяқталғанда қаржы басқарушысы қорытынды есебін және қалған міндеттемелерді тоқтату негіздері туралы қорытындысын сотқа ұсынады.',
+      'Управляющий представляет итоговый отчёт и заключение об основаниях для прекращения оставшихся обязательств.',
+      'The manager files a final report and an opinion on discharge of the outstanding obligations.',
     ),
     t(
       'Қорытынды есептен кейін сот рәсімді аяқтау және қалған міндеттемелер бойынша шешім шығарады.',
@@ -408,20 +432,21 @@ export function guidance(s: Summary) {
     'В судебной процедуре ежемесячное вознаграждение управляющего составляет одну минимальную зарплату',
     'The financial manager’s monthly remuneration in judicial proceedings is one statutory minimum wage',
   ) + (day.startsWith('2026') ? ' (2026 · 85 000 ₸).' : '.');
-  const feeCase = data.vulnerable === 'yes' && data.property === 'no'
+  const seizable = data.property === 'no' ? 'no' : data.seizable;
+  const feeCase = data.vulnerable === 'yes' && seizable === 'no'
     ? t(
-      'Клиенттің жауабы бойынша бюджеттен төлеу мүмкіндігін тексеріңіз. Мәртебе мен мүліктің жоқтығын растау қажет.',
-      'Проверьте оплату из бюджета. Подтвердите социальную категорию и отсутствие имущества.',
-      'Check state funding and document protected status and the absence of assets.',
+      'Клиенттің жауабы бойынша бюджеттен төлеу мүмкіндігін тексеріңіз. Мәртебеңіз бен өндіріп алуға болатын мүліктің жоқтығын растаңыз.',
+      'Проверьте оплату из бюджета. Подтвердите социальную категорию и отсутствие имущества, на которое можно обратить взыскание.',
+      'Check state funding and document protected status and the absence of assets subject to enforcement.',
     )
-    : data.vulnerable === 'no' || data.property === 'yes'
+    : data.vulnerable === 'no' || seizable === 'yes'
     ? t(
-      'Клиенттің жауаптарына сәйкес бұл шығынды өз бюджетінде ескеру керек.',
+      'Жауаптарыңыз бойынша, сот рәсіміне жүгінсеңіз, қаржы басқарушысының ақысын өз қаражатыңыздан төлеуге дайын болыңыз.',
       'По ответам клиента стоит предусмотреть эту сумму в личном бюджете.',
       'The client’s answers suggest budgeting for this expense.',
     )
     : t(
-      'Мүлкі жоқ әлеуметтік осал санаттағы азамат үшін бюджеттен төлеу мүмкіндігін тексеріңіз.',
+      'Әлеуметтік осал санатқа жатсаңыз және өндіріп алуға болатын мүлік болмаса, бюджеттен төлеу мүмкіндігін тексеріңіз.',
       'Для социально уязвимых лиц без имущества проверьте оплату из бюджета.',
       'Check public funding for vulnerable clients who own no assets.',
     );

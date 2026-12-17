@@ -78,7 +78,11 @@ export function labels(lang: Lang) {
     file: t('PDF жүктеу', 'Скачать PDF', 'Download PDF'),
     extra: t('Қосымша ескертпе', 'Комментарий', 'Additional note'),
     contract: t('Шарт күні', 'Дата договора', 'Agreement date'),
-    since: t('Төлемсіз кезеңнің басы', 'Начало периода без платежей', 'Start of non-payment'),
+    since: t(
+      'Соңғы төлем күні (1 АЕК-тен жоғары)',
+      'Последний платёж свыше 1 МРП',
+      'Last payment above one MCI',
+    ),
     settlement: t('Реттеу немесе өндіріп алу', 'Урегулирование или взыскание', 'Settlement or collection'),
     secured: t('Кепіл', 'Залог', 'Collateral'),
     enforcement: t('Өндіріп алу барысы', 'Ход взыскания', 'Collection status'),
@@ -123,7 +127,15 @@ export function report(data: FileData, day: string, lang: Lang) {
   const issues: string[] = [];
   if (!r.complete) {
     issues.push(
-      !r.rate
+      !r.reconciled
+        ? t(
+          'Жиынтық сома шарттармен сәйкес емес.',
+          'Итог не совпадает с суммой договоров.',
+          'The totals do not match.',
+        ) + (r.discrepancy === null
+          ? ''
+          : ' ' + t('Айырма', 'Разница', 'Difference') + ' ' + tenge(Math.abs(r.discrepancy)) + '.')
+        : !r.rate
         ? t(
           'Ағымдағы жылдың АЕК мөлшерін жаңарту қажет.',
           'Обновите МРП на текущий год.',

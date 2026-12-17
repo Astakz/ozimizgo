@@ -19,6 +19,7 @@ import { example } from '../src/components/bankruptcy/example.ts';
 import { report } from '../src/components/bankruptcy/content.ts';
 import { comparison, guidance, schedules } from '../src/components/bankruptcy/analysis.ts';
 import { makeReport } from '../src/components/bankruptcy/pdf.ts';
+import { dossier, grounds, individualReview, preparation } from '../src/components/bankruptcy/dossier.ts';
 const day = '2026-12-16';
 function file(loan: Partial<Debt> = {}, changes: Partial<FileData> = {}): FileData {
   const sample = example();
@@ -204,4 +205,58 @@ test('special conditions change the comparison only on the relevant route', () =
     'kk',
   );
   assert.equal(comparison(s2).rows[3][2], 'Ерекшелік');
+});
+test('the reported total is optional and even a three-tenge discrepancy requires correction', () => {
+  const mismatched = report(file({}, { recordedTotal: '6 920 003', stable: 'yes' }), day, 'kk');
+  assert.equal(mismatched.r.discrepancy, 300);
+  assert.deepEqual(mismatched.paths.map((v) => v[1]), ['unknown', 'unknown', 'unknown']);
+  assert.match(dossier(mismatched).facts, /3 ₸/);
+  assert.equal(result({}, { recordedTotal: '6 920 000,00' }).outside, 'yes');
+  assert.equal(result({}, { recordedTotal: 'wrong' }).overall, 'unknown');
+});
+test('no prior payments must be confirmed before counting from the first missed payment', () => {
+  const loan = { since: '', overdue: '2025-03-01' };
+  assert.equal(result(loan).twelve, 'unknown');
+  assert.equal(result({ ...loan, neverPaid: true }).twelve, 'yes');
+  assert.equal(result({ ...loan, neverPaid: true, deduction: '2025-05-05' }).overall, 'unknown');
+  const recent = report(file({ ...loan, neverPaid: true, overdue: '2026-09-21' }), day, 'kk');
+  assert.equal(grounds(recent).rows[2][2], 'Жоқ');
+  assert.match(individualReview(recent)[0], /21.09.2027/);
+});
+test('the later qualifying payment or account deduction resets only that loan', () => {
+  const paid = report(file({ since: '2025-02-01', deduction: '2026-02-17' }), day, 'kk');
+  assert.equal(paid.r.rows[0].from, '2026-02-17');
+  assert.equal(paid.r.overall, 'no');
+  assert.match(individualReview(paid)[0], /17.02.2027/);
+  assert.match(schedules(paid).loans.rows[0][3], /Ұсталым/);
+  assert.equal(result({ since: '2025-10-02', deduction: '2025-02-01' }).rows[0].from, '2025-10-02');
+});
+test('first collection step checks a 12 month period, not the 18 month reporting history', () => {
+  const loan = {
+    contract: '2025-01-01',
+    since: '2025-02-05',
+    overdue: '2025-03-05',
+    settled: 'yes' as const,
+  };
+  assert.equal(result({ ...loan, measureDate: '2026-03-05' }).overall, 'yes');
+  assert.equal(result({ ...loan, measureDate: '2026-03-06' }).overall, 'no');
+  assert.equal(result({ ...loan, overdue: '', measureDate: '2026-03-06' }).overall, 'unknown');
+  assert.equal(result({ ...loan, measureDate: '2025-03-03' }).complete, false);
+  assert.equal(result({ ...loan, contract: '2024-12-31', measureDate: '2026-03-06' }).settlement, 'yes');
+});
+test('protected borrowers can own a home without attachable property', () => {
+  const f = file({}, { vulnerable: 'yes', property: 'yes', seizable: 'no' });
+  assert.match(guidance(report(f, day, 'kk')).fee, /бюджеттен/);
+  assert.match(guidance(report({ ...f, seizable: 'yes' }, day, 'kk')).fee, /өз қаражатыңыздан/);
+});
+test('only selected packages with descriptions may appear in a client dossier', () => {
+  const d = file();
+  d.offers[1] = { title: '', details: 'Review one contract', price: 'PRICE-EXAMPLE' };
+  const printed = () => preparation(report(d, day, 'kk'));
+  assert.equal(printed().length, 3);
+  assert.doesNotMatch(JSON.stringify(printed()), /PRICE-EXAMPLE/);
+  d.offersEnabled = true;
+  assert.deepEqual(printed(), [{ ...d.offers[1], title: 'Сүйемелдеу' }]);
+  d.offersEnabled = false;
+  assert.doesNotMatch(JSON.stringify(printed()), /PRICE-EXAMPLE/);
 });
