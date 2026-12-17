@@ -46,6 +46,7 @@ import {
   serviceTitles,
 } from '@/components/bankruptcy/dossier';
 import { example } from '@/components/bankruptcy/example';
+import { type ReportDesign, reportIin, validIinLength } from '@/components/bankruptcy/reportOptions';
 import '@/components/bankruptcy/styles.css';
 
 const pdfLabels: Record<Lang, string> = { kk: 'Қазақша PDF', ru: 'PDF на русском', en: 'English PDF' };
@@ -200,6 +201,8 @@ function Workspace({ author }: { author: string }) {
   // all entered values stay exactly as provided, in every output language.
   const [record, setRecord] = useState<FileData | null>(() => blankFile(author));
   const data = record ?? example(lang);
+  const [design, setDesign] = useState<ReportDesign>('classic');
+  const [showFullIin, setShowFullIin] = useState(false);
   const [step, setStep] = useState(0);
   const [issue, setIssue] = useState('');
   const [preparing, setPreparing] = useState<Lang | null>(null);
@@ -235,6 +238,7 @@ function Workspace({ author }: { author: string }) {
     ) return;
     setRecord(sample ? null : blankFile(author));
     setDemo(sample);
+    setShowFullIin(false);
     go(sample ? 3 : 0);
   };
   const badMoney = t(
@@ -245,6 +249,13 @@ function Workspace({ author }: { author: string }) {
   function submit(e: FormEvent) {
     e.preventDefault();
     if (step === 3) return;
+    if (step === 0 && !validIinLength(data.iin)) {
+      return setIssue(t(
+        'ЖСН-нің соңғы 4 санын немесе барлық 12 санын енгізіңіз.',
+        'Введите последние 4 цифры ИИН или все 12 цифр.',
+        'Enter the last 4 or all 12 digits of the IIN.',
+      ));
+    }
     if (step === 0 && (!data.client.trim() || !data.author.trim())) {
       return setIssue(
         t(
@@ -360,8 +371,9 @@ function Workspace({ author }: { author: string }) {
     try {
       const { makeReport } = await import('@/components/bankruptcy/pdf');
       const output = language === lang ? summary : report(record ?? example(language), day, language);
-      const blob = await makeReport(output, demo);
-      const filename = 'OzimizGO-' + (demo ? 'Sample-' : '') + 'Bankruptcy-' + day + '-' +
+      const blob = await makeReport(output, demo, undefined, { design, showFullIin });
+      const filename = 'OzimizGO-' + (demo ? 'Sample-' : '') + 'Bankruptcy-' +
+        (design === 'modern' ? 'Modern-' : '') + day + '-' +
         language.toUpperCase() + '.pdf';
       const file = new File([blob], filename, {
         type: 'application/pdf',
@@ -429,7 +441,6 @@ function Workspace({ author }: { author: string }) {
             inputMode={opts.amount ? 'decimal' : opts.digits ? 'numeric' : undefined}
             min={opts.date ? '1900-01-01' : undefined}
             max={opts.date ? day : undefined}
-            pattern={opts.digits ? '[0-9]{4}' : undefined}
           />
         )}
       </label>
@@ -488,6 +499,45 @@ function Workspace({ author }: { author: string }) {
   const languages: Lang[] = lang === 'en' ? ['en', 'kk', 'ru'] : lang === 'ru' ? ['ru', 'kk'] : ['kk', 'ru'];
   const sendButtons = (
     <div className='bk-downloads' role='group' aria-label={l.file}>
+      <div className='bk-format' role='group' aria-label={t('PDF дизайны', 'Дизайн PDF', 'PDF design')}>
+        <strong>{t('PDF дизайны', 'Дизайн PDF', 'PDF design')}</strong>
+        <div className='bk-designs'>
+          {(['classic', 'modern'] as const).map((id) => (
+            <button
+              key={id}
+              type='button'
+              className={'bk-design ' + id}
+              aria-pressed={design === id}
+              disabled={busy}
+              onClick={() => setDesign(id)}
+            >
+              <span className='bk-mini' aria-hidden='true' />
+              {id === 'classic'
+                ? t('Классика', 'Классика', 'Classic')
+                : t('Заманауи', 'Современный', 'Modern')}
+              {id === design && <CheckCircle2 size={15} aria-hidden='true' />}
+            </button>
+          ))}
+        </div>
+        {step === 3 && data.iin && validIinLength(data.iin) && (
+          <div className='bk-id-option'>
+            <span>
+              {t('ЖСН', 'ИИН', 'IIN')} <b>{reportIin(data.iin, showFullIin)}</b>
+            </span>
+            {data.iin.length === 12 && (
+              <label>
+                <input
+                  type='checkbox'
+                  checked={showFullIin}
+                  disabled={busy}
+                  onChange={(event) => setShowFullIin(event.target.checked)}
+                />
+                {t('PDF-те толық көрсету', 'Показать полностью в PDF', 'Show full IIN in PDF')}
+              </label>
+            )}
+          </div>
+        )}
+      </div>
       {languages.map((language) => {
         const label = pdfLabels[language];
         const shareLabel = t('Бөлісу', 'Поделиться', 'Share') + ' · ' + label;
@@ -567,25 +617,33 @@ function Workspace({ author }: { author: string }) {
                 <h2>{l.details}</h2>
                 <p className='bk-desc'>
                   {t(
-                    'Клиенттің келісімімен толтырыңыз. Толық ЖСН қажет емес.',
-                    'Заполняйте с согласия клиента. Полный ИИН не нужен.',
-                    'Obtain client consent. No full personal ID is needed.',
+                    'Клиенттің келісімімен толтырыңыз. ЖСН міндетті емес. Әдепкіде PDF-те соңғы 4 саны ғана көрінеді.',
+                    'Заполняйте с согласия клиента. ИИН необязателен. По умолчанию в PDF видны только последние 4 цифры.',
+                    'Obtain client consent. The IIN is optional. The PDF shows only the last 4 digits by default.',
                   )}
                 </p>
                 <div className='bk-grid'>
                   {field(
                     'client',
-                    t('Клиенттің аты немесе коды', 'Имя или код клиента', 'Client name or reference'),
+                    t('Клиенттің толық аты-жөні', 'ФИО клиента полностью', 'Client’s full name'),
                     {
                       required: true,
                       max: 85,
-                      placeholder: t('Мысалы, KZ-001', 'Например, KZ-001', 'E.g. KZ-001'),
+                      placeholder: t(
+                        'Әлімова Айдана Ерланқызы',
+                        'Фамилия, имя, отчество',
+                        'First and last name',
+                      ),
                     },
                   )}
-                  {field(
-                    'suffix',
-                    t('ЖСН-нің соңғы 4 саны', 'Последние 4 цифры ИИН', 'Last four ID digits'),
-                    { digits: true, max: 4, placeholder: t('Міндетті емес', 'Необязательно', 'Optional') },
+                  {textField(
+                    t('ЖСН (4 немесе 12 сан)', 'ИИН (4 или 12 цифр)', 'IIN (4 or 12 digits)'),
+                    data.iin,
+                    (value) => {
+                      setShowFullIin(false);
+                      patch({ iin: value.replace(/\s/g, '') });
+                    },
+                    { digits: true, max: 16, placeholder: t('Міндетті емес', 'Необязательно', 'Optional') },
                   )}
                   {field('author', l.author, {
                     required: true,
