@@ -330,12 +330,42 @@
   font-size: 13px;
   padding: 13px 0;
 }
-.bk-paper > .bk-buttons, .bk-paper > button {
+.bk-paper > .bk-downloads, .bk-paper > button {
   margin-top: 18px;
   width: 100%;
 }
-.bk-paper .bk-buttons button {
-  width: 100%;
+.bk-downloads, .bk-download-row {
+  display: flex;
+  gap: 8px;
+}
+.bk-downloads {
+  flex-wrap: wrap;
+}
+.bk-download-row {
+  flex: 1 1 174px;
+}
+.bk-download-row:has(.bk-soft) {
+  flex-basis: 216px;
+}
+.bk-download-row .bk-primary {
+  flex: 1;
+  min-width: 0;
+  padding: 10px 12px;
+  gap: 7px;
+}
+.bk-download-row .bk-soft {
+  flex: 0 0 44px;
+  padding: 0;
+}
+.bk-quick-downloads {
+  display: none;
+}
+.bk-paper .bk-downloads {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+.bk-buttons > .bk-downloads {
+  flex: 1 1 330px;
 }
 .bk-status {
   display: inline-flex;
@@ -466,8 +496,12 @@
   .bk-form {
     gap: 13px;
   }
-  .bk-paper .bk-buttons {
+  .bk-paper .bk-downloads {
     display: none;
+  }
+  .bk-quick-downloads {
+    display: grid;
+    gap: 10px;
   }
 }
 @media (max-width: 530px) {
@@ -499,7 +533,7 @@
     font-size: 13px;
     gap: 10px;
   }
-  .bk-buttons .bk-primary, .bk-buttons .bk-soft {
+  .bk-buttons > .bk-primary, .bk-buttons > .bk-soft {
     flex: auto;
   }
   .bk-paper .bk-pair span {
