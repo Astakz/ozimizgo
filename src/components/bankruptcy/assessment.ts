@@ -55,7 +55,7 @@ export interface FileData {
   client: string;
   author: string;
   contact: string;
-  suffix: string;
+  iin: string;
   citizen: Answer;
   entrepreneur: Answer;
   insolvent: Answer;
@@ -112,7 +112,7 @@ export function blankFile(author = ''): FileData {
     client: '',
     author,
     contact: '',
-    suffix: '',
+    iin: '',
     citizen: 'unknown',
     entrepreneur: 'unknown',
     insolvent: 'unknown',

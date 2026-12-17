@@ -19,6 +19,7 @@ import { example } from '../src/components/bankruptcy/example.ts';
 import { report } from '../src/components/bankruptcy/content.ts';
 import { comparison, guidance, schedules } from '../src/components/bankruptcy/analysis.ts';
 import { makeReport } from '../src/components/bankruptcy/pdf.ts';
+import { reportIin, validIinLength } from '../src/components/bankruptcy/reportOptions.ts';
 import { dossier, grounds, individualReview, preparation } from '../src/components/bankruptcy/dossier.ts';
 const day = '2026-12-16';
 function file(loan: Partial<Debt> = {}, changes: Partial<FileData> = {}): FileData {
@@ -286,4 +287,38 @@ test('localized samples describe the same debts with translated example answers'
   assert.equal(kk.author, ru.author);
   assert.match(kk.loans[0].enforcement, /Атқарушылық/);
   assert.match(ru.loans[0].enforcement, /исполнительное/);
+});
+
+test('full IIN is opt-in and partial or absent IIN never expands into invented digits', () => {
+  assert.equal(reportIin('000000123456'), '•••• •••• 3456');
+  assert.equal(reportIin('000000123456', true), '0000 0012 3456');
+  assert.equal(reportIin('0073', true), '•••• •••• 0073');
+  assert.equal(reportIin('', true), '');
+  for (const bad of ['123', '00000', '12xx', '12345678901', '1234567890123']) {
+    assert.equal(validIinLength(bad), false);
+    assert.throws(() => reportIin(bad, true));
+  }
+});
+
+const modernAssets = {
+  ...assets,
+  cover: readFileSync('public/bankruptcy-cover.pdf'),
+  serif: readFileSync('public/fonts/report/serif/Bold.ttf'),
+};
+test('modern PDF adds a cover without changing the assessment, notes, author or classic export', async () => {
+  for (const lang of ['kk', 'ru', 'en'] as const) {
+    const summary = report(example(lang), day, lang);
+    const original = structuredClone(summary.data);
+    const blob = await makeReport(summary, true, modernAssets, { design: 'modern', showFullIin: false });
+    const pdf = await PDFDocument.load(await blob.arrayBuffer());
+    assert.equal(pdf.getAuthor(), original.author);
+    assert.equal(pdf.getPageCount(), 5);
+    assert.ok(
+      pdf.getPages().every((p) => p.getWidth() === PageSizes.A4[0] && p.getHeight() === PageSizes.A4[1]),
+    );
+    assert.equal(pdf.getPage(3).node.Annots()?.size(), 2);
+    assert.deepEqual(summary.data, original);
+    const classic = await makeReport(summary, true, assets, { design: 'classic', showFullIin: true });
+    assert.equal((await PDFDocument.load(await classic.arrayBuffer())).getPageCount(), 4);
+  }
 });

@@ -1,17 +1,21 @@
-import { degrees, PageSizes, PDFDocument, PDFName, type PDFPage, PDFString, rgb } from 'pdf-lib';
+import { degrees, PageSizes, PDFDocument, PDFName, type PDFPage, PDFString } from 'pdf-lib';
 import { dossier, grounds, individualReview, preparation } from './dossier';
-import { qr } from './qr';
+import { lawQr, qr } from './qr';
 import { guidance, type Schedule, schedules } from './analysis';
 import fontkit from '@pdf-lib/fontkit';
 import { budget, law, type Summary } from './content';
 import { printDate } from './assessment';
+import { reportIin, type ReportOptions } from './reportOptions';
+import { azure, color, line as rule, modernCover, navy, quiet } from './modern';
 
 interface Assets {
   normal: Uint8Array;
   bold: Uint8Array;
   mark: string;
+  cover?: Uint8Array;
+  serif?: Uint8Array;
 }
-async function loadAssets(): Promise<Assets> {
+async function loadAssets(modern: boolean): Promise<Assets> {
   const get = async (path: string) => {
     const res = await fetch(path);
     if (!res.ok) throw Error(path);
@@ -19,29 +23,39 @@ async function loadAssets(): Promise<Assets> {
   };
   const font = async (weight: string) =>
     new Uint8Array(await (await get('/fonts/report/' + weight + '.ttf')).arrayBuffer());
-  const [normal, bold, mark] = await Promise.all([
+  const [normal, bold, mark, cover, serif] = await Promise.all([
     font('Regular'),
     font('Bold'),
     get('/ozimiz.svg').then((x) => x.text()),
+    modern
+      ? get('/bankruptcy-cover.pdf').then(async (res) => new Uint8Array(await res.arrayBuffer()))
+      : undefined,
+    modern ? font('serif/Bold') : undefined,
   ]);
-  return { normal, bold, mark };
+  return { normal, bold, mark, cover, serif };
 }
-const color = (hex: string) =>
-  rgb(...[0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number]);
-const ink = '111315', blue = '2058C2';
-export async function makeReport(s: Summary, demo = false, assets?: Assets) {
+export async function makeReport(s: Summary, demo = false, assets?: Assets, options?: ReportOptions) {
+  const modern = options?.design === 'modern';
+  const ink = modern ? navy : '111315', blue = modern ? azure : '2058C2';
   const { l, t, data, r, day } = s;
-  const { normal, bold, mark } = assets ?? await loadAssets();
+  const id = reportIin(data.iin, options?.showFullIin);
+  const { normal, bold, mark, cover, serif } = assets ?? await loadAssets(modern);
   const pdf = await PDFDocument.create();
   pdf.registerFontkit(fontkit);
   const reg = await pdf.embedFont(normal, { subset: true });
   const heavy = await pdf.embedFont(bold, { subset: true });
+  if (modern && (!cover || !serif)) throw Error('Missing modern report assets');
+  const titleFont = modern && serif ? await pdf.embedFont(serif, { subset: true }) : heavy;
   const paths = [...mark.matchAll(/<path\s+[^>]*?d="([^"]+)"/g)].map((x) => x[1]);
   if (!paths.length) throw Error('No OzimizGO logo');
   pdf.setTitle(l.name + ' · OzimizGO');
   pdf.setCreator('OzimizGO');
   pdf.setAuthor(data.author);
-  const [W, H] = PageSizes.A4, L = 74, R = W - 20, B = H - 42, A = R - L;
+  const [W, H] = PageSizes.A4,
+    L = modern ? 39 : 74,
+    R = W - (modern ? 39 : 20),
+    B = H - (modern ? 59 : 42),
+    A = R - L;
   const glyphs = new Set(reg.getCharacterSet());
   const safe = (v: string) =>
     Array.from(v.normalize('NFC').replace(/\s+/gu, ' ').trim()).map((c) =>
@@ -100,9 +114,17 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
       ),
     );
   }
+  function logo(inverted: boolean) {
+    const x = L + 30, top = inverted ? 25 : 20;
+    for (const p of paths) {
+      page.drawSvgPath(p, { x: L, y: H - top, scale: .56, color: color(inverted ? 'FFFFFF' : blue) });
+    }
+    text('Ozimiz', x, top, 17.5, inverted ? 'FFFFFF' : ink, true);
+    text('GO', x + measure('Ozimiz', 17.5, true), top, 17.5, inverted ? '91D8FF' : blue, true);
+  }
   const a = dossier(s), g = guidance(s), v = schedules(s);
   const continuation = t('жалғасы', 'продолжение', 'continued');
-  const qrPath = qr.flatMap((row, j) =>
+  const qrPath = (modern ? lawQr : qr).flatMap((row, j) =>
     Array.from(
       row.matchAll(/1+/g),
       (m) => 'M' + m.index + ' ' + j + 'h' + m[0].length + 'v1h-' + m[0].length + 'Z',
@@ -112,6 +134,13 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
   function start(title = section) {
     section = title;
     page = pdf.addPage(PageSizes.A4);
+    if (modern) {
+      logo(false);
+      text(printDate(day), R, 26, 9.4, quiet, true, true);
+      box(L, 53, A, .7, rule);
+      y = 68;
+      return;
+    }
     y = 26;
     // The margin is the same on all sheets. The QR contains only the public form URL.
     const vertical = (str: string, x: number, top: number, size: number, b = false, fill = ink) => {
@@ -159,10 +188,12 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
   function heading(str: string, size = 10.3, center = false) {
     y += 5;
     room(wrap(str, A - 21, size, true).length * size * 1.22 + 29);
-    paragraph(str, size, true, 2, center, center ? 0 : 21);
+    if (modern) {
+      paragraph(str, Math.max(10.2, size), true, 4);
+    } else paragraph(str, size, true, 2, center, center ? 0 : 21);
   }
-  function inset(items: [string, boolean][], size = 9.1) {
-    const left = 27, pad = 7, leading = size * 1.23;
+  function inset(items: [string, boolean][], size = 9.1, warning = false) {
+    const left = modern ? 0 : 27, pad = modern ? 10 : 7, leading = size * 1.23;
     const blocks = items.flatMap(([str, b]) => {
       const lines = wrap(str, A - left - 2 * pad, size, b);
       return Array.from(
@@ -177,8 +208,8 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
       const item = blocks[i],
         h = height(item) + (i === 0 ? pad : 0) + (i === blocks.length - 1 ? pad - 2 : 0);
       room(h);
-      box(L + left, y, A - left, h, 'F6F6F6');
-      box(L + left, y, 1.3, h);
+      box(L + left, y, A - left, h, modern ? (warning ? 'FFF6E8' : 'F2F6FD') : 'F6F6F6');
+      box(L + left, y, 1.3, h, modern ? (warning ? 'BE7517' : blue) : ink);
       item.lines.forEach((line, j) =>
         text(line, L + left + pad, y + (i === 0 ? pad : 0) + j * leading, size, ink, item.b)
       );
@@ -197,6 +228,8 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
   // Keep headers with the first record and repeat them on continuations. Large records
   // are split by wrapped line, never cropped to a fixed row height.
   function table(table: Schedule, title = '', size = 8, pad = 1.65) {
+    let stripe = 0;
+    if (modern) pad += .85;
     const lead = size * 1.2;
     const widths = table.widths.map((n) => A * n / 100);
     const split = (row: string[], bold = false) =>
@@ -205,19 +238,27 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
     function draw(cells: string[][], bold = false, head = false) {
       let x = L;
       const h = height(cells);
-      box(L, y - .28, A, .56);
+      if (modern) box(L, y, A, h, head ? navy : bold ? 'E6EFFF' : stripe++ % 2 ? 'F4F8FD' : 'FFFFFF');
+      else box(L, y - .28, A, .56);
       cells.forEach((cell, i) => {
         const w = widths[i];
-        box(x, y, .55, h);
+        if (!modern) box(x, y, .55, h);
         cell.forEach((str, j) => {
           const dx = head || w < 32 ? (w - measure(str, size, bold)) / 2 : 3.5;
-          text(str, x + dx, y + pad + j * lead, size, ink, bold);
+          text(
+            str,
+            x + dx,
+            y + pad + j * lead,
+            size,
+            modern && head ? 'FFFFFF' : modern && bold ? blue : ink,
+            bold,
+          );
         });
         x += w;
       });
-      box(x - .55, y, .55, h);
+      if (!modern) box(x - .55, y, .55, h);
       y += h;
-      box(L, y - .28, A, .56);
+      box(L, y - .28, A, .56, modern ? rule : ink);
     }
     const head = split(table.headings, true);
     const rows = table.rows.map((row) => split(row));
@@ -251,37 +292,62 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
     if (total) draw(total, true);
     y += 9;
   }
-  start(a.title);
-  paragraph(a.title, 10.9, true, 1, true);
-  paragraph(a.subtitle, 9.8, false, 7, true, 38);
-  const fs = s.lang === 'ru' ? 9 : 9.45;
-  const list = (arr: string[]) =>
-    arr.forEach((str, i) => paragraph((i + 1) + ') ' + str, fs, false, .7, false, 21));
-  heading(t('КІРІСПЕ', 'ВВЕДЕНИЕ', 'INTRODUCTION'));
-  paragraph(a.intro, fs, true, 3);
-  heading(a.kinds);
-  paragraph('– ' + l.outside, fs, false, 0, false, 21);
-  paragraph('– ' + l.court, fs, false, 0, false, 21);
-  paragraph(l.recovery + '. ' + g.overview[4][1], fs, false, 2, false, 21);
-  heading(a.applies);
-  list(a.common);
-  heading(a.outsideHeading);
-  list(a.outside);
-  y += 3;
-  paragraph(a.exception, fs);
-  heading(a.courtHeading);
-  list(a.court);
-  y += 4;
-  paragraph(a.warning + '. ' + g.house, fs, true);
-  heading(a.stageTitle);
-  list(g.stages);
-  y += 6;
-  paragraph(a.manager, fs, true);
-  start(a.profileHeading);
-  paragraph(a.profileHeading, 11, true, 10, true, 133);
-  const person = data.client +
-    (data.suffix ? '   ·   ' + t('ЖСН', 'ИИН', 'IIN') + '  •••• •••• ' + data.suffix : '');
-  paragraph(t('Банкроттыққа үміткер', 'Заявитель', 'Applicant') + ' — ' + person, 9.8, true, 9);
+  function chapter(kicker: string, title: string) {
+    start(title);
+    text(kicker.toUpperCase(), L, y, 8.5, blue, true);
+    const size = Math.min(22, A / titleFont.widthOfTextAtSize(title, 1));
+    page.drawText(title, { x: L, y: H - y - 37, size, font: titleFont, color: color(navy) });
+    y += 54;
+  }
+  function guide() {
+    if (modern) {
+      chapter(
+        t('Анықтама', 'Справка', 'Reference'),
+        t('Банкроттық рәсімдері', 'Процедуры банкротства', 'Bankruptcy procedures'),
+      );
+    } else start(a.title);
+    paragraph(a.title, 10.9, true, 1, true);
+    paragraph(a.subtitle, 9.8, false, 7, true, 38);
+    const fs = modern ? 8.95 : s.lang === 'ru' ? 9 : 9.45;
+    const list = (arr: string[]) =>
+      arr.forEach((str, i) => paragraph((i + 1) + ') ' + str, fs, false, .7, false, 21));
+    heading(t('КІРІСПЕ', 'ВВЕДЕНИЕ', 'INTRODUCTION'));
+    paragraph(a.intro, fs, true, 3);
+    heading(a.kinds);
+    paragraph('– ' + l.outside, fs, false, 0, false, 21);
+    paragraph('– ' + l.court, fs, false, 0, false, 21);
+    paragraph(l.recovery + '. ' + g.overview[4][1], fs, false, 2, false, 21);
+    heading(a.applies);
+    list(a.common);
+    heading(a.outsideHeading);
+    list(a.outside);
+    y += 3;
+    paragraph(a.exception, fs);
+    heading(a.courtHeading);
+    list(a.court);
+    y += 4;
+    paragraph(a.warning + '. ' + g.house, fs, true);
+    heading(a.stageTitle);
+    list(g.stages);
+    y += 6;
+    paragraph(a.manager, fs, true);
+  }
+  if (modern && cover) {
+    page = pdf.addPage(PageSizes.A4);
+    const [art] = await pdf.embedPdf(cover, [0]);
+    page.drawPage(art, { x: 0, y: H - 226, width: W, height: 226 });
+    modernCover(s, id, { page, serif: titleFont, logo, measure, text, box, wrap });
+    chapter(
+      t('Қаржылық жағдай', 'Финансовое положение', 'Financial profile'),
+      t('Клиент және кредиторлар', 'Клиент и кредиторы', 'Client and creditors'),
+    );
+  } else {
+    guide();
+    start(a.profileHeading);
+    paragraph(a.profileHeading, 11, true, 10, true, 133);
+    const person = data.client + (id ? '   ·   ' + t('ЖСН', 'ИИН', 'IIN') + '  ' + id : '');
+    paragraph(t('Банкроттыққа үміткер', 'Заявитель', 'Applicant') + ' — ' + person, 9.8, true, 9);
+  }
   table(v.profile, '', 8.5, 1.5);
   heading(a.evidenceHeading, 10.6, true);
   y += 6;
@@ -310,7 +376,9 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
       ),
     8.15,
   );
-  start(a.explanation);
+  if (modern) {
+    chapter(l.titleCheck, t('Қорытындының негіздері', 'Основания для вывода', 'Assessment details'));
+  } else start(a.explanation);
   table(
     v.disposed,
     '5) ' + v.disposed.title +
@@ -324,6 +392,7 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
   inset(
     [[a.warning + '. ' + a.transfer, true], [a.risk[0], false], [a.risk[1], false], [a.risk[2], false]],
     9.6,
+    true,
   );
   paragraph(a.legal, 9.3, true, 8);
   table(grounds(s), '', 8.8, 2.9);
@@ -337,8 +406,12 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
     paragraph(label + ' — ' + l.decision[state], 9.2, true, 0);
     paragraph(desc, 9.1, false, 4);
   }
-  start(a.warning);
-  heading(a.warning.toUpperCase(), 10.8, true);
+  if (modern) {
+    chapter(l.next, t('Өтініш беруге дайындық', 'Подготовка к подаче заявления', 'Preparing an application'));
+  } else {
+    start(a.warning);
+    heading(a.warning.toUpperCase(), 10.8, true);
+  }
   inset([
     [a.costHeading, true],
     ...a.duties.map((d): [string, boolean] => ['– ' + d, false]),
@@ -370,14 +443,60 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
   }
   y += 14;
   const who = [data.author, data.contact].filter(Boolean).join('  ·  ');
-  room(74 + wrap(who, A - 21, 9.8).length * 12);
-  paragraph(a.sign, 9.6, true, 1, false, 21);
-  paragraph(who, 9.8, false, 8, false, 21);
-  paragraph(l.date + '  ' + printDate(day), 9.6, true, 13, false, 21);
-  link(l.law, law, L, y);
-  link(l.rates, budget(day), R - measure(l.rates, 9, true), y);
+  if (modern) {
+    room(69 + wrap(who, A - 100, 10, true).length * 13);
+    box(L, y, A, .7, rule);
+    page.drawSvgPath(qrPath, { x: R - 67, y: H - y - 15, scale: 2.18, color: color(navy) });
+    text(a.sign, L, y + 11, 9, blue, true);
+    const lines = wrap(who, A - 100, 10, true);
+    lines.forEach((v, i) => text(v, L, y + 26 + i * 13, 10, ink, true));
+    y += 31 + lines.length * 13;
+    text(l.date + '  ' + printDate(day), L, y, 9.5, quiet);
+    link(l.law, law, L, y + 20);
+    link(l.rates, budget(day), L + measure(l.law, 9, true) + 24, y + 20);
+    guide();
+  } else {
+    room(74 + wrap(who, A - 21, 9.8).length * 12);
+    paragraph(a.sign, 9.6, true, 1, false, 21);
+    paragraph(who, 9.8, false, 8, false, 21);
+    paragraph(l.date + '  ' + printDate(day), 9.6, true, 13, false, 21);
+    link(l.law, law, L, y);
+    link(l.rates, budget(day), R - measure(l.rates, 9, true), y);
+  }
   for (const [i, p] of pdf.getPages().entries()) {
     page = p;
+    if (modern) {
+      box(L, H - 46, A, .7, rule);
+      text(
+        demo
+          ? t(
+            'ОҚУ ҮЛГІСІ   ·   Деректер ойдан алынған',
+            'ОБРАЗЕЦ   ·   Данные вымышлены',
+            'SAMPLE   ·   Fictional client data',
+          )
+          : l.name,
+        L,
+        H - 32,
+        8.5,
+        quiet,
+        true,
+      );
+      const count = pdf.getPageCount();
+      const n = Math.min(count, 10);
+      for (let j = 0; j < n; j++) {
+        box(R - 61 - 12 * (n - j), H - 28, 9, 2.5, j === Math.floor(i * n / count) ? blue : rule);
+      }
+      text(
+        String(i + 1).padStart(2, '0') + '  /  ' + String(count).padStart(2, '0'),
+        R,
+        H - 33,
+        9,
+        ink,
+        true,
+        true,
+      );
+      continue;
+    }
     text(
       t(
         'Құжат OzimizGO платформасында әзірленген',

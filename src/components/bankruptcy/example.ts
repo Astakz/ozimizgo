@@ -5,7 +5,7 @@ export function example(lang: Lang = 'kk'): FileData {
   const t = say(lang);
   return {
     ...blankFile('Әлия Сынақова'),
-    client: t('Үлгі клиент • 01', 'Пример клиента • 01', 'Sample client • 01'),
+    client: 'Әлімова Айдана Ерланқызы',
     contact: 'OzimizGO',
     citizen: 'yes',
     entrepreneur: 'no',
@@ -35,7 +35,7 @@ export function example(lang: Lang = 'kk'): FileData {
       'После сокращения пропал постоянный доход.',
       'Lost regular income after redundancy.',
     ),
-    suffix: '0012',
+    iin: '000000123456',
     remarks: t(
       'Берешек сомаларын өтініш беретін күні кредиттік есеппен қайта салыстыру қажет.',
       'В день подачи заявления повторно сверьте долги с кредитным отчётом.',
