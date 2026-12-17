@@ -126,14 +126,10 @@ export async function makeReport(s: Summary, demo = false, assets?: Assets) {
     };
     vertical('Ozimiz', 39, 139, 17, true);
     vertical('GO', 39, 139 - measure('Ozimiz', 17, true), 17, true, blue);
-    vertical('ozimizgo.lovable.app', 54, 139, 7.2);
     for (const p of paths) {
       page.drawSvgPath(p, { x: 20, y: H - 181, rotate: degrees(90), scale: .68, color: color(blue) });
     }
     if (demo) vertical(t('ОҚУ ҮЛГІСІ', 'ОБРАЗЕЦ', 'SAMPLE'), 37, 297, 9, true, blue);
-    const by = [data.author, data.contact].filter(Boolean).join('    /    ');
-    const parts = wrap(by, 335, 8);
-    parts.forEach((part, i) => vertical(part, 37 + (i - (parts.length - 1) / 2) * 12, 674, 8));
     page.drawSvgPath(qrPath, { x: 11, y: 81, scale: 1.45, color: color(ink) });
   }
   function room(h: number) {
