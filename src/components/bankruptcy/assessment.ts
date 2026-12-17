@@ -8,6 +8,9 @@ export interface Debt {
   amount: string;
   contract: string;
   since: string;
+  neverPaid: boolean;
+  deduction: string;
+  measureDate: string;
   settled: Answer;
   overdue: string;
   steps: string;
@@ -37,6 +40,10 @@ export const blankHolding = (): Holding => ({
   details: '',
 });
 export interface FileData {
+  offersEnabled: boolean;
+  offers: { title: string; details: string; price: string }[];
+  recordedTotal: string;
+  seizable: Answer;
   business: Answer;
   participant: Answer;
   vulnerable: Answer;
@@ -77,6 +84,9 @@ export function blankLoan(): Debt {
     amount: '',
     contract: '',
     since: '',
+    neverPaid: false,
+    deduction: '',
+    measureDate: '',
     settled: 'unknown',
     overdue: '',
     steps: '',
@@ -87,6 +97,10 @@ export function blankLoan(): Debt {
 }
 export function blankFile(author = ''): FileData {
   return {
+    offersEnabled: false,
+    offers: Array.from({ length: 3 }, () => ({ title: '', details: '', price: '' })),
+    recordedTotal: '',
+    seizable: 'unknown',
     business: 'unknown',
     participant: 'unknown',
     vulnerable: 'unknown',
@@ -170,8 +184,9 @@ export function elapsedMonths(from: string, day: string) {
   return (yy - y) * 12 + mm - m - (dd < Math.min(d, last) ? 1 : 0);
 }
 export function validLoanDates(d: Debt, day: string) {
-  return [d.contract, d.since, d.overdue].every((date) => !date || validDay(date, day)) &&
-    [d.since, d.overdue].every((date) => !date || !d.contract || date >= d.contract);
+  const dates = [d.contract, d.since, d.overdue, d.deduction, d.measureDate].filter(Boolean);
+  return dates.every((date) => validDay(date, day) && (!d.contract || date >= d.contract)) &&
+    !(d.neverPaid && (d.since || d.deduction)) && !(d.measureDate && d.overdue && d.measureDate < d.overdue);
 }
 export const withinThreeYears = (date: string, day: string) =>
   validDay(date, day) && anniversary(date, 3) >= day;
@@ -179,23 +194,32 @@ export function needsSettlement(d: Debt) {
   return ['bank', 'mfo', 'collection'].includes(d.kind) && (!d.contract || d.contract >= '2025-01-01');
 }
 export function inspectLoan(d: Debt, day: string) {
-  const dated = validDay(d.since, day) &&
-    (!d.contract || (validDay(d.contract, day) && d.since >= d.contract));
+  // A qualifying deduction is a payment, even when the client did not initiate it.
+  const from = d.neverPaid ? d.overdue : d.deduction > d.since ? d.deduction : d.since;
+  const dated = validLoanDates(d, day) && validDay(from, day);
   const eligible: Answer = d.kind === 'unknown' ? 'unknown' : test(!['other', 'pawn'].includes(d.kind));
-  const months = dated ? elapsedMonths(d.since, day) : null;
+  const months = dated ? elapsedMonths(from, day) : null;
   const twelve: Answer = months === null ? 'unknown' : test(months >= 12);
-  const anniversaryDate = dated ? anniversary(d.since, 1) : '';
-  const five: Answer = dated ? test(anniversary(d.since, 5) < day) : 'unknown';
+  const anniversaryDate = dated ? anniversary(from, 1) : '';
+  const five: Answer = dated ? test(anniversary(from, 5) < day) : 'unknown';
   const settlement: Answer = d.kind === 'unknown'
     ? 'unknown'
     : !needsSettlement(d)
     ? 'yes'
+    : d.measureDate
+    ? !d.overdue || !validLoanDates(d, day)
+      ? 'unknown'
+      : d.measureDate <= anniversary(d.overdue, 1)
+      ? 'yes'
+      : !d.contract
+      ? 'unknown'
+      : 'no'
     : d.settled === 'yes'
     ? 'yes'
     : !d.contract
     ? 'unknown'
     : d.settled;
-  return { eligible, twelve, five, settlement, months, anniversaryDate };
+  return { eligible, twelve, five, settlement, months, anniversaryDate, from };
 }
 export function assess(data: FileData, day: string) {
   const rate = yearRates[Number(day.slice(0, 4))];
@@ -215,7 +239,10 @@ export function assess(data: FileData, day: string) {
   const special: Answer = five === 'yes' && noPrior !== 'yes' ? 'unknown' : five;
   const value = data.property === 'no' ? 0 : data.property === 'yes' ? money(data.assetValue) : null;
   const surplus: Answer = value === 0 ? 'no' : value !== null && debt ? test(value > debt) : 'unknown';
-  const complete = data.complete && debt !== null && !!threshold && validDay(day, day) &&
+  const recorded = data.recordedTotal.trim() ? money(data.recordedTotal) : null;
+  const discrepancy = recorded !== null && debt !== null ? recorded - debt : null;
+  const reconciled = !data.recordedTotal.trim() || discrepancy === 0;
+  const complete = reconciled && data.complete && debt !== null && !!threshold && validDay(day, day) &&
     data.loans.every((d) => !!d.name.trim() && validLoanDates(d, day));
   const gate = (result: Answer): Answer => complete ? result : 'unknown';
   const outside = gate(all([scope, financial, any([regular, special])]));
@@ -225,6 +252,9 @@ export function assess(data: FileData, day: string) {
   const overall = any([outside, court]);
   return {
     rate,
+    recorded,
+    discrepancy,
+    reconciled,
     threshold,
     debt,
     rows,
