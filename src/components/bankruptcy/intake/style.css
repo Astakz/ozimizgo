@@ -1,0 +1,265 @@
+.bi-panel {
+  background:
+    linear-gradient(120deg, var(--ice), transparent 55%),
+    var(--pane);
+  margin-bottom: 20px;
+}
+.bi-panel button, .bi-upload button {
+  overflow-wrap: anywhere;
+}
+.bi-intro, .bi-actions, .bi-heading, .bi-file {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.bi-intro {
+  justify-content: space-between;
+  gap: 18px;
+}
+.bi-intro > div:first-child {
+  flex: 1 1 290px;
+}
+.bi-heading {
+  font-weight: 700;
+  flex-wrap: nowrap;
+}
+.bi-heading svg {
+  color: var(--blue);
+  flex: none;
+}
+.bi-stack {
+  display: grid;
+  gap: 18px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.bi-stack .bk-confirm {
+  align-items: flex-start;
+  font-weight: 500;
+  line-height: 1.55;
+}
+.bi-stack .bk-confirm input {
+  margin-top: 2px;
+}
+.bi-stack button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.bi-stack progress {
+  width: 100%;
+  accent-color: var(--blue);
+}
+.bi-stack .bk-link {
+  text-align: left;
+}
+.bi-actions input {
+  flex: 1 1 230px;
+  min-width: 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 12px;
+  font: 13px monospace;
+  background: var(--zone);
+}
+.bi-code {
+  font: 600 15px monospace;
+  color: var(--blue);
+  margin: 10px 0;
+}
+.bi-warn {
+  font-size: 14px;
+}
+.bi-list {
+  list-style: disc;
+  padding: 0 0 0 17px;
+  font-size: 14px;
+  margin: 10px 0 12px;
+}
+.bi-stack .bi-list li {
+  margin: 4px 0;
+}
+.bi-file {
+  flex-wrap: nowrap;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 14px;
+}
+.bi-file span {
+  flex: 1;
+}
+.bi-file svg, .bi-file small {
+  flex: none;
+  color: var(--note);
+}
+.bi-file button {
+  width: 42px;
+}
+.bi-files .bi-pick {
+  width: 100%;
+  min-height: 82px;
+  border: 1.5px dashed var(--blue);
+  color: var(--blue);
+  background: var(--ice);
+  border-radius: 16px;
+  font-size: 16px;
+}
+.bi-upload {
+  max-width: 650px;
+  padding-top: 20px;
+}
+.bi-upload header {
+  margin: 0 0 22px;
+}
+.bi-upload header .bk-brand {
+  font-size: 20px;
+  font-weight: 800;
+  margin: 0;
+}
+.bi-upload header button[aria-pressed='false'] {
+  color: var(--note);
+}
+.bi-upload header button[aria-pressed='true'] {
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.bi-upload h1 {
+  font-size: clamp(22px, 4vw, 28px);
+}
+.bi-success {
+  color: var(--blue);
+  text-align: center;
+  padding: 25px 0;
+  line-height: 1.7;
+}
+.bi-success svg {
+  margin: auto;
+}
+.bi-success p {
+  margin-top: 14px;
+  color: var(--ink);
+}
+.bi-stack summary {
+  font-size: 13px;
+  color: var(--note);
+}
+.bi-stack details details {
+  margin: 10px 0;
+}
+.bi-stack pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 220px;
+  overflow: auto;
+  font-size: 13px;
+  background: var(--zone);
+  border-radius: 8px;
+  padding: 14px;
+}
+.bi-sources {
+  max-height: 320px;
+  overflow: auto;
+}
+.bi-row {
+  display: grid;
+  gap: 7px;
+  justify-items: start;
+  grid-template-columns: minmax(0, 1fr);
+  border: 1px solid var(--line);
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--pane);
+}
+.bi-row small, .bi-row strong {
+  display: block;
+}
+.bi-row small {
+  color: var(--note);
+}
+.bi-row label, .bi-row details, .bi-row button {
+  max-width: 100%;
+}
+.bi-preview {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  max-width: 95vw;
+  max-height: 92dvh;
+  width: 950px;
+  background: var(--pane);
+  color: var(--ink);
+  border-radius: 14px;
+  padding: 0 12px 12px;
+  overflow: auto;
+}
+.bi-preview .bk-top {
+  background: var(--pane);
+  padding: 10px 0;
+  position: sticky;
+  top: 0;
+}
+.bi-preview img {
+  width: 100%;
+}
+.bi-preview::backdrop {
+  background: rgb(0 0 0 / 65%);
+}
+@media (max-width: 620px) {
+  .bi-intro > .bi-actions, .bi-intro > button, .bi-stack .bi-actions > * {
+    width: 100%;
+  }
+  .bi-intro {
+    gap: 12px;
+  }
+  .bi-stack {
+    gap: 15px;
+  }
+  .bi-stack .bi-heading h3 {
+    font-size: 18px;
+  }
+  .bi-stack .bk-confirm {
+    font-size: 13px;
+  }
+  .bi-upload header .bk-brand {
+    font-size: 16px;
+  }
+  .bi-upload header .bi-actions {
+    gap: 7px;
+  }
+  .bi-upload header button {
+    font-size: 12px;
+  }
+  .bi-preview .bk-top {
+    flex-direction: row;
+    align-items: center;
+  }
+}
+@media (min-width: 740px) {
+  .bi-row {
+    grid-template-columns: minmax(0, 1fr) minmax(140px, 40%);
+    align-items: center;
+    column-gap: 22px;
+  }
+  .bi-row .bk-confirm, .bi-row .bk-desc {
+    grid-column: 1;
+  }
+  .bi-row button {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .bi-row details {
+    grid-column: 2;
+    grid-row: 2;
+  }
+}
+.bi-row label span {
+  min-width: 0;
+}
+.bi-row .bk-link {
+  font-size: 13px;
+}
+.bi-preview .bk-top b {
+  min-width: 0;
+}
+.bi-stack .bk-link {
+  justify-content: flex-start;
+}

@@ -37,6 +37,7 @@ import {
 } from '@/components/bankruptcy/assessment';
 import { budget, type Lang, law, report, type Summary } from '@/components/bankruptcy/content';
 import { comparison, guidance, schedules, terms } from '@/components/bankruptcy/analysis';
+import { Intake } from '@/components/bankruptcy/intake/Intake';
 import { Inventory, Receivables, ReportTable } from '@/components/bankruptcy/Records';
 import {
   dossier,
@@ -203,6 +204,7 @@ function Workspace({ author }: { author: string }) {
   const data = record ?? example(lang);
   const [design, setDesign] = useState<ReportDesign>('classic');
   const [showFullIin, setShowFullIin] = useState(false);
+  const [intake, setIntake] = useState<'invite' | 'local' | null>(null);
   const [step, setStep] = useState(0);
   const [issue, setIssue] = useState('');
   const [preparing, setPreparing] = useState<Lang | null>(null);
@@ -581,7 +583,7 @@ function Workspace({ author }: { author: string }) {
           </div>
           <h1>{l.name}</h1>
         </div>
-        <button type='button' className='bk-soft' disabled={busy} onClick={() => reset(false)}>
+        <button type='button' className='bk-soft' disabled={busy || !!intake} onClick={() => reset(false)}>
           <RotateCcw size={16} />
           {t('Жаңа клиент', 'Новый клиент', 'New client')}
         </button>
@@ -609,7 +611,30 @@ function Workspace({ author }: { author: string }) {
           )}
         </p>
       )}
-      <div className='bk-layout'>
+      {step === 0 && (
+        <Intake
+          key={intake ?? 'closed'}
+          lang={lang}
+          mode={intake}
+          change={setIntake}
+          author={data.author}
+          apply={(next) => {
+            const empty = { ...blankFile(data.author), contact: data.contact };
+            if (JSON.stringify(data) !== JSON.stringify(empty) && !window.confirm(t(
+              'Осы сауалнамадағы клиент мәліметтері таңдалған деректермен ауыстырылады. Жалғастырасыз ба?',
+              'Текущие данные клиента будут заменены выбранными. Продолжить?',
+              'Replace the current client data with the selected entries?',
+            ))) return;
+            setRecord({ ...next, contact: data.contact });
+            setShowFullIin(false);
+            setDemo(false);
+            setIntake(null);
+            go(0);
+            window.scrollTo(0, 0);
+          }}
+        />
+      )}
+      <div className='bk-layout' style={intake ? { display: 'none' } : undefined}>
         <form key={step} onSubmit={submit} autoComplete='off' className='bk-form'>
           {step === 0 && (
             <>
