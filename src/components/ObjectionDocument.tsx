@@ -8,6 +8,8 @@ import { PDFPreviewModal } from './PDFPreviewModal';
 import { generateSelectablePDF } from '@/utils/pdfDocumentGenerator';
 import { useTranslation } from 'react-i18next';
 import type { DocumentSection } from '@/utils/generateObjection';
+import { DesignPicker, DesignedPages } from './objection/DesignPicker';
+import { useObjectionDesign } from './objection/useObjectionDesign';
 import './ObjectionDocument.css';
 
 interface ObjectionDocumentProps {
@@ -19,6 +21,7 @@ export function ObjectionDocument({ documentText }: ObjectionDocumentProps) {
   const { t } = useTranslation();
   const [copied, setCopied] = useState(false);
   const [signatureDataUrl, setSignatureDataUrl] = useState<string | null>(null);
+  const design = useObjectionDesign(documentText, signatureDataUrl);
   const [isGeneratingPDF, setIsGeneratingPDF] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [pdfBlobUrl, setPdfBlobUrl] = useState<string | null>(null);
@@ -195,11 +198,12 @@ export function ObjectionDocument({ documentText }: ObjectionDocumentProps) {
               {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               <span aria-live="polite">{copied ? t('objection.copied') : t('objection.copy')}</span>
             </Button>
-            <Button variant="ghost" onClick={handlePrint}>
+            <Button variant="ghost" onClick={design.original ? handlePrint : design.print} disabled={!design.original && !design.pages}>
               <Printer aria-hidden="true" />{t('objection.print')}
             </Button>
           </div>
         </CardHeader>
+        <DesignPicker value={design.style} onChange={design.setStyle} disabled={isGeneratingPDF || isPreviewOpen} />
         <CardContent className="objection-result__body">
           <section className="objection-sign" aria-label={t('signature.title')}>
             <SignaturePad onSignatureChange={setSignatureDataUrl} />
@@ -212,24 +216,34 @@ export function ObjectionDocument({ documentText }: ObjectionDocumentProps) {
               )}
             </div>
             <div className="objection-result__actions">
-              <Button variant="outline" onClick={handlePreviewPDF} disabled={isGeneratingPDF}>
+              <Button variant="outline" onClick={design.original ? handlePreviewPDF : () => setIsPreviewOpen(true)} disabled={isGeneratingPDF || !design.ready}>
                 <Eye aria-hidden="true" />{t('objection.preview')}
               </Button>
-              <Button onClick={handleDownloadPDF} disabled={isGeneratingPDF} className="objection-download">
+              <Button onClick={design.original ? handleDownloadPDF : design.download} disabled={isGeneratingPDF || !design.ready} className="objection-download">
                 {isGeneratingPDF ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Download aria-hidden="true" />}
                 {isGeneratingPDF ? t('objection.generating') : t('objection.download')}
               </Button>
             </div>
           </section>
+          {!design.original ? (
+            <DesignedPages text={documentText} pages={design.pages} error={design.error} retry={design.retry} />
+          ) : (
           <div className="legal-document objection-result__paper">
             <div ref={documentRef} className="max-w-[800px] mx-auto bg-white shadow-lg border border-gray-200 p-4 sm:p-8 md:p-12 relative" style={{ fontFamily: "'Times New Roman', Times, serif" }}>
               <img src="/watermark-logo.png" alt="" className="absolute top-2 left-2 sm:top-4 sm:left-4 w-12 h-12 sm:w-16 sm:h-16 opacity-15 pointer-events-none select-none" aria-hidden="true" />
               {renderFormattedDocument()}
             </div>
           </div>
+          )}
         </CardContent>
       </Card>
-      <PDFPreviewModal isOpen={isPreviewOpen} onClose={() => setIsPreviewOpen(false)} pdfBlobUrl={pdfBlobUrl} onDownload={handleDownloadFromPreview} isLoading={isGeneratingPDF} />
+      <PDFPreviewModal
+        isOpen={isPreviewOpen}
+        onClose={() => setIsPreviewOpen(false)}
+        pdfBlobUrl={design.original ? pdfBlobUrl : design.url}
+        onDownload={design.original ? handleDownloadFromPreview : design.download}
+        isLoading={isGeneratingPDF}
+      />
     </>
   );
 }
