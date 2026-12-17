@@ -125,7 +125,7 @@ const assets = {
 };
 test('real sample PDF uses A4, embeds author and has four sections in three locales', async () => {
   for (const lang of ['kk', 'ru', 'en'] as const) {
-    const data = example(), s = report(data, day, lang);
+    const data = example(lang), s = report(data, day, lang);
     const pdf = await PDFDocument.load(await (await makeReport(s, true, assets)).arrayBuffer());
     assert.equal(pdf.getAuthor(), data.author);
     assert.equal(pdf.getPageCount(), 4);
@@ -259,4 +259,31 @@ test('only selected packages with descriptions may appear in a client dossier', 
   assert.deepEqual(printed(), [{ ...d.offers[1], title: 'Сүйемелдеу' }]);
   d.offersEnabled = false;
   assert.doesNotMatch(JSON.stringify(printed()), /PRICE-EXAMPLE/);
+});
+test('Kazakh and Russian exports use the same case and localize generated content only', () => {
+  const original = file({ name: 'Кредитор №1', deduction: '2026-03-12' }, {
+    author: 'Маман А',
+    client: 'Тексеру',
+    remarks: 'Қосымша жазба',
+  });
+  const snapshot = structuredClone(original);
+  const kk = report(original, day, 'kk'), ru = report(original, day, 'ru');
+  assert.deepEqual(kk.r, ru.r);
+  assert.deepEqual(kk.paths.map((p) => p[1]), ru.paths.map((p) => p[1]));
+  assert.match(dossier(kk).title, /БАНКРОТТЫҒЫ/);
+  assert.match(dossier(ru).title, /БАНКРОТСТВО/);
+  assert.match(schedules(kk).loans.headings[0], /шарт/);
+  assert.match(schedules(ru).loans.headings[0], /договор/);
+  for (const s of [kk, ru]) {
+    assert.match(schedules(s).loans.rows[0][0], /Кредитор №1/);
+    assert.ok(s.notes.some((n) => n[1] === snapshot.remarks));
+    assert.deepEqual(s.data, snapshot);
+  }
+});
+test('localized samples describe the same debts with translated example answers', () => {
+  const kk = example('kk'), ru = example('ru');
+  assert.deepEqual(assess(kk, day), assess(ru, day));
+  assert.equal(kk.author, ru.author);
+  assert.match(kk.loans[0].enforcement, /Атқарушылық/);
+  assert.match(ru.loans[0].enforcement, /исполнительное/);
 });

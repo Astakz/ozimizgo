@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ArrowLeft,
@@ -48,6 +48,7 @@ import {
 import { example } from '@/components/bankruptcy/example';
 import '@/components/bankruptcy/styles.css';
 
+const pdfLabels: Record<Lang, string> = { kk: 'Қазақша PDF', ru: 'PDF на русском', en: 'English PDF' };
 const cycle: Answer[] = ['yes', 'no', 'unknown'];
 const symbols = { yes: CheckCircle2, no: XCircle, unknown: CircleHelp };
 function Status({ value, s }: { value: Answer; s: Summary }) {
@@ -59,7 +60,7 @@ function Status({ value, s }: { value: Answer; s: Summary }) {
     </span>
   );
 }
-function Results({ s }: { s: Summary }) {
+function Results({ s, downloads }: { s: Summary; downloads: ReactNode }) {
   const { r, l, t, paths, actions, day, data } = s;
   const g = guidance(s), tables = schedules(s), a = dossier(s);
   return (
@@ -86,6 +87,7 @@ function Results({ s }: { s: Summary }) {
           </div>
         </div>
       </div>
+      <div className='bk-quick-downloads'>{downloads}</div>
       <div className='bk-card bk-read'>
         <h3>{t('Сіздің жағдайыңыз', 'Ваша ситуация', 'Your situation')}</h3>
         <p>{a.facts}</p>
@@ -194,17 +196,21 @@ function Results({ s }: { s: Summary }) {
 function Workspace({ author }: { author: string }) {
   const { i18n } = useTranslation();
   const lang: Lang = i18n.language.startsWith('kk') ? 'kk' : i18n.language.startsWith('en') ? 'en' : 'ru';
-  const [data, setData] = useState<FileData>(() => blankFile(author));
+  // Only the untouched demonstration uses translated example fields. Once edited,
+  // all entered values stay exactly as provided, in every output language.
+  const [record, setRecord] = useState<FileData | null>(() => blankFile(author));
+  const data = record ?? example(lang);
   const [step, setStep] = useState(0);
   const [issue, setIssue] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [preparing, setPreparing] = useState<Lang | null>(null);
+  const busy = preparing !== null;
   const [demo, setDemo] = useState(false);
   const [day, setDay] = useState(() => todayKZ());
   const summary = report(data, day, lang);
   const { l, t, r } = summary;
   const u = terms(t);
   const patch = (update: Partial<FileData>) => {
-    setData((x) => ({ ...x, ...update }));
+    setRecord((x) => ({ ...(x ?? data), ...update }));
     setIssue('');
   };
   useEffect(() => {
@@ -227,7 +233,7 @@ function Workspace({ author }: { author: string }) {
         ),
       )
     ) return;
-    setData(sample ? example() : blankFile(author));
+    setRecord(sample ? null : blankFile(author));
     setDemo(sample);
     go(sample ? 3 : 0);
   };
@@ -336,7 +342,7 @@ function Workspace({ author }: { author: string }) {
     }
     go(step + 1);
   }
-  async function deliver(share = false) {
+  async function deliver(language: Lang, share = false) {
     if (busy) return;
     if (todayKZ() !== day) {
       setDay(todayKZ());
@@ -349,17 +355,20 @@ function Workspace({ author }: { author: string }) {
       );
       return;
     }
-    setBusy(true);
+    setPreparing(language);
     setIssue('');
     try {
       const { makeReport } = await import('@/components/bankruptcy/pdf');
-      const blob = await makeReport(summary, demo);
-      const file = new File([blob], 'OzimizGO-' + (demo ? 'Sample-' : '') + 'Bankruptcy-' + day + '.pdf', {
+      const output = language === lang ? summary : report(record ?? example(language), day, language);
+      const blob = await makeReport(output, demo);
+      const filename = 'OzimizGO-' + (demo ? 'Sample-' : '') + 'Bankruptcy-' + day + '-' +
+        language.toUpperCase() + '.pdf';
+      const file = new File([blob], filename, {
         type: 'application/pdf',
       });
       if (share) {
         if (!navigator.canShare?.({ files: [file] })) throw Error('share');
-        await navigator.share({ files: [file], title: 'OzimizGO · ' + l.name });
+        await navigator.share({ files: [file], title: 'OzimizGO · ' + output.l.name });
       } else {
         const url = URL.createObjectURL(file), a = document.createElement('a');
         a.href = url;
@@ -385,7 +394,7 @@ function Workspace({ author }: { author: string }) {
           ),
       );
     } finally {
-      setBusy(false);
+      setPreparing(null);
     }
   }
   const textField = (
@@ -476,23 +485,41 @@ function Workspace({ author }: { author: string }) {
     }, hint);
   const editLoan = (i: number, value: Partial<Debt>) =>
     patch({ loans: data.loans.map((d, j) => j === i ? { ...d, ...value } : d), complete: false });
+  const languages: Lang[] = lang === 'en' ? ['en', 'kk', 'ru'] : lang === 'ru' ? ['ru', 'kk'] : ['kk', 'ru'];
   const sendButtons = (
-    <div className='bk-buttons'>
-      <button type='button' onClick={() => deliver()} disabled={busy} className='bk-primary'>
-        <Download size={17} />
-        {busy ? t('Дайындалуда…', 'Подготовка…', 'Preparing…') : l.file}
-      </button>
-      {typeof navigator.share === 'function' && (
-        <button
-          type='button'
-          className='bk-soft'
-          onClick={() => deliver(true)}
-          disabled={busy}
-        >
-          <Share2 size={16} />
-          {t('Бөлісу', 'Поделиться', 'Share')}
-        </button>
-      )}
+    <div className='bk-downloads' role='group' aria-label={l.file}>
+      {languages.map((language) => {
+        const label = pdfLabels[language];
+        const shareLabel = t('Бөлісу', 'Поделиться', 'Share') + ' · ' + label;
+        const pending = preparing === language;
+        return (
+          <div className='bk-download-row' key={language}>
+            <button
+              type='button'
+              lang={language}
+              onClick={() => deliver(language)}
+              disabled={busy}
+              className='bk-primary'
+              aria-busy={pending}
+            >
+              <Download size={17} aria-hidden='true' />
+              {pending ? <span lang={lang}>{t('Дайындалуда…', 'Подготовка…', 'Preparing…')}</span> : label}
+            </button>
+            {typeof navigator.share === 'function' && (
+              <button
+                type='button'
+                className='bk-soft'
+                title={shareLabel}
+                aria-label={shareLabel}
+                onClick={() => deliver(language, true)}
+                disabled={busy}
+              >
+                <Share2 size={16} aria-hidden='true' />
+              </button>
+            )}
+          </div>
+        );
+      })}
     </div>
   );
   return (
@@ -1012,7 +1039,12 @@ function Workspace({ author }: { author: string }) {
               </section>
             </>
           )}
-          {step === 3 && <Results s={summary} />}
+          {step === 3 && (
+            <Results
+              s={summary}
+              downloads={<>{sendButtons}{issue && <p className='bk-alert'>{issue}</p>}</>}
+            />
+          )}
           {issue && <p role='alert' className='bk-alert'>{issue}</p>}
           <div className='bk-buttons'>
             {step > 0 && (
