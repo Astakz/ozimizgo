@@ -159,6 +159,7 @@ test('form adapter uses one public search and combines two result pages in order
     },
   };
   const submit = {
+    waitFor: async () => {},
     isVisible: async () => true,
     isEnabled: async () => true,
     click: async () => {
@@ -235,4 +236,29 @@ test('deployment check opens only the blank form and cannot receive lookups', as
   assert.equal((await fetch(base + '/lookup', { method: 'POST' })).status, 404);
   assert.equal(opened, 1);
   assert.equal(submitted, 0);
+});
+
+test('an upstream refusal or redirect ends a probe before a field is used', async () => {
+  for (const [code, url, expected] of [
+    [403, 'https://aisoip.adilet.gov.kz/debtors', 'portal_http_403'],
+    [200, 'https://aisoip.adilet.gov.kz/', 'redirected'],
+    [429, 'https://aisoip.adilet.gov.kz/debtors', 'busy'],
+  ]) {
+    const page = {
+      setDefaultTimeout() {},
+      goto: async () => ({ ok: () => code === 200, status: () => code }),
+      url: () => url,
+    };
+    const browser = {
+      newContext: async () => ({ newPage: async () => page, route: async () => {}, close: async () => {} }),
+    };
+    assert.equal(
+      (await searchPortal(browser, { language: 'kk' }, new AbortController().signal)).status,
+      expected,
+    );
+    assert.equal(
+      (await searchPortal(browser, body, new AbortController().signal)).status,
+      code === 429 ? 'busy' : 'unavailable',
+    );
+  }
 });

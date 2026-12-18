@@ -3,6 +3,7 @@ import { readResult } from './results.mjs';
 const source = 'https://aisoip.adilet.gov.kz/debtors';
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const maxPages = 10;
+const onForm = (page) => [source, source + '/'].includes(page.url());
 
 // Only navigate the visible public search form. Do not access private endpoints,
 // log into the portal, solve verification challenges or retry blocked searches.
@@ -27,23 +28,38 @@ export async function searchPortal(browser, { iin, language }, signal) {
     });
     const page = await context.newPage();
     page.setDefaultTimeout(8000);
-    const res = await page.goto(source, { waitUntil: 'domcontentloaded', timeout: 15000 });
-    if (!res?.ok() || page.url() !== source)
-      return { status: res?.status() === 429 ? 'busy' : 'unavailable' };
+    const checking = iin === undefined;
+    const unavailable = (stage) => ({ status: checking ? stage : 'unavailable' });
+    const res = await page.goto(source, { waitUntil: 'domcontentloaded', timeout: 20000 });
+    if (!res) return unavailable('no_response');
+    if (!res.ok()) {
+      if (res.status() === 429) return { status: 'busy' };
+      return unavailable('portal_http_' + res.status());
+    }
+    if (!onForm(page)) return unavailable('redirected');
     const field = page.getByRole('textbox', { name: /ИИН|ЖСН/i });
-    const submit = page.getByRole('button', { name: /^(Іздеу|Найти|Поиск)$/i });
-    await field.waitFor({ state: 'visible' });
+    const submit = page.getByRole('button', { name: /^\s*(Іздеу|Найти|Поиск|Искать|Search)\s*$/iu });
+    try {
+      await field.waitFor({ state: 'visible', timeout: 12000 });
+      await submit.waitFor({ state: 'visible', timeout: 8000 });
+    } catch {
+      if (!onForm(page)) return unavailable('redirected');
+      if ((await page.evaluate(readResult)).status === 'challenge') return { status: 'challenge' };
+      return unavailable(
+        (await field.isVisible().catch(() => false)) ? 'button_not_found' : 'field_not_found',
+      );
+    }
     const baseline = await page.evaluate(readResult);
     if (baseline.status !== 'baseline') return baseline;
-    if (page.url() !== source || !(await submit.isVisible())) return { status: 'unavailable' };
+    if (!onForm(page)) return unavailable('redirected');
     // The deployment probe stops at the empty search form. No data is entered.
-    if (iin === undefined) return { status: 'form_ready' };
+    if (checking) return { status: 'form_ready' };
     // The Ministry masks the field as the user types. Preserve leading zeroes.
     await field.pressSequentially(iin);
     if ((await field.inputValue()).replace(/\s/g, '') !== iin) return { status: 'unavailable' };
     const checked = await page.evaluate(readResult, baseline);
     if (['invalid', 'challenge', 'busy', 'unavailable'].includes(checked.status)) return checked;
-    if (page.url() !== source || !(await submit.isEnabled())) return { status: 'unavailable' };
+    if (!onForm(page) || !(await submit.isEnabled())) return { status: 'unavailable' };
     await submit.click();
     const records = [],
       notes = new Set(),
@@ -54,7 +70,7 @@ export async function searchPortal(browser, { iin, language }, signal) {
       let current, pending;
       for (let i = 0; i < 90; i++) {
         signal.throwIfAborted();
-        if (page.url() !== source) return { status: 'unavailable' };
+        if (!onForm(page)) return { status: 'unavailable' };
         const result = await page.evaluate(readResult, baseline);
         if (result.status === 'records') {
           const id = JSON.stringify(result.records);
@@ -103,7 +119,7 @@ export async function searchPortal(browser, { iin, language }, signal) {
         for (let n = 0; n < 16; n++) {
           await delay(250);
           signal.throwIfAborted();
-          if (page.url() !== source) return { status: 'unavailable' };
+          if (!onForm(page)) return { status: 'unavailable' };
           const expanded = await page.evaluate(readResult, baseline);
           if (expanded.status === 'waiting') {
             settled = '';
