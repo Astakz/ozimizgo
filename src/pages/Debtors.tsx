@@ -1,7 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
-  BookOpen, Contrast, IdCard, LockKeyhole, Maximize2, Minimize2, Minus,
-  Plus, RotateCw, Search, ShieldCheck, UserRound,
+  ArrowLeft, ArrowRight, BookOpen, CircleHelp, Contrast, Globe2, IdCard, Landmark,
+  LockKeyhole, Maximize2, Minimize2, Minus, Plus, RotateCw, Search, ShieldCheck, UserRound,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Header } from '@/components/Header';
@@ -11,31 +12,81 @@ import {
 } from '@/components/ui/dialog';
 import './Debtors.css';
 
-// The official site handles entry, verification and results inside its own origin.
 const registry = new URL('https://aisoip.adilet.gov.kz/debtors');
-const guideSteps = [
+const steps = [
   { icon: UserRound, label: 'debtors.person' },
   { icon: IdCard, label: 'debtors.iin' },
   { icon: Search, label: 'debtors.search' },
 ];
 
+function Instructions() {
+  const { t } = useTranslation();
+  return (
+    <ol className="registry-steps">
+      {steps.map(({ icon: Icon, label }) => (
+        <li key={label}><Icon size={18} aria-hidden="true" />{t(label)}</li>
+      ))}
+    </ol>
+  );
+}
+
+function RegistryHome() {
+  const { t } = useTranslation();
+  const { search } = useLocation();
+  return (
+    <div className="registry-page">
+      <Header />
+      <main className="registry-intro">
+        <div className="registry-art" aria-hidden="true">
+          <svg className="registry-orbits" viewBox="0 0 1200 320" preserveAspectRatio="none" fill="none">
+            <g stroke="currentColor" strokeWidth="1">
+              <ellipse cx="600" cy="160" rx="322" ry="78" opacity=".22" />
+              <ellipse cx="600" cy="160" rx="448" ry="100" opacity=".15" strokeDasharray="4 6" />
+              <ellipse cx="600" cy="160" rx="582" ry="128" opacity=".08" />
+            </g>
+            <g fill="currentColor">
+              <circle cx="394" cy="100" r="3" /><circle cx="806" cy="220" r="3" />
+            </g>
+          </svg>
+          <img src="/registry-identity.svg" width="500" height="314" alt="" />
+        </div>
+        <h1>{t('nav.debtors')}</h1>
+        <p className="registry-lead">{t('debtors.intro')}</p>
+        <Link className="registry-start" to={{ search, hash: '#check' }} state={{ fromRegistry: true }}>
+          {t('index.debtorsHint')}<ArrowRight size={20} aria-hidden="true" />
+        </Link>
+        <p className="registry-private"><ShieldCheck size={17} aria-hidden="true" />{t('debtors.notice')}</p>
+
+        <section className="registry-faq" aria-label={t('debtors.help')}>
+          <details>
+            <summary><BookOpen />{t('debtors.guide')}<Plus /></summary>
+            <Instructions />
+          </details>
+          <details>
+            <summary><Globe2 />{t('debtors.language')}<Plus /></summary>
+            <p>{t('debtors.switch')}</p>
+          </details>
+          <details>
+            <summary><Landmark />{t('debtors.source')}<Plus /></summary>
+            <p>{t('debtors.provider')} <bdi>{registry.hostname}</bdi></p>
+          </details>
+        </section>
+      </main>
+      <Footer />
+    </div>
+  );
+}
+
 function SearchGuide() {
   const { t } = useTranslation();
   return (
     <Dialog>
-      <DialogTrigger className="registry-guide-button">
-        <BookOpen size={17} aria-hidden="true" />{t('debtors.guide')}
+      <DialogTrigger className="registry-help" aria-label={t('debtors.guide')} title={t('debtors.guide')}>
+        <CircleHelp size={18} aria-hidden="true" /><span>{t('debtors.guide')}</span>
       </DialogTrigger>
       <DialogContent className="registry-guide">
         <DialogTitle>{t('debtors.guide')}</DialogTitle>
-        <ol>
-          {guideSteps.map(({ icon: Icon, label }) => (
-            <li key={label}>
-              <span><Icon size={20} aria-hidden="true" /></span>
-              {t(label)}
-            </li>
-          ))}
-        </ol>
+        <Instructions />
         <DialogDescription>
           <LockKeyhole size={16} aria-hidden="true" />{t('debtors.privacy')}
         </DialogDescription>
@@ -45,9 +96,12 @@ function SearchGuide() {
   );
 }
 
-export default function Debtors() {
+// Only the official portal receives the identifier and displays the result.
+function RegistryReader() {
   const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
+  const { state, pathname, search } = useLocation();
+  const navigate = useNavigate();
+  const [expanded, setExpanded] = useState(true);
   const [originalColors, setOriginalColors] = useState(false);
   const [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -68,70 +122,70 @@ export default function Debtors() {
     setRevision(value => value + 1);
   }
 
+  function goBack() {
+    if (state?.fromRegistry) navigate(-1);
+    else navigate({ pathname, search }, { replace: true });
+  }
+
   return (
-    <div className="registry-page" data-expanded={expanded}>
+    <div className="registry-reader" data-expanded={expanded}>
       {!expanded && <Header />}
-      <main className="registry-main layout-width" onKeyDown={event => {
-        if (event.key === 'Escape') setExpanded(false);
+      <main className="registry-panel" onKeyDown={event => {
+        if (event.key === 'Escape' && !event.defaultPrevented) setExpanded(false);
       }}>
-        <div className={expanded ? 'sr-only' : 'registry-hero'}>
-          <div className="registry-skyline" aria-hidden="true" />
-          <h1>{t('nav.debtors')}</h1>
-          <p>{t('debtors.intro')}</p>
-          {!expanded && <SearchGuide />}
+        <h1 className="sr-only">{t('nav.debtors')}</h1>
+        <div className="registry-bar">
+          <button type="button" className="registry-back" onClick={goBack} aria-label={t('debtors.back')}>
+            <ArrowLeft size={19} aria-hidden="true" /><span>{t('debtors.back')}</span>
+          </button>
+          <span className="registry-source">
+            <ShieldCheck size={17} aria-hidden="true" />{registry.hostname}
+          </span>
+          <div className="registry-actions">
+            <SearchGuide />
+            <div className="registry-zoom">
+              <button type="button" disabled={zoom <= 80} onClick={() => setZoom(zoom - 10)}
+                aria-label={t('debtors.out')} title={t('debtors.out')}><Minus size={16} /></button>
+              <button type="button" onClick={() => setZoom(100)} aria-label={t('debtors.reset')}
+                title={t('debtors.reset')}><span aria-live="polite">{zoom}%</span></button>
+              <button type="button" disabled={zoom >= 150} onClick={() => setZoom(zoom + 10)}
+                aria-label={t('debtors.in')} title={t('debtors.in')}><Plus size={16} /></button>
+            </div>
+            <button type="button" className="registry-colors" title={colorLabel} aria-label={colorLabel}
+              onClick={() => setOriginalColors(!originalColors)}>
+              <Contrast size={18} aria-hidden="true" />
+            </button>
+            <button type="button" onClick={reload} title={t('debtors.reload')} aria-label={t('debtors.reload')}>
+              <RotateCw size={18} aria-hidden="true" />
+            </button>
+            <button type="button" className="registry-resize" onClick={() => setExpanded(!expanded)}
+              title={resizeLabel} aria-label={resizeLabel}>
+              {expanded ? <Minimize2 size={18} aria-hidden="true" /> : <Maximize2 size={18} aria-hidden="true" />}
+            </button>
+          </div>
         </div>
-        <section className="registry-panel" aria-labelledby="registry-title">
-          <div className="registry-bar">
-            <div className="registry-source">
-              <span><IdCard size={24} aria-hidden="true" /></span>
-              <div>
-                <h2 id="registry-title">{t('debtors.lookup')}</h2>
-                <small><ShieldCheck size={15} aria-hidden="true" />{registry.hostname}</small>
-              </div>
-            </div>
-            <div className="registry-actions">
-              <div className="registry-zoom">
-                <button type="button" disabled={zoom <= 80} onClick={() => setZoom(zoom - 10)}
-                  aria-label={t('debtors.out')} title={t('debtors.out')}><Minus size={17} /></button>
-                <button type="button" onClick={() => setZoom(100)} aria-label={t('debtors.reset')}
-                  title={t('debtors.reset')}><span aria-live="polite">{zoom}%</span></button>
-                <button type="button" disabled={zoom >= 150} onClick={() => setZoom(zoom + 10)}
-                  aria-label={t('debtors.in')} title={t('debtors.in')}><Plus size={17} /></button>
-              </div>
-              <button type="button" className="registry-colors" title={colorLabel} aria-label={colorLabel}
-                onClick={() => setOriginalColors(!originalColors)}>
-                <Contrast size={18} aria-hidden="true" />
-              </button>
-              <button type="button" onClick={reload} title={t('debtors.reload')} aria-label={t('debtors.reload')}>
-                <RotateCw size={18} aria-hidden="true" />
-              </button>
-              <button type="button" className="registry-expand" onClick={() => setExpanded(!expanded)}
-                title={resizeLabel} aria-label={resizeLabel}>
-                {expanded ? <Minimize2 size={17} aria-hidden="true" /> : <Maximize2 size={17} aria-hidden="true" />}
-                <span>{t(expanded ? 'debtors.minimize' : 'debtors.maximize')}</span>
-              </button>
-            </div>
+        {loading && (
+          <div className="registry-loading" role="status" data-slow={slow}>
+            <span className={slow ? undefined : 'sr-only'}>{t(slow ? 'debtors.slow' : 'common.loading')}</span>
           </div>
-          {loading && (
-            <div className="registry-loading" role="status" data-slow={slow}>
-              <span className={slow ? undefined : 'sr-only'}>{t(slow ? 'debtors.slow' : 'common.loading')}</span>
-            </div>
-          )}
-          <div className="registry-view" style={{ '--registry-scale': zoom / 100 } as CSSProperties}>
-            <iframe
-              key={revision}
-              title={t('nav.debtors') + ' · ' + registry.hostname}
-              src={registry.href}
-              data-original={originalColors}
-              referrerPolicy="no-referrer"
-              sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"
-              onLoad={() => setLoading(false)}
-            />
-          </div>
-        </section>
-        {!expanded && <p className="registry-privacy"><LockKeyhole size={15} aria-hidden="true" />{t('debtors.privacy')}</p>}
+        )}
+        <div className="registry-view" style={{ '--registry-scale': zoom / 100 } as CSSProperties}>
+          <iframe
+            key={revision}
+            title={t('nav.debtors') + ' · ' + registry.hostname}
+            src={registry.href}
+            data-original={originalColors}
+            referrerPolicy="no-referrer"
+            sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"
+            onLoad={() => setLoading(false)}
+          />
+        </div>
       </main>
-      {!expanded && <Footer />}
     </div>
   );
+}
+
+export default function Debtors() {
+  const { hash } = useLocation();
+  return hash === '#check' ? <RegistryReader /> : <RegistryHome />;
 }

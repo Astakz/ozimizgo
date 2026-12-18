@@ -1,157 +1,245 @@
-.registry-page {
-  min-height: 100svh;
+.registry-page, .registry-reader {
+  --rg-soft: #eef4ff;
+  --rg-border: #dce6f6;
+  --rg-muted: #516581;
+  --rg-action: #1957d6;
+  --rg-check: #008368;
+  --rg-glow: #cce2ff;
+  --rg-orbit: #568ae9;
   color: var(--ink);
   background: var(--zone);
+  display: flex;
+  flex-direction: column;
 }
-.registry-main { padding-block: 26px 30px; }
-
-/* Match the home panorama, keeping the skyline clear of the page title. */
-.registry-hero {
-  position: relative;
+.dark :is(.registry-page, .registry-reader) {
+  --rg-soft: #121d32;
+  --rg-border: #ffffff21;
+  --rg-muted: #abb8ce;
+  --rg-action: #8dbaff;
+  --rg-check: #44dfb7;
+  --rg-glow: #0f367a;
+  --rg-orbit: #75acff;
+  background: #04070e;
+}
+.registry-page { min-height: 100svh; }
+.registry-intro {
+  flex: 1;
   isolation: isolate;
-  overflow: hidden;
-  padding: 28px 3.6%;
-  border-radius: 24px;
-  background: linear-gradient(105deg, #ebf3ff, #deedff 58%, #c5e6ff);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  padding: clamp(10px, 2.4svh, 42px) 18px clamp(32px, 6svh, 82px);
+  overflow: clip;
 }
-.registry-skyline {
+.registry-art {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: min(100%, 900px);
+  height: clamp(184px, 28svh, 300px);
+  pointer-events: none;
+}
+.registry-art img {
   position: absolute;
-  inset: 0 0 0 auto;
-  width: 60%;
+  height: 100%;
+  width: 100%;
+  object-fit: contain;
+}
+.registry-art::before {
+  content: '';
+  position: absolute;
+  width: 160%;
+  height: 260%;
+  background: radial-gradient(ellipse closest-side, var(--rg-glow), transparent 88%);
+  opacity: .78;
   z-index: -1;
-  background: url(/astana-panorama.webp) right bottom / 100% 100% no-repeat;
-  mask-image: linear-gradient(to right, transparent, #0002 14%, #000 49%);
 }
-.registry-hero h1 {
-  width: 56%;
-  font-size: clamp(1.85rem, 3.15vw, 2.625rem);
+.registry-orbits {
+  position: absolute;
+  width: 134%;
+  height: 120%;
+  color: var(--rg-orbit);
+  transform: rotate(-10deg);
+  overflow: visible;
+}
+.registry-intro h1 {
+  font-size: clamp(2.25rem, 4.3vw, 3.55rem);
   font-weight: 800;
-  letter-spacing: -.043em;
   line-height: 1.12;
+  letter-spacing: -.052em;
   text-wrap: balance;
-  color: #102856;
 }
-.registry-hero p {
-  max-width: min(47%, 31rem);
-  font-size: 1.02rem;
-  line-height: 1.5;
+.registry-lead {
+  max-width: 490px;
+  margin-top: 15px;
+  color: var(--rg-muted);
+  font-size: clamp(1rem, 1.35vw, 1.125rem);
   font-weight: 500;
-  margin-top: 10px;
-  color: #405575;
-  text-wrap: pretty;
+  line-height: 1.5;
+  text-wrap: balance;
 }
-.registry-guide-button {
+.registry-start, .registry-done {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  min-height: 42px;
-  border: 1px solid #bfd6fa;
-  border-radius: 12px;
-  padding: 0 15px;
-  margin-top: 19px;
-  background: #ffffffdb;
-  font-size: .89rem;
-  font-weight: 720;
-  color: #1854ca;
+  justify-content: center;
+  gap: 22px;
+  border: 1px solid #87b5ff59;
+  background: linear-gradient(180deg, #3279ff, #1d55e5);
+  color: #fff;
+  border-radius: 16px;
+  box-shadow: inset 0 1px 0 #ffffff26, 0 8px 22px #145cff33;
+  font-weight: 750;
+  transition: transform .2s, box-shadow .2s;
 }
-.registry-guide-button:hover { border-color: currentColor; }
-.dark .registry-hero {
-  background: linear-gradient(110deg, #0b1428, #0c1d39 60%, #0c2144);
-  box-shadow: inset 0 0 0 1px #739de329;
+.registry-start {
+  min-height: 58px;
+  min-width: 286px;
+  margin-top: 27px;
+  padding: 12px 32px;
+  font-size: 1.055rem;
 }
-.dark .registry-skyline {
-  background-image: linear-gradient(#0a1a3bbd, #0b22515e 67%, #051931b3), url(/astana-panorama.webp);
+.registry-start svg { transition: transform .2s; }
+.registry-start:hover, .registry-done:hover {
+  transform: translateY(-2px);
+  box-shadow: inset 0 1px 0 #ffffff40, 0 10px 28px #145cff55;
 }
-.dark .registry-hero h1 { color: #f3f7ff; }
-.dark .registry-hero p { color: #c2d2eb; }
-.dark .registry-guide-button { background: #1b3258; color: #c8dfff; border-color: #36517c; }
-.dark .registry-guide-button:hover { border-color: var(--blue); }
-
-.registry-panel {
-  margin-top: 20px;
-  border: 1px solid var(--line);
-  border-radius: 21px;
+.registry-start:hover svg { transform: translateX(4px); }
+.registry-start:active { transform: translateY(0); }
+.registry-private {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  margin-top: 16px;
+  color: var(--rg-muted);
+  font-size: .84rem;
+  font-weight: 550;
+}
+.registry-private svg, .registry-source svg { flex: none; color: var(--rg-check); }
+.registry-faq {
+  width: min(100%, 640px);
+  margin-top: clamp(32px, 5.1svh, 65px);
+  padding-inline: 23px;
   background: var(--pane);
-  box-shadow: var(--soft-shadow);
+  border-radius: 22px;
+  border: 1px solid var(--rg-border);
+  box-shadow: 0 8px 32px #0d3e8606;
+  text-align: left;
 }
-.registry-bar, .registry-source, .registry-source small, .registry-actions, .registry-actions button,
-.registry-zoom, .registry-privacy, .registry-guide li, .registry-guide p {
+.dark .registry-faq { background: #0b101c; }
+.registry-faq details + details { border-top: 1px solid var(--rg-border); }
+.registry-faq summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  min-height: 62px;
+  gap: 14px;
+  padding-block: 12px;
+  cursor: pointer;
+  color: var(--ink);
+  font-size: .97rem;
+  font-weight: 650;
+  letter-spacing: -.015em;
+}
+.registry-faq summary::-webkit-details-marker { display: none; }
+.registry-faq summary svg {
+  color: var(--rg-action);
+  width: 19px;
+  height: 19px;
+  flex: none;
+  stroke-width: 1.8;
+}
+.registry-faq summary svg:last-child { margin-left: auto; color: var(--rg-muted); transition: transform .18s; }
+.registry-faq details[open] summary svg:last-child { transform: rotate(45deg); }
+.registry-faq summary:hover, .registry-faq details[open] summary { color: var(--rg-action); }
+.registry-faq p, .registry-faq ol {
+  margin: -1px 6px 20px 33px;
+  font-size: .905rem;
+  color: var(--rg-muted);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.registry-steps { display: grid; gap: 12px; }
+.registry-steps li, .registry-guide p {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.registry-steps svg, .registry-guide p svg { flex: none; margin-top: 3px; color: var(--blue); }
+.registry-guide[role="dialog"] {
+  color: var(--ink);
+  width: min(445px, calc(100% - 28px));
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 26px;
+  border-radius: 22px;
+  background: var(--pane);
+  gap: 20px;
+}
+.registry-guide h2 { font-size: 1.3rem; letter-spacing: -.025em; font-weight: 800; padding-right: 25px; }
+.registry-guide p { background: var(--ice); color: var(--note); padding: 12px; border-radius: 12px; }
+.registry-done { min-height: 46px; border-radius: 12px; }
+
+/* Fill the space below the controls, without an outer scrollbar around the portal. */
+.registry-reader { height: 100vh; height: 100dvh; }
+.registry-panel {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  background: var(--pane);
+}
+.registry-reader[data-expanded="false"] .registry-panel {
+  width: min(calc(100% - 32px), 1184px);
+  margin: 16px auto;
+  border: 1px solid var(--rg-border);
+  border-radius: 18px;
+  overflow: hidden;
+}
+.registry-bar, .registry-source, .registry-actions, .registry-bar button, .registry-zoom {
   display: flex;
   align-items: center;
 }
 .registry-bar {
-  position: sticky;
-  z-index: 2;
-  top: 0;
-  justify-content: space-between;
-  gap: 10px;
-  padding: 15px 20px;
-  border-bottom: 1px solid var(--line);
-  background: var(--pane);
-  border-radius: 21px 21px 0 0;
-}
-.registry-source { gap: 12px; }
-.registry-source > span, .registry-guide li span {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 46px;
-  height: 46px;
-  border-radius: 14px;
-  background: #e5efff;
-  color: #205ee5;
-}
-.dark .registry-source > span, .dark .registry-guide li span { background: #102345; color: var(--blue); }
-.registry-source h2 {
-  font-size: 1.08rem;
-  font-weight: 800;
-  letter-spacing: -.025em;
-  line-height: 1.25;
-}
-.registry-source small { margin-top: 4px; gap: 4px; font-size: .77rem; font-weight: 550; color: var(--note); }
-.registry-source small svg { color: #008466; }
-.dark .registry-source small svg { color: #54d9ac; }
-.registry-actions { flex: none; gap: 8px; }
-.registry-actions button {
-  justify-content: center;
-  height: 42px;
-  min-width: 42px;
-  border-radius: 12px;
+  gap: 16px;
+  padding: 9px clamp(12px, 2.2vw, 35px);
+  border-bottom: 1px solid var(--rg-border);
+  color: var(--ink);
+  font-weight: 650;
   font-size: .88rem;
-  font-weight: 700;
-  transition: background-color .15s, color .15s;
 }
-.registry-actions > button, .registry-zoom { border: 1px solid var(--line); }
-.registry-zoom { padding: 2px; border-radius: 12px; margin-right: 6px; }
-.registry-zoom button { height: 36px; min-width: 36px; border-radius: 9px; }
-.registry-zoom button:nth-child(2) { width: 54px; font-variant-numeric: tabular-nums; }
-.registry-actions button:disabled { opacity: .4; cursor: default; }
-.registry-actions button:enabled:hover { background: var(--ice); color: var(--blue); }
-.registry-actions .registry-colors { display: none; }
-.dark .registry-actions .registry-colors { display: flex; }
-.registry-actions .registry-expand, .registry-done {
-  padding-inline: 16px;
-  background: #205ee5;
-  color: #fff;
-  border: 0;
-  gap: 9px;
-}
-.registry-actions .registry-expand:enabled:hover, .registry-done:hover { background: #154cc1; color: white; }
-.registry-privacy, .registry-guide p {
+.registry-source { padding-left: 20px; border-left: 1px solid var(--rg-border); gap: 7px; }
+.registry-actions { margin-left: auto; gap: 6px; }
+.registry-bar button {
+  min-width: 40px;
+  height: 40px;
+  border-radius: 11px;
+  gap: 8px;
   justify-content: center;
-  gap: 7px;
-  color: var(--note);
-  font-size: .84rem;
-  line-height: 1.5;
-  font-weight: 500;
+  color: var(--rg-muted);
 }
-.registry-privacy { margin: 15px 8px 0; }
-.registry-privacy svg, .registry-guide p svg { flex: none; }
-.registry-view {
-  height: clamp(800px, 92dvh, 1080px);
-  overflow: hidden;
-  border-radius: 0 0 20px 20px;
+.registry-bar .registry-back, .registry-bar .registry-help { padding-inline: 10px; color: var(--rg-action); }
+.registry-bar .registry-resize { color: var(--rg-action); background: var(--rg-soft); }
+.registry-bar .registry-colors { display: none; }
+.dark .registry-bar .registry-colors { display: flex; }
+.registry-bar button:hover:enabled { background: var(--rg-soft); color: var(--rg-action); }
+.registry-bar button:disabled { opacity: .45; }
+.registry-zoom { padding: 2px; border: 1px solid var(--rg-border); border-radius: 12px; margin-inline: 4px; }
+.registry-zoom button { min-width: 35px; height: 34px; border-radius: 9px; }
+.registry-zoom button:nth-child(2) { width: 54px; font-variant-numeric: tabular-nums; color: var(--ink); }
+.registry-loading { background: var(--ice); overflow: hidden; }
+.registry-loading[data-slow="false"]::before {
+  content: "";
+  display: block;
+  width: 40%;
+  height: 3px;
+  background: var(--blue);
+  animation: registry-progress 1.2s ease-in-out infinite alternate;
 }
+@keyframes registry-progress { to { transform: translateX(150%); } }
+.registry-loading[data-slow="true"] { padding: 8px 14px; font-size: .875rem; }
+.registry-view { flex: 1; min-height: 0; overflow: hidden; }
 .registry-view iframe {
   display: block;
   width: calc(100% / var(--registry-scale));
@@ -165,85 +253,41 @@
 @media (forced-colors: none) {
   .dark .registry-view iframe[data-original="false"] { filter: invert(.96) hue-rotate(194deg); }
 }
-.registry-loading { background: var(--ice); overflow: hidden; }
-.registry-loading[data-slow="false"]::before {
-  content: "";
-  display: block;
-  width: 40%;
-  height: 3px;
-  background: var(--blue);
-  animation: registry-progress 1.2s ease-in-out infinite alternate;
+:is(.registry-page, .registry-reader, .registry-guide) :is(summary, button, a):focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
 }
-@keyframes registry-progress { to { transform: translateX(150%); } }
-.registry-loading[data-slow="true"] { padding: 8px 14px; font-size: .875rem; }
-
-/* Full view and zoom leave the form mounted, including any current result. */
-.registry-page[data-expanded="true"] .registry-main { padding: 0; width: 100%; }
-.registry-page[data-expanded="true"] .registry-panel {
-  height: 100vh;
-  height: 100dvh;
-  display: flex;
-  flex-direction: column;
-  margin: 0;
-  border: 0;
-}
-.registry-page[data-expanded="true"] .registry-bar { padding-block: 8px; }
-.registry-page[data-expanded="true"] .registry-view { flex: 1; min-height: 0; border-radius: 0; }
-
-.registry-guide[role="dialog"] {
-  color: var(--ink);
-  width: min(445px, calc(100% - 28px));
-  max-height: 90dvh;
-  overflow: auto;
-  padding: 26px;
-  border-radius: 22px;
-  background: var(--pane);
-  gap: 20px;
-}
-.registry-guide h2 { font-size: 1.3rem; letter-spacing: -.025em; font-weight: 800; padding-right: 25px; }
-.registry-guide ol { display: grid; gap: 15px; }
-.registry-guide li { gap: 14px; font-size: .945rem; font-weight: 550; line-height: 1.5; }
-.registry-guide p { align-items: flex-start; background: var(--ice); padding: 12px; border-radius: 12px; }
-.registry-guide p svg { margin-top: 2px; }
-.registry-done { height: 46px; border-radius: 12px; font-weight: 700; }
-
 @media (max-width: 900px) {
-  .registry-main { padding-block: 18px 23px; }
-  .registry-hero { padding: 24px; }
-  .registry-hero h1 { width: 70%; }
-  .registry-hero p { max-width: 60%; font-size: .94rem; }
-  .registry-skyline { width: 60%; background-size: cover; background-position: center bottom; }
-  .registry-panel { margin-top: 15px; }
-  .registry-bar { padding: 12px; }
-  .registry-actions .registry-expand { padding: 0; }
-  .registry-expand span { display: none; }
+  .registry-page:has(.site-nav) { min-height: calc(100svh - 66px - env(safe-area-inset-bottom)); }
+  .registry-reader:has(.site-nav) { height: calc(100dvh - 66px - env(safe-area-inset-bottom)); }
+  .registry-help span { display: none; }
+  .registry-actions { gap: 2px; }
+  .registry-bar { gap: 8px; padding: 8px; }
+  .registry-source { padding-left: 12px; }
 }
 @media (max-width: 700px) {
-  .registry-zoom { display: none; }
+  .registry-zoom, .registry-back span { display: none; }
   .registry-view iframe { width: 100%; height: 100%; transform: none; }
+  .registry-source { padding: 0; border: 0; font-size: .8rem; gap: 4px; }
+  .registry-reader[data-expanded="false"] .registry-panel { margin: 0; width: 100%; border: none; border-radius: 0; }
+  .registry-bar { gap: 3px; padding: 7px 6px; }
+  .registry-intro { padding: 14px 16px 32px; }
+  .registry-art { height: clamp(164px, 24svh, 212px); }
+  .registry-orbits { width: 187%; height: 100%; }
+  .registry-intro h1 { font-size: clamp(1.5rem, 7.75vw, 2.4rem); }
+  .registry-lead { font-size: .947rem; margin-top: 11px; }
+  .registry-start { margin-top: 23px; width: min(100%, 335px); min-width: 0; min-height: 54px; }
+  .registry-faq { margin-top: 32px; padding-inline: 16px; border-radius: 18px; }
+  .registry-faq summary { gap: 11px; font-size: .9rem; min-height: 56px; }
+  .registry-faq p, .registry-faq ol { margin-inline: 0; font-size: .85rem; }
 }
-@media (max-width: 600px) {
-  .registry-main { padding-top: 16px; }
-  .registry-hero { padding: 18px 17px 20px; border-radius: 19px; }
-  .registry-hero h1 { width: 100%; font-size: clamp(1.34rem, 6vw, 1.74rem); }
-  .registry-hero p { max-width: 94%; margin-top: 7px; font-size: .865rem; }
-  .registry-skyline {
-    width: 67%;
-    height: 56%;
-    background-position: 48% bottom;
-    mask-image: linear-gradient(0deg, black, transparent 97%), linear-gradient(90deg, transparent, black 50%);
-    mask-composite: intersect;
-    top: auto;
-  }
-  .registry-guide-button { padding: 0 11px; margin-top: 16px; font-size: .81rem; }
-  .registry-panel { margin-inline: -9px; border-radius: 16px; }
-  .registry-bar { gap: 4px; padding: 10px; border-radius: 16px 16px 0 0; }
-  .registry-source { gap: 7px; }
-  .registry-source > span { display: none; }
-  .registry-source h2 { font-size: .93rem; }
-  .registry-source small { font-size: .72rem; }
-  .registry-actions { gap: 4px; }
-  .registry-view { height: max(780px, 95svh); border-radius: 0 0 15px 15px; }
-  .registry-privacy { align-items: flex-start; }
-  .registry-privacy svg { margin-top: 2px; }
+@media (max-width: 375px) {
+  .registry-actions { gap: 0; }
+  .registry-bar button { min-width: 35px; padding-inline: 0; }
+  .registry-bar .registry-back, .registry-bar .registry-help { padding-inline: 0; }
+  .registry-source { font-size: .71rem; gap: 2px; }
+  .registry-source svg { width: 14px; }
+  .registry-start { padding-inline: 14px; gap: 14px; font-size: .97rem; }
+  .registry-private { font-size: .77rem; }
+  .registry-faq summary { font-size: .84rem; gap: 8px; }
 }
