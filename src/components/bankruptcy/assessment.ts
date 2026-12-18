@@ -3,6 +3,8 @@
 export type Answer = 'yes' | 'no' | 'unknown';
 export type Kind = 'bank' | 'mfo' | 'collection' | 'exception' | 'other' | 'pawn' | 'unknown';
 export interface Debt {
+  // Historical observation only. It must never stand in for an actual payment date.
+  snapshot?: { bureau: 'ГКБ' | '1CB'; asOf: string; days?: number };
   name: string;
   kind: Kind;
   amount: string;

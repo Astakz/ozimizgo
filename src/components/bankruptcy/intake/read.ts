@@ -1,7 +1,7 @@
 import CompatWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker';
 import { pdfjsLib } from '@/utils/pdfjsLoader';
 import { readFile } from '@/components/legal/reader';
-import type { Source } from './extract';
+import type { Cell, Source } from './extract';
 import { validate } from './packet';
 
 type Notify = (index: number, page: number, total: number, ocr: boolean) => void;
@@ -82,8 +82,15 @@ export async function preview(file: File, page: number) {
     await close();
   }
 }
-export async function read(files: File[], useAI: boolean, notify: Notify, signal: AbortSignal) {
-  await validate(files);
+export async function read(
+  files: File[],
+  useAI: boolean,
+  notify: Notify,
+  signal: AbortSignal,
+  primary = files.length,
+) {
+  await validate(files.slice(0, primary));
+  if (primary < files.length) await validate(files.slice(primary));
   const sources: Source[] = [];
   const failures: { file: number; page: number; reason: string }[] = [];
   let scans = 0, chars = 0;
@@ -103,20 +110,27 @@ export async function read(files: File[], useAI: boolean, notify: Notify, signal
           try {
             sheet = await doc?.getPage(page);
             let text = '';
+            let cells: Cell[] | undefined;
             if (sheet) {
               const content = await sheet.getTextContent();
-              text = rows(
-                content.items.flatMap((it) =>
-                  'str' in it && it.str.trim()
-                    ? [{
-                      x: it.transform[4],
-                      y: it.transform[5],
-                      right: it.transform[4] + it.width,
-                      text: it.str,
-                    }]
-                    : []
-                ),
+              const pieces = content.items.flatMap((it) =>
+                'str' in it && it.str.trim()
+                  ? [{
+                    x: it.transform[4],
+                    y: it.transform[5],
+                    right: it.transform[4] + it.width,
+                    text: it.str,
+                  }]
+                  : []
               );
+              const { width, height } = sheet.getViewport({ scale: 1 });
+              cells = pieces.map((b) => ({
+                x: Math.round(1000 * b.x / width),
+                right: Math.round(1000 * b.right / width),
+                y: Math.round(1000 * (1 - b.y / height)),
+                text: b.text.trim().replace(/\s+/g, ' '),
+              }));
+              text = rows(pieces);
             }
             const ocr = !text.trim() || /\uFFFD/.test(text) ||
               (text.length < 75 && sheet &&
@@ -134,7 +148,7 @@ export async function read(files: File[], useAI: boolean, notify: Notify, signal
             signal.throwIfAborted();
             chars += text.length;
             if (chars > 500000) throw Error('size');
-            sources.push({ file, page, text, ocr });
+            sources.push({ file, page, text, ocr, cells: ocr ? undefined : cells });
           } catch (err) {
             signal.throwIfAborted();
             failures.push({ file, page, reason: err instanceof Error ? err.message : 'read' });
