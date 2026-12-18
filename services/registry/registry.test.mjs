@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { parseHTML } from 'linkedom';
 import { readResult } from './results.mjs';
-import { makeService } from './server.mjs';
+import { checkService, makeService } from './server.mjs';
 import { searchPortal } from './portal.mjs';
 
 function fixture() {
@@ -198,4 +198,41 @@ test('form adapter uses one public search and combines two result pages in order
   assert.equal(searches, 1);
   assert.equal(typed, body.iin);
   assert.equal(closed, true);
+});
+
+test('deployment check opens only the blank form and cannot receive lookups', async (t) => {
+  let opened = 0,
+    submitted = 0;
+  const page = {
+    setDefaultTimeout() {},
+    goto: async () => {
+      opened++;
+      return { ok: () => true };
+    },
+    url: () => 'https://aisoip.adilet.gov.kz/debtors',
+    getByRole: () => ({
+      waitFor: async () => {},
+      isVisible: async () => true,
+      pressSequentially: async () => {
+        submitted++;
+      },
+      click: async () => {
+        submitted++;
+      },
+    }),
+    evaluate: async () => ({ status: 'baseline', screen: [], messages: [] }),
+  };
+  const service = checkService(async () => ({
+    newContext: async () => ({ newPage: async () => page, route: async () => {}, close: async () => {} }),
+    close: async () => {},
+  }));
+  service.listen(0, '127.0.0.1');
+  await once(service, 'listening');
+  t.after(() => service.close());
+  const base = 'http://127.0.0.1:' + service.address().port;
+  for (let n = 0; n < 2; n++)
+    assert.deepEqual(await (await fetch(base + '/health')).json(), { mode: 'check', status: 'form_ready' });
+  assert.equal((await fetch(base + '/lookup', { method: 'POST' })).status, 404);
+  assert.equal(opened, 1);
+  assert.equal(submitted, 0);
 });

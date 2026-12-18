@@ -7,6 +7,16 @@ rules, then calls a private browser worker. The worker uses the public search fo
 The visitor stays on OzimizGO. There is no Ministry API key, database migration,
 scheduled job or database connection in the worker.
 
+## Testing the host without an identifier
+
+Start the container with only `REGISTRY_MODE=check` on a staging host. No secret,
+account or identifier is required. The service has no search endpoint in this mode.
+Once at startup, the sandboxed browser tries to open the blank Ministry form and
+closes before typing or submitting. A GET to `/health` shows the check outcome.
+A 200 response means the HTTP process runs. Only `form_ready` confirms the
+form was actually displayed. It does not validate a positive search or authorize
+production traffic. Keep the live application disconnected during this check.
+
 ## Before enabling the page
 
 1. Confirm the hosting location, processing of user identifiers and use of the public

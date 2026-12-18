@@ -36,6 +36,8 @@ export async function searchPortal(browser, { iin, language }, signal) {
     const baseline = await page.evaluate(readResult);
     if (baseline.status !== 'baseline') return baseline;
     if (page.url() !== source || !(await submit.isVisible())) return { status: 'unavailable' };
+    // The deployment probe stops at the empty search form. No data is entered.
+    if (iin === undefined) return { status: 'form_ready' };
     // The Ministry masks the field as the user types. Preserve leading zeroes.
     await field.pressSequentially(iin);
     if ((await field.inputValue()).replace(/\s/g, '') !== iin) return { status: 'unavailable' };

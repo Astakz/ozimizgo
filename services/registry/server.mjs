@@ -82,15 +82,47 @@ export function makeService({ key, launch, lookup = searchPortal }) {
   return server;
 }
 
+// This mode has no lookup endpoint. Run the check once per instance,
+// never on health requests, and report only a fixed status code.
+export function checkService(launch) {
+  let status = 'starting';
+  const server = createServer((req, res) => {
+    const ok = req.method === 'GET' && req.url === '/health';
+    res.writeHead(ok ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(ok ? { mode: 'check', status } : { status: 'disabled' }));
+  });
+  server.once('listening', async () => {
+    let browser;
+    try {
+      browser = await launch();
+      const result = await searchPortal(browser, { language: 'kk' }, AbortSignal.timeout(35000));
+      status = result.status;
+    } catch (error) {
+      // Never log any browser messages or response content.
+      status = browser
+        ? 'form_unavailable'
+        : /sandbox|namespace|operation not permitted/i.test(error.message)
+          ? 'sandbox_unavailable'
+          : 'browser_unavailable';
+    } finally {
+      await browser?.close().catch(() => {});
+      console.info('Registry deployment check:', status);
+    }
+  });
+  return server;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  makeService({
-    key: process.env.REGISTRY_WORKER_KEY,
-    launch: () =>
-      chromium.launch({
-        chromiumSandbox: true,
-        headless: true,
-        timeout: 12000,
-        env: { HOME: process.env.HOME, PATH: process.env.PATH, LANG: process.env.LANG },
-      }),
-  }).listen(Number(process.env.PORT || 8080), '0.0.0.0');
+  const launch = () =>
+    chromium.launch({
+      chromiumSandbox: true,
+      headless: true,
+      timeout: 12000,
+      env: { HOME: process.env.HOME, PATH: process.env.PATH, LANG: process.env.LANG },
+    });
+  const service =
+    process.env.REGISTRY_MODE === 'check'
+      ? checkService(launch)
+      : makeService({ key: process.env.REGISTRY_WORKER_KEY, launch });
+  service.listen(Number(process.env.PORT || 8080), '0.0.0.0');
 }
