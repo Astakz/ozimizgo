@@ -341,6 +341,11 @@
   color: #804aea;
 }
 
+.home-shortcuts a[href="/debtors"] .shortcut-icon {
+  background: #e1f6fc;
+  color: #057692;
+}
+
 .home-shortcuts a[href="/bankruptcy"] .shortcut-icon {
   background: #fff1d9;
   color: #ae6100;
