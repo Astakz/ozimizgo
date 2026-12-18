@@ -171,14 +171,18 @@ export function Intake({ lang, author, mode, change, apply }: Props) {
   const t = say(lang);
   const [received, setReceived] = useState<File[]>([]);
   const [local, setLocal] = useState<File[]>([]);
+  const [supplement, setSupplement] = useState<File[]>([]);
+  const [request, setRequest] = useState(false);
   const [ai, setAi] = useState(false);
   const [permission, setPermission] = useState(false);
-  const [results, setResults] = useState<Awaited<ReturnType<typeof read>>>();
+  const [results, setResults] = useState<Awaited<ReturnType<typeof read>> & { batch: number }>();
   const [busy, setBusy] = useState('');
   const [failed, setFailed] = useState(false);
   const controller = useRef<AbortController>();
   const waiting = mode === 'invite' && !received.length;
-  const files = mode === 'invite' ? received : local;
+  const primary = mode === 'invite' ? received : local;
+  const files = [...primary, ...supplement];
+  const waitingMore = request && !supplement.length;
   useEffect(() => () => controller.current?.abort(), []);
   async function analyze() {
     const task = new AbortController();
@@ -193,9 +197,10 @@ export function Intake({ lang, author, mode, change, apply }: Props) {
         ai,
         (i, page, count, ocr) => setBusy((ocr ? 'AI · ' : '') + files[i].name + ' · ' + page + ' / ' + count),
         task.signal,
+        primary.length,
       );
       task.signal.throwIfAborted();
-      setResults(data);
+      setResults({ ...data, batch: supplement.length });
     } catch {
       if (!task.signal.aborted) setFailed(true);
     } finally {
@@ -214,9 +219,9 @@ export function Intake({ lang, author, mode, change, apply }: Props) {
           {!mode && (
             <p className='bk-desc'>
               {t(
-                'Клиент құжаттарын өзі жібереді. Мәліметтерді тексеріп, сауалнамаға енгізіңіз.',
-                'Клиент сам отправит документы. Проверьте данные и перенесите их в анкету.',
-                'Let your client send files, then review and import the details.',
+                'ГКБ немесе 1CB есебін PDF түрінде алыңыз. Деректерді тексеріп, сауалнамаға енгізіңіз.',
+                'Получите PDF из ГКБ или 1CB. Проверьте данные и перенесите в анкету.',
+                'Receive a GKB or 1CB PDF, review the details and fill the form.',
               )}
             </p>
           )}
@@ -277,10 +282,10 @@ export function Intake({ lang, author, mode, change, apply }: Props) {
             )}
           <Files
             lang={lang}
-            files={files}
+            files={primary}
             removeOnly={mode === 'invite'}
-            locked={!!busy}
-            change={mode === 'invite' && files.length === 1 ? undefined : (next) => {
+            locked={!!busy || waitingMore}
+            change={mode === 'invite' && primary.length === 1 ? undefined : (next) => {
               setResults(undefined);
               setPermission(false);
               setFailed(false);
@@ -288,7 +293,46 @@ export function Intake({ lang, author, mode, change, apply }: Props) {
               else setLocal(next);
             }}
           />
-          {files.length > 0 && (
+          {request && (
+            <div hidden={!waitingMore} className='bi-more'>
+              <h3>
+                {t(
+                  'Қосымша құжаттарға сілтеме',
+                  'Ссылка для дополнительных документов',
+                  'Link for supporting files',
+                )}
+              </h3>
+              <Invitation lang={lang} receive={setSupplement} />
+              {waitingMore && (
+                <button type='button' className='bk-link' onClick={() => setRequest(false)}>
+                  {t('Сұрауды тоқтату', 'Отменить запрос', 'Cancel request')}
+                </button>
+              )}
+            </div>
+          )}
+          {!!supplement.length && (
+            <div>
+              <b>
+                {t(
+                  'Қосымша файлдар келді. Құжаттарды қайта оқыңыз.',
+                  'Дополнительные файлы получены. Повторите чтение.',
+                  'Additional files received. Read the documents again.',
+                )}
+              </b>
+              <Files
+                lang={lang}
+                files={supplement}
+                locked={!!busy}
+                removeOnly
+                change={(next) => {
+                  setResults(undefined);
+                  setSupplement(next);
+                  if (!next.length) setRequest(false);
+                }}
+              />
+            </div>
+          )}
+          {!waitingMore && files.length > 0 && (
             <>
               {mode === 'local' && (
                 <label className='bk-confirm'>
@@ -358,8 +402,31 @@ export function Intake({ lang, author, mode, change, apply }: Props) {
                   )}
                 </p>
               )}
-              {results && (mode === 'invite' || permission) && (
-                <Review lang={lang} author={author} files={files} results={results} apply={apply} />
+              {results && (results.batch === supplement.length) && (mode === 'invite' || permission) && (
+                <Review
+                  lang={lang}
+                  author={author}
+                  files={files}
+                  results={results}
+                  apply={apply}
+                  supplement={!request && (
+                    <button
+                      type='button'
+                      className='bk-soft'
+                      onClick={() => {
+                        setRequest(true);
+                        window.scrollTo(0, 0);
+                      }}
+                    >
+                      <Link2 size={16} />
+                      {t(
+                        'Қосымша құжат сұрату',
+                        'Запросить дополнительные документы',
+                        'Request supporting documents',
+                      )}
+                    </button>
+                  )}
+                />
               )}
             </>
           )}

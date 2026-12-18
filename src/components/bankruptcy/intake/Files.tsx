@@ -91,17 +91,17 @@ export function Checklist({ lang }: { lang: Lang }) {
     <>
       <p className='bk-desc'>
         {t(
-          'Бір клиентке қатысты қолда бар құжаттарды таңдаңыз.',
-          'Выберите доступные документы одного клиента.',
-          'Choose available documents for one client.',
+          'Бір клиенттің ГКБ немесе 1CB есебін PDF түрінде тіркеңіз. Қосымша анықтамаларды қажет болса қосыңыз.',
+          'Приложите PDF из ГКБ или Первого кредитного бюро на одного клиента. При необходимости добавьте справки.',
+          'Start with a GKB or 1CB PDF for one client. Add supporting documents if needed.',
         )}
       </p>
       <ul className='bi-list'>
         <li>
           {t(
-            'Жеке кредиттік есеп және төлем тарихы',
-            'Персональный кредитный отчёт и история платежей',
-            'Personal credit report and payment history',
+            'ГКБ қысқаша есебі немесе 1CB толық кредиттік есебі',
+            'Краткий отчёт ГКБ или полный отчёт 1CB',
+            'Short GKB or full 1CB report',
           )}
         </li>
         <li>{t('Мүлік туралы анықтама', 'Справка об имуществе', 'Property statement')}</li>

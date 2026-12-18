@@ -11,7 +11,9 @@ import {
   validLoanDates,
 } from '../assessment';
 
-export type Source = { file: number; page: number; text: string; ocr: boolean };
+// PDF.js positions in thousandths of a page, measured from its top left.
+export type Cell = { x: number; y: number; right: number; text: string };
+export type Source = { cells?: Cell[]; file: number; page: number; text: string; ocr: boolean };
 type Field =
   | 'client'
   | 'iin'
@@ -23,13 +25,26 @@ type Field =
   | 'aid'
   | 'asset'
   | 'loan';
-export type Finding = Omit<Source, 'text'> & {
+export type Finding = Omit<Source, 'text' | 'cells'> & {
   field: Field;
   value: string;
   quote: string;
   debt?: Debt;
   payment?: string;
   deduction?: string;
+  bureau?: {
+    reference: string;
+    days?: number;
+    asOf: string;
+    lastDate: string;
+    lastAmount?: number;
+    detail?: number;
+    current?: number;
+    arrears?: number;
+    penalty?: number;
+    status?: string;
+    role?: string;
+  };
 };
 type Label =
   | Exclude<Field, 'loan'>
@@ -90,7 +105,7 @@ function label(s: string) {
     .replace(/,$/, '').trim();
   return patterns.find(([, p]) => p.test(clean))?.[0];
 }
-function date(s: string, day: string) {
+export function date(s: string, day: string) {
   const d = s.replace(/^(\d\d)[./-](\d\d)[./-](\d{4})$/, '$3-$2-$1');
   return validDay(d, day) ? d : '';
 }
@@ -99,7 +114,7 @@ function amount(s: string) {
   if (!/^(?:\d+|\d{1,3}(?: \d{3})+)(?:[,.]\d{1,2})?$/.test(v) || money(v) === null) return '';
   return v.replace(/ /g, '');
 }
-const kind = (name: string): Debt['kind'] =>
+export const kind = (name: string): Debt['kind'] =>
   /коллектор/iu.test(name)
     ? 'collection'
     : /ломбард/iu.test(name)
@@ -257,7 +272,9 @@ export function review(items: Finding[], author: string, day = todayKZ()) {
   for (const item of items) {
     const { field, value, debt } = item;
     if (field === 'loan' && debt) {
-      const key = [debt.name.toLowerCase(), money(debt.amount), debt.contract].join('|');
+      const key = item.bureau?.reference
+        ? 'ref|' + debt.name.toLowerCase() + '|' + item.bureau.reference
+        : [debt.name.toLowerCase(), money(debt.amount), debt.contract].join('|');
       if (seen.has(key)) conflicts.add(field);
       if (!validLoanDates(debt, day)) dates = true;
       seen.add(key);

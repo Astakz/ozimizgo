@@ -1,8 +1,10 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
 import { Check, Eye } from 'lucide-react';
 import { labels, type Lang, say } from '../content';
 import { type FileData, money, printDate, tenge } from '../assessment';
-import { extract, review, type Source } from './extract';
+import { type Finding, review, type Source } from './extract';
+import { intake, type Report } from './bureau';
+import { Breakdown, BureauName, Missing, ReportSummary } from './BureauReview';
 import type { read } from './read';
 
 type Results = Awaited<ReturnType<typeof read>>;
@@ -28,13 +30,61 @@ function PageImage({ file, page, lang }: { file: File; page: number; lang: Lang 
   if (failed) return <p role='alert'>{t('Бет ашылмады', 'Страница недоступна', 'Page unavailable')}</p>;
   return url ? <img alt={file.name} src={url} /> : <p>…</p>;
 }
-export function Review(
-  { lang, author, files, results, apply }: {
-    lang: Lang;
-    author: string;
-    files: File[];
-    results: Results;
-    apply: (file: FileData) => void;
+type Props = {
+  lang: Lang;
+  author: string;
+  files: File[];
+  results: Results;
+  apply: (data: FileData) => void;
+  supplement?: ReactNode;
+};
+export function Review(props: Props) {
+  const { results, lang, files } = props;
+  const { reports, extra, multiple } = useMemo(() => intake(results.sources), [results]);
+  const [selected, setSelected] = useState<number>();
+  const t = say(lang);
+  const report = reports.length === 1 ? reports[0] : reports.find((r) => r.file === selected);
+  if (multiple) {
+    return (
+      <p role='alert' className='bk-alert'>
+        {t(
+          'Әртүрлі ЖСН табылды. Әр клиентті бөлек талдаңыз. Басқа клиенттің файлын алып тастап, қайта оқыңыз.',
+          'Обнаружены разные ИИН. Проверьте каждого клиента отдельно. Уберите чужой файл и повторите чтение.',
+          'Different IINs found. Review one client at a time. Remove unrelated files and read again.',
+        )}
+      </p>
+    );
+  }
+  const items = report ? [...report.items, ...extra] : extra;
+  return (
+    <>
+      {reports.length > 1 && (
+        <div className='bi-stack'>
+          <p className='bk-demo'>
+            {t(
+              'Бір негізгі есепті таңдаңыз. Бір қарызды екі рет санамау үшін бюро есептері қосылмайды.',
+              'Выберите один основной отчёт. Отчёты бюро не суммируются во избежание дублирования долгов.',
+              'Choose a single primary report. Bureau portfolios are never added together.',
+            )}
+          </p>
+          {reports.map((r) => (
+            <label key={r.file} className='bk-confirm'>
+              <input type='radio' name='bureau' checked={r === report} onChange={() => setSelected(r.file)} />
+              <BureauName report={r} lang={lang} /> · {printDate(r.issued)} · {files[r.file].name}
+            </label>
+          ))}
+        </div>
+      )}
+      {(!reports.length || report) && (
+        <ReviewRows key={report?.file ?? 'plain'} {...props} items={items} report={report} />
+      )}
+    </>
+  );
+}
+function ReviewRows(
+  { lang, author, files, results, apply, items, report, supplement }: Props & {
+    items: Finding[];
+    report?: Report;
   },
 ) {
   const t = say(lang), l = labels(lang);
@@ -50,8 +100,13 @@ export function Review(
     vulnerable: t('Әлеуметтік осал топ', 'СУСН', 'Vulnerable group'),
     aid: t('Соңғы 6 айдағы АӘК', 'АСП за 6 месяцев', 'Social assistance in last 6 months'),
   };
-  const items = useMemo(() => extract(results.sources), [results]);
-  const [selected, setSelected] = useState(() => items.map(() => true));
+
+  // Supplementary statements may repeat a debt already present in the bureau report.
+  const [selected, setSelected] = useState(() =>
+    items.map((item) =>
+      !report || item.file === report.file || !['loan', 'recordedTotal'].includes(item.field)
+    )
+  );
   const [dates, setDates] = useState<Record<string, boolean>>({});
   const [page, setPage] = useState<Pick<Source, 'file' | 'page'> | null>(null);
   const [checked, setChecked] = useState(false);
@@ -68,15 +123,12 @@ export function Review(
       : [item]
   );
   const audit = review(picked, author);
-  const multiple = useMemo(
-    () => new Set(items.filter((x) => x.field === 'iin').map((x) => x.value)).size > 1,
-    [items],
-  );
   const sourceName = (s: { file: number; page: number }) =>
     files[s.file].name + ' · ' + t(s.page + '-бет', 'Стр. ' + s.page, 'Page ' + s.page);
   const amount = (s: string) => tenge(money(s)!);
   return (
     <div className='bi-stack'>
+      {report && <ReportSummary report={report} lang={lang} />}
       <h3>{t('Мәліметтерді тексеріңіз', 'Проверьте данные', 'Review the details')} · {items.length}</h3>
       <p className='bk-desc'>
         {t(
@@ -164,15 +216,26 @@ export function Review(
                 }}
               />
               <span>
-                <small>{fields[item.field]}</small>
+                <small>
+                  {report?.issuer === 'pkb' && item.field === 'recordedTotal'
+                    ? t('Екі бағанның қосындысы', 'Сумма двух колонок', 'Sum of two columns')
+                    : fields[item.field]}
+                </small>
                 <strong>{value}{d ? ' · ' + amount(d.amount) : ''}</strong>
               </span>
             </label>
             {d && (
               <p className='bk-desc'>
                 {l.types[d.kind]} · {l.contract} {printDate(d.contract)} ·{' '}
-                {t('Кешігу', 'Просрочка', 'Overdue')} {printDate(d.overdue)}
+                {t('Кешігу басы', 'Просрочка с', 'Overdue from')} {printDate(d.overdue)}
               </p>
+            )}
+            {item.bureau && (
+              <Breakdown
+                item={item}
+                lang={lang}
+                show={(page) => setPage({ file: item.file, page })}
+              />
             )}
             {d && (['payment', 'deduction'] as const).map((k) =>
               item[k] && (
@@ -209,8 +272,7 @@ export function Review(
             if (el && !el.open) el.showModal();
           }}
           className='bi-preview'
-          onClose={() =>
-            setPage(null)}
+          onClose={() => setPage(null)}
         >
           <div className='bk-top'>
             <b>{sourceName(page)}</b>
@@ -224,15 +286,6 @@ export function Review(
           </div>
           <PageImage lang={lang} file={files[page.file]} page={page.page} />
         </dialog>
-      )}
-      {multiple && (
-        <p className='bk-alert'>
-          {t(
-            'Бірнеше ЖСН табылды. Бір клиенттің құжаттарын ғана қалдырып, қайта оқыңыз.',
-            'Разные ИИН. Оставьте документы одного клиента и повторите чтение.',
-            'Different IINs. Keep one client’s files and read again.',
-          )}
-        </p>
       )}
       {audit.conflicts.length > 0 && (
         <p className='bk-alert'>
@@ -255,6 +308,7 @@ export function Review(
           )}
         </p>
       )}
+      {report && <Missing data={audit.result} lang={lang} r={report} supplement={supplement} />}
       {!!items.length && (
         <>
           <p className='bk-desc'>
@@ -275,7 +329,7 @@ export function Review(
           <button
             type='button'
             className='bk-primary'
-            disabled={!checked || !picked.length || multiple || !!audit.conflicts.length || audit.dates}
+            disabled={!checked || !picked.length || !!audit.conflicts.length || audit.dates}
             onClick={() => apply(audit.result)}
           >
             <Check size={18} />

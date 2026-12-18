@@ -135,12 +135,15 @@ export function schedules(s: Summary) {
       ],
     ].map((row, i) => [String(i + 1), ...row]),
   };
+  const bureau = d.loans.find(row => row.snapshot)?.snapshot?.bureau;
   const loans: Schedule = {
-    title: l.loans,
+    title: l.loans + (bureau ? ' · ' + bureau : ''),
     headings: [
       t('Кредитор, шарт күні', 'Кредитор, договор', 'Creditor, agreement'),
       u.balance,
-      t('Кешігу басы', 'Просрочка с', 'Overdue from'),
+      bureau
+        ? t('Кешігу, есеп күні', 'Просрочка, дата среза', 'Arrears, as of')
+        : t('Кешігу басы', 'Просрочка с', 'Overdue from'),
       t('Төлемсіз кезең, басы', 'Без оплаты, начало', 'Unpaid, start date'),
       t('Реттеу талабы, 18 айдағы шаралар', 'Условие и меры за 18 мес.', 'Rule and measures in 18 mo.'),
       t('18 айда өндіріп алу жүрді ме?', 'Взыскание за 18 мес.', 'Collection in 18 mo.?'),
@@ -155,7 +158,13 @@ export function schedules(s: Summary) {
       return [
         (i + 1) + '. ' + v.name + '\n' + type + ' · ' + printDate(v.contract),
         amount(v.amount),
-        printDate(v.overdue),
+        bureau
+          ? [
+            v.snapshot && v.snapshot.days !== undefined && v.snapshot.days + t(' күн', ' дн.', ' days'),
+            v.snapshot?.asOf && printDate(v.snapshot.asOf),
+            v.overdue && t('Басы ', 'С ', 'Since ') + printDate(v.overdue),
+          ].filter(Boolean).join('\n') || '—'
+          : printDate(v.overdue),
         period + '\n' + printDate(r.rows[i].from) +
         (v.deduction ? '\n' + t('Ұсталым', 'Удержание', 'Deduction') + ' ' + printDate(v.deduction) : '') +
         (v.neverPaid ? '\n' + t('Төлем жоқ', 'Не платил', 'Never paid') : ''),

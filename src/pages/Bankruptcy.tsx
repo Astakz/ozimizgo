@@ -770,8 +770,14 @@ function Workspace({ author }: { author: string }) {
                       )}
                     </div>
                     <div className='bk-grid'>
+                      {d.snapshot && (
+                        <p className='bk-demo wide'>
+                          {d.snapshot.bureau} · {printDate(d.snapshot.asOf)} · {t('Есептегі кешігу', 'Просрочка в отчёте', 'Reported arrears')}{' '}
+                          {d.snapshot.days === undefined ? '—' : d.snapshot.days + t(' күн', ' дн.', ' days')}
+                        </p>
+                      )}
                       {textField(t('Кредитор атауы', 'Название кредитора', 'Creditor name'), d.name, (v) =>
-                        update({ name: v }), { required: true, max: 90 })}
+                        update({ name: v, snapshot: undefined }), { required: true, max: 90 })}
                       <label className='bk-field'>
                         <span>{t('Кредитор түрі', 'Вид кредитора', 'Creditor type')}</span>
                         <select
