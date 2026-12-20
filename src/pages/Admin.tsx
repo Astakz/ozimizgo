@@ -1,82 +1,27 @@
 import { UsersPanel, SitePanel } from '@/components/admin/Panels';
 import { useCopy } from '@/components/admin/control';
+import { InvitationPanel, type InviteCode } from '@/components/admin/InvitationPanel';
 import { Settings2 } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Badge } from '@/components/ui/badge';
 import { toast } from '@/hooks/use-toast';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Shield, Plus, Trash2, Users, Key, LogOut, Loader2, Copy, FileStack, Eye, Power, PowerOff, Pencil, Clock, AlertTriangle } from 'lucide-react';
+import { Shield, Trash2, Users, Key, LogOut, Loader2, FileStack, Eye, AlertTriangle } from 'lucide-react';
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from '@/components/ui/alert-dialog';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 
-interface InviteCode { id: string; code: string; is_used: boolean; created_at: string; used_at: string | null; expires_at: string | null; disabled: boolean; }
 interface Profile { user_id: string; email: string }
 interface Document { id: string; user_id: string; original_filename: string; file_type: string; extracted_text: string; generated_objection: string; created_at: string; }
-
-const DURATION_PRESETS: { label: string; seconds: number }[] = [
-  { label: '1 минута', seconds: 60 },
-  { label: '5 минут', seconds: 300 },
-  { label: '10 минут', seconds: 600 },
-  { label: '1 час', seconds: 3600 },
-  { label: '24 часа', seconds: 86400 },
-  { label: '7 дней', seconds: 604800 },
-  { label: '30 дней', seconds: 2592000 },
-  { label: 'Без срока', seconds: 0 },
-  { label: 'Своё значение', seconds: -1 },
-];
-
-const BAN_PRESETS: { label: string; seconds: number }[] = [
-  { label: '5 минут', seconds: 300 },
-  { label: '30 минут', seconds: 1800 },
-  { label: '1 час', seconds: 3600 },
-  { label: '24 часа', seconds: 86400 },
-  { label: '7 дней', seconds: 604800 },
-  { label: '30 дней', seconds: 2592000 },
-  { label: '1 год', seconds: 31536000 },
-  { label: 'Своё значение (сек)', seconds: -1 },
-];
-
-function formatRemaining(ms: number): string {
-  if (ms <= 0) return '0с';
-  const s = Math.floor(ms / 1000);
-  const d = Math.floor(s / 86400);
-  const h = Math.floor((s % 86400) / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  const parts: string[] = [];
-  if (d) parts.push(`${d}д`);
-  if (d || h) parts.push(`${h}ч`);
-  if (d || h || m) parts.push(`${m}м`);
-  parts.push(`${sec}с`);
-  return parts.join(' ');
-}
-
-function CountdownCell({ expiresAt, disabled, isUsed }: { expiresAt: string | null; disabled: boolean; isUsed: boolean }) {
-  const [, setTick] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setTick((t) => t + 1), 1000);
-    return () => clearInterval(id);
-  }, []);
-  if (isUsed) return <span className="text-muted-foreground text-sm">—</span>;
-  if (disabled) return <span className="text-muted-foreground text-sm">отключён</span>;
-  if (!expiresAt) return <span className="text-sm text-emerald-600">∞</span>;
-  const remain = new Date(expiresAt).getTime() - Date.now();
-  if (remain <= 0) return <span className="text-sm text-destructive">истёк</span>;
-  return <span className="font-mono text-sm tabular-nums">{formatRemaining(remain)}</span>;
-}
 
 const Admin = () => {
   const { t } = useTranslation();
@@ -86,17 +31,10 @@ const Admin = () => {
   const [inviteCodes, setInviteCodes] = useState<InviteCode[]>([]);
   const [users, setUsers] = useState<Profile[]>([]);
   const [documents, setDocuments] = useState<Document[]>([]);
-  const [newCode, setNewCode] = useState('');
-  const [durationPreset, setDurationPreset] = useState<string>('86400');
-  const [customSeconds, setCustomSeconds] = useState<string>('');
   const [loadingCodes, setLoadingCodes] = useState(true);
   const [loadingDocs, setLoadingDocs] = useState(true);
-  const [creating, setCreating] = useState(false);
   const [selectedDoc, setSelectedDoc] = useState<Document | null>(null);
   const [viewType, setViewType] = useState<'text' | 'objection'>('objection');
-  const [editing, setEditing] = useState<InviteCode | null>(null);
-  const [editPreset, setEditPreset] = useState<string>('86400');
-  const [editCustom, setEditCustom] = useState<string>('');
   const [deleteTarget, setDeleteTarget] = useState<{user_id:string;email:string} | null>(null);
   const [deleteSubmitting, setDeleteSubmitting] = useState(false);
   const withRetry = async <T,>(fn: () => Promise<{ data: T | null; error: unknown }>, attempts = 4): Promise<{ data: T | null; error: unknown }> => {
@@ -184,78 +122,6 @@ const Admin = () => {
   };
 
 
-  const resolveSeconds = (preset: string, custom: string): number | null => {
-    if (preset === '0') return 0; // no expiry
-    if (preset === '-1') {
-      const n = parseInt(custom, 10);
-      if (!Number.isFinite(n) || n <= 0) return null;
-      return n;
-    }
-    const n = parseInt(preset, 10);
-    return Number.isFinite(n) && n > 0 ? n : null;
-  };
-
-  const generateCode = () => {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let code = '';
-    for (let i = 0; i < 8; i++) code += chars[Math.floor(Math.random() * chars.length)];
-    setNewCode(code);
-  };
-
-  const createInviteCode = async () => {
-    if (!newCode.trim()) { toast({ title: t('common.error'), description: t('admin.enterCode'), variant: 'destructive' }); return; }
-    const secs = resolveSeconds(durationPreset, customSeconds);
-    if (secs === null) { toast({ title: 'Ошибка', description: 'Укажите корректное время в секундах', variant: 'destructive' }); return; }
-    setCreating(true);
-    const expires_at = secs === 0 ? null : new Date(Date.now() + secs * 1000).toISOString();
-    const { error } = await supabase.from('invite_codes').insert({ code: newCode.trim().toUpperCase(), expires_at, disabled: false });
-    if (error) toast({ title: t('common.error'), description: error.message.includes('duplicate') ? t('admin.codeExists') : error.message, variant: 'destructive' });
-    else { toast({ title: t('common.success'), description: t('admin.codeCreated') }); setNewCode(''); fetchCodes(); }
-    setCreating(false);
-  };
-
-  const deleteCode = async (id: string) => {
-    const { error } = await supabase.from('invite_codes').delete().eq('id', id);
-    if (error) toast({ title: t('common.error'), description: error.message, variant: 'destructive' });
-    else { toast({ title: t('admin.deleted') }); fetchCodes(); }
-  };
-
-  const toggleDisable = async (code: InviteCode) => {
-    const { error } = await supabase.from('invite_codes').update({ disabled: !code.disabled }).eq('id', code.id);
-    if (error) toast({ title: t('common.error'), description: error.message, variant: 'destructive' });
-    else { toast({ title: code.disabled ? 'Код активирован' : 'Код отключён' }); fetchCodes(); }
-  };
-
-  const extendCode = async (code: InviteCode, addSeconds: number) => {
-    const base = code.expires_at && new Date(code.expires_at).getTime() > Date.now()
-      ? new Date(code.expires_at).getTime()
-      : Date.now();
-    const newExp = new Date(base + addSeconds * 1000).toISOString();
-    const { error } = await supabase.from('invite_codes').update({ expires_at: newExp }).eq('id', code.id);
-    if (error) toast({ title: t('common.error'), description: error.message, variant: 'destructive' });
-    else { toast({ title: 'Срок продлён' }); fetchCodes(); }
-  };
-
-  const openEdit = (code: InviteCode) => {
-    setEditing(code);
-    setEditPreset('86400');
-    setEditCustom('');
-  };
-
-  const saveEdit = async () => {
-    if (!editing) return;
-    const secs = resolveSeconds(editPreset, editCustom);
-    if (secs === null) { toast({ title: 'Ошибка', description: 'Укажите корректное время', variant: 'destructive' }); return; }
-    const expires_at = secs === 0 ? null : new Date(Date.now() + secs * 1000).toISOString();
-    const { error } = await supabase.from('invite_codes').update({ expires_at }).eq('id', editing.id);
-    if (error) toast({ title: t('common.error'), description: error.message, variant: 'destructive' });
-    else { toast({ title: 'Время обновлено' }); setEditing(null); fetchCodes(); }
-  };
-
-
-
-  const copyCode = (code: string) => { navigator.clipboard.writeText(code); toast({ title: t('admin.copied'), description: code }); };
-
   const deleteDocument = async (id: string) => {
     const { error } = await supabase.from('documents').delete().eq('id', id);
     if (error) toast({ title: t('common.error'), description: error.message, variant: 'destructive' });
@@ -290,7 +156,7 @@ const Admin = () => {
       <main className="container mx-auto px-4 py-8 max-w-7xl">
         <Tabs defaultValue="users" className="space-y-6">
           <TabsList className="oz-admin-tabs grid h-auto w-full grid-cols-2 gap-1 md:grid-cols-4">
-            <TabsTrigger value="codes" className="gap-2"><Key className="w-4 h-4" /> {t('admin.inviteCodes')}</TabsTrigger>
+            <TabsTrigger value="codes" className="gap-2"><Key className="w-4 h-4" /> {word('Шақырулар','Приглашения','Invitations')}</TabsTrigger>
             <TabsTrigger value="users" className="gap-2"><Users className="w-4 h-4" /> {t('admin.users')}</TabsTrigger>
             <TabsTrigger value="documents" className="gap-2"><FileStack className="w-4 h-4" /> {t('admin.documents')}</TabsTrigger>
             <TabsTrigger value="site" className="gap-2"><Settings2 className="w-4 h-4"/>{word('Сайтты басқару','Управление сайтом','Site controls')}</TabsTrigger>
@@ -298,94 +164,9 @@ const Admin = () => {
           <TabsContent value="users"><UsersPanel onDelete={setDeleteTarget}/></TabsContent>
           <TabsContent value="site"><SitePanel/></TabsContent>
 
-          <TabsContent value="codes" className="space-y-6">
-            <Card className="shadow-card">
-              <CardHeader>
-                <CardTitle className="text-lg">{t('admin.createCode')}</CardTitle>
-                <CardDescription>{t('admin.createCodeDesc')}</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3">
-                <div className="flex flex-col sm:flex-row gap-2">
-                  <Input placeholder={t('admin.codePlaceholder')} value={newCode} onChange={(e) => setNewCode(e.target.value.toUpperCase())} className="font-mono tracking-wider" />
-                  <Button variant="outline" onClick={generateCode}>{t('admin.generate')}</Button>
-                </div>
-                <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-end">
-                  <div className="flex-1">
-                    <Label className="text-xs text-muted-foreground">Срок действия</Label>
-                    <Select value={durationPreset} onValueChange={setDurationPreset}>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                      <SelectContent>
-                        {DURATION_PRESETS.map((p) => (
-                          <SelectItem key={p.seconds} value={String(p.seconds)}>{p.label}</SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  {durationPreset === '-1' && (
-                    <div className="flex-1">
-                      <Label className="text-xs text-muted-foreground">Секунд</Label>
-                      <Input type="number" min={1} placeholder="например, 3600" value={customSeconds} onChange={(e) => setCustomSeconds(e.target.value)} />
-                    </div>
-                  )}
-                  <Button onClick={createInviteCode} disabled={creating}>
-                    {creating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} {t('admin.create')}
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="shadow-card">
-              <CardHeader><CardTitle className="text-lg">{t('admin.codeList')}</CardTitle></CardHeader>
-              <CardContent>
-                {loadingCodes ? <div className="flex justify-center py-8"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
-                : inviteCodes.length === 0 ? <p className="text-center text-muted-foreground py-8">{t('admin.noCodes')}</p>
-                : (
-                  <Table>
-                    <TableHeader><TableRow>
-                      <TableHead>{t('admin.code')}</TableHead>
-                      <TableHead>{t('admin.status')}</TableHead>
-                      <TableHead>Осталось</TableHead>
-                      <TableHead>{t('admin.createdAt')}</TableHead>
-                      <TableHead className="text-right">{t('admin.actions')}</TableHead>
-                    </TableRow></TableHeader>
-                    <TableBody>
-                      {inviteCodes.map((code) => {
-                        const expired = !!code.expires_at && new Date(code.expires_at).getTime() <= Date.now();
-                        let statusLabel = t('admin.active');
-                        let statusVariant: 'default' | 'secondary' | 'destructive' | 'outline' = 'default';
-                        if (code.is_used) { statusLabel = t('admin.used'); statusVariant = 'secondary'; }
-                        else if (code.disabled) { statusLabel = 'Отключён'; statusVariant = 'outline'; }
-                        else if (expired) { statusLabel = 'Истёк'; statusVariant = 'destructive'; }
-                        return (
-                          <TableRow key={code.id}>
-                            <TableCell className="font-mono tracking-wider font-medium">{code.code}</TableCell>
-                            <TableCell><Badge variant={statusVariant}>{statusLabel}</Badge></TableCell>
-                            <TableCell><CountdownCell expiresAt={code.expires_at} disabled={code.disabled} isUsed={code.is_used} /></TableCell>
-                            <TableCell className="text-muted-foreground text-sm">{new Date(code.created_at).toLocaleDateString('ru-RU')}</TableCell>
-                            <TableCell className="text-right">
-                              <div className="flex justify-end gap-1 flex-wrap">
-                                <Button variant="ghost" size="icon" title="Копировать" onClick={() => copyCode(code.code)}><Copy className="w-4 h-4" /></Button>
-                                {!code.is_used && (
-                                  <>
-                                    <Button variant="ghost" size="icon" title="+1 час" onClick={() => extendCode(code, 3600)}><Clock className="w-4 h-4" /></Button>
-                                    <Button variant="ghost" size="icon" title="Изменить срок" onClick={() => openEdit(code)}><Pencil className="w-4 h-4" /></Button>
-                                    <Button variant="ghost" size="icon" title={code.disabled ? 'Активировать' : 'Отключить'} onClick={() => toggleDisable(code)}>
-                                      {code.disabled ? <Power className="w-4 h-4 text-emerald-600" /> : <PowerOff className="w-4 h-4 text-amber-600" />}
-                                    </Button>
-                                  </>
-                                )}
-                                <Button variant="ghost" size="icon" title="Удалить" onClick={() => deleteCode(code.id)} className="text-destructive hover:text-destructive"><Trash2 className="w-4 h-4" /></Button>
-                              </div>
-                            </TableCell>
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                )}
-              </CardContent>
-            </Card>
+          <TabsContent value="codes">
+            <InvitationPanel invitations={inviteCodes} loading={loadingCodes} refresh={fetchCodes} />
           </TabsContent>
-
 
           <TabsContent value="documents">
             <Card className="shadow-card">
@@ -438,38 +219,6 @@ const Admin = () => {
                 {viewType === 'objection' ? selectedDoc?.generated_objection : selectedDoc?.extracted_text}
               </pre>
             </ScrollArea>
-          </DialogContent>
-        </Dialog>
-
-        <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-          <DialogContent className="max-w-md">
-            <DialogHeader>
-              <DialogTitle>Изменить срок действия</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-3">
-              <div className="text-sm text-muted-foreground">Код: <span className="font-mono">{editing?.code}</span></div>
-              <div>
-                <Label className="text-xs">Новый срок (от текущего момента)</Label>
-                <Select value={editPreset} onValueChange={setEditPreset}>
-                  <SelectTrigger><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {DURATION_PRESETS.map((p) => (
-                      <SelectItem key={p.seconds} value={String(p.seconds)}>{p.label}</SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {editPreset === '-1' && (
-                <div>
-                  <Label className="text-xs">Секунд</Label>
-                  <Input type="number" min={1} value={editCustom} onChange={(e) => setEditCustom(e.target.value)} />
-                </div>
-              )}
-            </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => setEditing(null)}>Отмена</Button>
-              <Button onClick={saveEdit}>Сохранить</Button>
-            </DialogFooter>
           </DialogContent>
         </Dialog>
 
