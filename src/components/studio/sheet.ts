@@ -102,6 +102,7 @@ export async function excel(zip: JSZip, file: File, read: ReadPart): Promise<She
         const canvas = makeCanvas(width, height), ctx = canvas.getContext('2d')!;
         ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, width, height);
         const lines: Line[] = [];
+        let missingFormula = false;
         const pageNum = sheets.length + 1;
         const px = (i: number) => (pad + x[i] - x[c0]) * scale;
         const py = (i: number) => (pad + y[i] - y[r0]) * scale;
@@ -130,7 +131,12 @@ export async function excel(zip: JSZip, file: File, read: ReadPart): Promise<She
             ctx.lineWidth = attr(side, 'style') === 'thin' ? 2 : 3;
             ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
           });
-          const text = String(value?.w ?? value?.v ?? '');
+          // Some producers write an empty cached value. SheetJS treats this
+          // as zero, which must not appear as a calculated amount in a signed copy.
+          const formula = first(cell, 'f');
+          const missingResult = formula && !first(cell, 'v')?.textContent;
+          if (missingResult) missingFormula = true;
+          const text = missingResult ? '—' : String(value?.w ?? value?.v ?? '');
           if (!text) continue;
           const size = n(first(font, 'sz'), 'val', 11) * 4 / 3 * scale;
           const line: Line = {
@@ -150,10 +156,10 @@ export async function excel(zip: JSZip, file: File, read: ReadPart): Promise<She
           if (vertical === 'top') line.y = top + size;
           ctx.save(); ctx.beginPath(); ctx.rect(left+1,top+1,right-left-2,bottom-top-2); ctx.clip();
           ctx.fillText(text, line.x, line.y); ctx.restore();
-          lines.push(line);
+          if (!missingResult) lines.push(line);
         }
         for (const p of pictures) ctx.drawImage(p.img, (p.x - x[c0]+pad)*scale, (p.y-y[r0]+pad)*scale, p.w*scale, p.h*scale);
-        sheets.push({ canvas, width, height, lines, label, pageNum, units: scale * 4 / 3 });
+        sheets.push({ canvas, width, height, lines, label, pageNum, missingFormula, units: scale * 4 / 3 });
         c0 = c1;
       }
       r0 = r1;

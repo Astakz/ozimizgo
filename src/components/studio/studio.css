@@ -38,7 +38,7 @@
 .oz-other svg, .oz-local svg { width: 17px; height: 17px; flex-shrink: 0; }
 .oz-welcome .oz-local { font-size: 13px; margin: 19px 0 0; }
 .oz-studio { display: flex; flex-direction: column; height: calc(100dvh - 76px); min-height: 510px; width: 100%; min-width: 0; background: var(--surface); }
-.oz-studio :is(header,footer,.oz-actions,.oz-note) { flex: none; display: flex; align-items: center; min-width: 0; gap: 6px; background: var(--surface); padding: 9px 18px; border-bottom: 1px solid var(--rule); }
+.oz-studio :is(header,footer,.oz-actions,.oz-studio-note) { flex: none; display: flex; align-items: center; min-width: 0; gap: 6px; background: var(--surface); padding: 9px 18px; border-bottom: 1px solid var(--rule); }
 .oz-studio header { position: relative; z-index: 12; }
 .oz-studio .oz-title { flex: 1; min-width: 0; margin-right: 8px; }
 .oz-title strong, .oz-title small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -61,8 +61,8 @@
 .oz-studio .oz-format { background: var(--desk); }
 .oz-studio select { max-width: 165px; padding: 0 8px; background: var(--surface); border-color: var(--rule); }
 .oz-studio input[type=color] { width: 30px; height: 30px; border: 0; background: none; flex: none; cursor: pointer; }
-.oz-studio .oz-note { color: var(--muted-ink); font-size: 12.5px; line-height: 1.5; padding: 6px 21px; min-height: 32px; }
-.oz-studio .oz-note[role=alert] { color: #e25936; }
+.oz-studio .oz-studio-note { color: var(--muted-ink); font-size: 12.5px; line-height: 1.5; padding: 6px 21px; min-height: 32px; }
+.oz-studio .oz-studio-note[role=alert] { color: #e25936; }
 .oz-studio .oz-view { flex: 1; min-height: 0; display: flex; background: var(--desk); }
 .oz-studio aside { display: flex; flex-direction: column; gap: 10px; width: 150px; overflow-y: auto; padding: 16px 12px; border-right: 1px solid var(--rule); background: var(--surface); }
 .oz-studio aside button { flex-direction: column; font-size: 12px; padding: 8px; white-space: normal; overflow-wrap: anywhere; }
@@ -116,8 +116,52 @@
 @container studio (max-width: 680px) {
   .oz-studio aside { display: none; }
   .oz-studio :is(header,footer,.oz-actions) { gap: 3px; padding: 6px 7px; }
-  .oz-studio .oz-note { padding: 6px 11px; font-size: 11.5px; }
+  .oz-studio .oz-studio-note { padding: 6px 11px; font-size: 11.5px; }
   .oz-centre { padding: 32px 10px 48px; }
   .oz-studio header button { padding-inline: 5px; }
   .oz-studio header .oz-accent { padding-inline: 8px; }
 }
+
+/* Controls are outside the printable surface and never enter the PDF. */
+.oz-ink { user-select: none; outline: 1px dashed transparent; }
+.oz-ink:hover, .oz-ink:focus-visible, .oz-ink[data-selected=true] {
+  outline-color: #2765ed; background: #2765ed05; outline-offset: 2px;
+}
+.oz-ink[data-selected=true] { outline-style: solid; }
+.oz-ink button[data-action] {
+  position: absolute; display: grid; place-items: center; padding: 0; margin: 0;
+  width: 28px; height: 28px; min-width: 28px; min-height: 28px;
+  touch-action: none; border-radius: 50%; background: white; border: 1px solid #a9c6ff;
+  color: #174dc1; box-shadow: 0 2px 7px #15305026;
+}
+.oz-ink button[data-action] svg { width: 15px; height: 15px; }
+.oz-ink button[data-action=remove] { right: -16px; top: -27px; color: #c23845; }
+.oz-ink button[data-action=rotate] { left: -16px; top: -27px; cursor: grab; }
+.oz-ink button[data-action=resize] { right: -16px; bottom: -18px; background: #225ce2; color: white; cursor: nwse-resize; }
+.oz-studio .oz-sign-action { color: #194ec8; background: var(--tint); border-color: #81a9fa70; }
+.dark .oz-studio .oz-sign-action { color: #c4d9ff; }
+.oz-studio .oz-download button:first-child { background: var(--accent); color: white; }
+.oz-studio .oz-download button:first-child:hover { background: #1647be; color: white; }
+.oz-studio .oz-download button:last-of-type { border-top: 1px solid var(--rule); }
+.oz-ink-ops { display: flex; align-items: center; gap: 4px; }
+.oz-studio .oz-ink-ops button { background: var(--tint); }
+.oz-studio aside button .oz-signed-mark { position: absolute; bottom: 4px; right: 4px; background: var(--accent); color: white; border-radius: 5px; padding: 2px; }
+.oz-studio aside button { position: relative; }
+.oz-studio aside button:has(.oz-signed-mark) { padding-bottom: 10px; }
+@container studio (max-width: 680px) {
+  .oz-studio header .oz-sign-action span { display: inline; }
+  .oz-studio .oz-ink-ops span { display: none; }
+  .oz-studio header .oz-accent svg:last-child { display: none; }
+}
+
+@media (max-width: 900px) {
+  .site-header:has(.site-nav) ~ main .oz-studio {
+    height: calc(100dvh - 132px - env(safe-area-inset-bottom));
+    min-height: 360px;
+  }
+}
+@container studio (max-width: 370px) {
+  .oz-studio footer :is(button,span) { font-size: 12px; padding-inline: 3px; min-width: 30px; }
+  .oz-studio .oz-title small { display: none; }
+}
+.oz-studio textarea::selection { background: #5293fc52; }

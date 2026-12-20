@@ -7,6 +7,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { toast } from 'sonner';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { renderDocument, detectKind, type RenderedPage } from '@/utils/documentLoader';
+import { place } from '@/components/documents/placement';
+import type { SignatureResult } from '@/utils/signatureDraw';
 import { SignatureModal } from '@/components/sign/SignatureModal';
 import { PlacedSignature, type PlacedSig } from '@/components/documents/PlacedSignature';
 import { exportToPdf, exportPageToImage, downloadBlob } from '@/utils/pdfExport';
@@ -68,8 +70,14 @@ export default function Documents() {
       const opened = await openSource(input);
       if (!opened.sheets.length) { opened.release?.(); throw Error('EMPTY'); }
       if (!preserveOriginal) { setOriginalFile(f); setSigs([]); }
+      else setSigs(sigs.map(sig => {
+        const old = pages[sig.pageNum - 1], next = opened.sheets[sig.pageNum - 1];
+        const sx = next.width / old.width, sy = next.height / old.height;
+        return { ...sig, x: sig.x*sx, y: sig.y*sy, w: sig.w*sx, h: sig.h*sy };
+      }));
       setFile(input); setPages(opened.sheets); setSource(opened);
-      setCurrentPage(1); setZoom(1); setRotation(0);
+      if (!preserveOriginal) setCurrentPage(1);
+      setZoom(1); setRotation(0);
     } catch (e) {
       toast.error(e instanceof Error && e.message === 'PAGE_SIZE' ? labels.area : txt ? w.invalid : l.importError);
     } finally { setLoading(false); }
@@ -107,45 +115,35 @@ export default function Documents() {
     return () => obs.disconnect();
   }, [pages]);
 
-  const onSignatureSave = (res: any) => {
+  const onSignatureSave = (res: SignatureResult | string) => {
     setSigModalOpen(false);
     const page = pages.find((p) => p.pageNum === currentPage) || pages[0];
-    if (!page) return;
-    const dataUrl: string = typeof res === 'string' ? res : res.dataUrl;
-    const natW: number = typeof res === 'object' && res.naturalWidth ? res.naturalWidth : 100;
-    const natH: number = typeof res === 'object' && res.naturalHeight ? res.naturalHeight : 35;
-    const aspect = natH / natW;
-    const w = page.width * 0.28;
-    const h = w * aspect;
-    const id = crypto.randomUUID();
-    setSigs((s) => [
-      ...s,
-      { id, pageNum: page.pageNum, x: (page.width - w) / 2, y: (page.height - h) / 2, w, h, rotation: 0, dataUrl },
-    ]);
-    setSelectedSig(id);
-    toast.success('Signature added — drag to position');
+    if (!page || typeof res === 'string') return;
+    const sig = place(res, page);
+    setSigs((s) => [...s, sig]);
+    setSelectedSig(sig.id);
   };
 
   const download = async (format: 'pdf' | 'png' | 'jpg') => {
-    if (!pages.length) return;
+    if (!file || !pages.length) return;
     setSaving(true);
     try {
       const base = file?.name?.replace(/\.[^.]+$/, '') || 'document';
       if (format === 'pdf') {
         if (file && detectKind(file) === 'pdf' && !sigs.length) await deliverFile(file, file.name);
         else {
-          const bytes = await exportToPdf(pages, sigs);
+          const bytes = await exportToPdf(file, pages, sigs);
           downloadBlob(bytes, `${base}-signed.pdf`, 'application/pdf');
         }
       } else {
         const mime = format === 'png' ? 'image/png' : 'image/jpeg';
         const page = pages.find((p) => p.pageNum === currentPage);
         if (!page) return;
-        const blob = await exportPageToImage(page, sigs, mime as any);
+        const blob = await exportPageToImage(page, sigs, mime);
         downloadBlob(blob, `${base}-p${currentPage}.${format}`, mime);
       }
       toast.success('Downloaded');
-    } catch (e: any) {
+    } catch (e) {
       console.error(e);
       toast.error('Failed to save');
     } finally { setSaving(false); }
@@ -160,7 +158,7 @@ export default function Documents() {
         {source ? (
           <Suspense fallback={<Loader2 className="m-auto animate-spin" />}>
             <Studio source={source} original={originalFile || source.file} language={i18n.language}
-              startPage={currentPage} onBack={reset} onPreview={preview}
+              startPage={currentPage} onBack={reset} initialSignatures={sigs}
               onSend={(edited) => navigate('/sign-builder', { state: { preparedFile: edited } })} />
           </Suspense>
         ) : editing ? (
@@ -223,7 +221,7 @@ export default function Documents() {
                   if (!sigs.length && /\.pdf$/i.test(file.name)) navigate('/sign-builder', { state: { preparedFile: file } });
                   else {
                     setSaving(true);
-                    try { const bytes = await exportToPdf(pages, sigs); navigate('/sign-builder', { state: { preparedFile: new File([new Uint8Array(bytes)], `${file.name.replace(/\.[^.]+$/, '')}.pdf`, { type: 'application/pdf' }) } }); }
+                    try { const bytes = await exportToPdf(file, pages, sigs); navigate('/sign-builder', { state: { preparedFile: new File([new Uint8Array(bytes)], `${file.name.replace(/\.[^.]+$/, '')}.pdf`, { type: 'application/pdf' }) } }); }
                     catch { toast.error(l.exportError); } finally { setSaving(false); }
                   }
                 }} className="shrink-0 gap-1" title={l.send} disabled={saving}>
@@ -400,7 +398,7 @@ function PageView({
         {sigs.map((s) => (
           <PlacedSignature
             key={s.id}
-            sig={s}
+            sig={s} page={page}
             dispScale={dispScale}
             selected={selectedSig === s.id}
             onSelect={() => onSelectSig(s.id)}

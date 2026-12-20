@@ -1,101 +1,181 @@
-import { Rnd } from 'react-rnd';
-import { X, RotateCw } from 'lucide-react';
-import { useState } from 'react';
-
-export interface PlacedSig {
-  id: string;
-  pageNum: number;
-  // in canvas-pixel space (natural)
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  rotation: number;
-  dataUrl: string; // PNG data url
-}
+import { type PointerEvent, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Maximize2, RotateCw, X } from 'lucide-react';
+import { signLabels } from '../sign/labels';
+import { constrain, type PlacedSig } from './placement';
+export type { PlacedSig } from './placement';
 
 interface Props {
   sig: PlacedSig;
-  dispScale: number; // display px per canvas px
+  dispScale: number;
+  page: { width: number; height: number };
   selected: boolean;
   onSelect: () => void;
   onChange: (s: PlacedSig) => void;
   onRemove: () => void;
+  disabled?: boolean;
 }
 
-export function PlacedSignature({ sig, dispScale, selected, onSelect, onChange, onRemove }: Props) {
-  const [rotating, setRotating] = useState(false);
-
-  const startRotate = (e: React.PointerEvent) => {
+export function PlacedSignature(
+  { sig, page, dispScale, selected, onSelect, onChange, onRemove, disabled }: Props,
+) {
+  const { i18n } = useTranslation();
+  const t = signLabels(i18n.language);
+  const [preview, setPreview] = useState<PlacedSig>();
+  const s = preview ?? sig;
+  const drag = useRef<
+    {
+      id: number;
+      x: number;
+      y: number;
+      angle: number;
+      cx: number;
+      cy: number;
+      action: string;
+      next?: PlacedSig;
+    }
+  >();
+  function start(e: PointerEvent<HTMLDivElement>) {
+    if (disabled || e.button !== 0 || !e.isPrimary) return;
+    e.preventDefault();
     e.stopPropagation();
-    const el = (e.currentTarget as HTMLElement).closest('.rnd-wrap') as HTMLElement;
-    if (!el) return;
-    setRotating(true);
-    const rect = el.getBoundingClientRect();
-    const cx = rect.left + rect.width / 2;
-    const cy = rect.top + rect.height / 2;
-    const startAngle = Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI);
-    const originRot = sig.rotation;
-    const move = (ev: PointerEvent) => {
-      const a = Math.atan2(ev.clientY - cy, ev.clientX - cx) * (180 / Math.PI);
-      onChange({ ...sig, rotation: originRot + (a - startAngle) });
+    const action = (e.target as Element).closest('[data-action]')?.getAttribute('data-action') || 'move';
+    if (action === 'remove') return;
+    e.currentTarget.focus({ preventScroll: true });
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const r = e.currentTarget.getBoundingClientRect();
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    drag.current = {
+      id: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      angle: Math.atan2(e.clientY - cy, e.clientX - cx),
+      cx,
+      cy,
+      action,
     };
-    const up = () => {
-      window.removeEventListener('pointermove', move);
-      window.removeEventListener('pointerup', up);
-      setRotating(false);
-    };
-    window.addEventListener('pointermove', move);
-    window.addEventListener('pointerup', up);
-  };
-
+    onSelect();
+  }
+  function move(e: PointerEvent<HTMLDivElement>) {
+    const d = drag.current;
+    if (!d || e.pointerId !== d.id) return;
+    const dx = (e.clientX - d.x) / dispScale, dy = (e.clientY - d.y) / dispScale;
+    if (!dx && !dy && !d.next) return;
+    let next = { ...sig, x: sig.x + dx, y: sig.y + dy };
+    if (d.action === 'rotate') {
+      const angle = sig.rotation + (Math.atan2(e.clientY - d.cy, e.clientX - d.cx) - d.angle) * 180 / Math.PI;
+      const snap = Math.round(angle / 90) * 90;
+      next = { ...sig, rotation: Math.abs(snap - angle) < 3 ? snap : angle };
+    }
+    if (d.action === 'resize') {
+      const angle = sig.rotation * Math.PI / 180;
+      const ux = sig.w * Math.cos(angle) - sig.h * Math.sin(angle),
+        uy = sig.w * Math.sin(angle) + sig.h * Math.cos(angle);
+      const factor = Math.max(
+        Math.min(1, 28 / dispScale / Math.max(sig.w, sig.h)),
+        1 + (dx * ux + dy * uy) / (ux * ux + uy * uy),
+      );
+      next = {
+        ...sig,
+        w: sig.w * factor,
+        h: sig.h * factor,
+        x: sig.x + (ux - sig.w) * (factor - 1) / 2,
+        y: sig.y + (uy - sig.h) * (factor - 1) / 2,
+      };
+    }
+    d.next = constrain(next, page);
+    setPreview(d.next);
+  }
+  function end(e: PointerEvent<HTMLDivElement>) {
+    if (drag.current?.id !== e.pointerId) return;
+    if (e.type === 'pointerup') {
+      move(e);
+      if (drag.current.next) onChange(drag.current.next);
+    }
+    drag.current = undefined;
+    setPreview(undefined);
+  }
   return (
-    <Rnd
-      className="rnd-wrap"
-      style={{ zIndex: selected ? 30 : 20 }}
-      size={{ width: sig.w * dispScale, height: sig.h * dispScale }}
-      position={{ x: sig.x * dispScale, y: sig.y * dispScale }}
-      lockAspectRatio={sig.h / sig.w}
-      bounds="parent"
-      onDragStart={onSelect}
-      onDragStop={(_, d) => onChange({ ...sig, x: d.x / dispScale, y: d.y / dispScale })}
-      onResizeStop={(_, __, ref, ___, pos) =>
-        onChange({
-          ...sig,
-          w: ref.offsetWidth / dispScale,
-          h: ref.offsetHeight / dispScale,
-          x: pos.x / dispScale,
-          y: pos.y / dispScale,
-        })
-      }
-      resizeHandleStyles={selected ? undefined : { bottomRight: { display: 'none' } }}
-      enableResizing={selected ? { bottomRight: true, bottomLeft: true, topLeft: true, topRight: true } : false}
+    <div
+      tabIndex={0}
+      aria-label={t.pen}
+      className='oz-ink'
+      data-selected={selected}
+      style={{
+        position: 'absolute',
+        left: s.x * dispScale,
+        top: s.y * dispScale,
+        width: s.w * dispScale,
+        height: s.h * dispScale,
+        transform: 'rotate(' + s.rotation + 'deg)',
+        zIndex: selected ? 6 : 4,
+        touchAction: 'none',
+        cursor: preview ? 'grabbing' : 'grab',
+        pointerEvents: disabled ? 'none' : 'auto',
+      }}
+      onPointerDown={start}
+      onPointerMove={move}
+      onPointerUp={end}
+      onPointerCancel={end}
+      onLostPointerCapture={end}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (disabled || e.target !== e.currentTarget) return;
+        if (e.key === 'Delete' || e.key === 'Backspace') {
+          e.preventDefault();
+          onRemove();
+          return;
+        }
+        if (e.key === 'Enter') {
+          onSelect();
+          return;
+        }
+        if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+        e.preventDefault();
+        onSelect();
+        const step = (e.shiftKey ? 10 : 1) / dispScale;
+        onChange(
+          constrain({
+            ...sig,
+            x: sig.x + (Number(e.key === 'ArrowRight') - Number(e.key === 'ArrowLeft')) * step,
+            y: sig.y + (Number(e.key === 'ArrowDown') - Number(e.key === 'ArrowUp')) * step,
+          }, page),
+        );
+      }}
     >
-      <div
-        onPointerDown={onSelect}
-        style={{ transform: `rotate(${sig.rotation}deg)`, transformOrigin: 'center' }}
-        className={`w-full h-full relative ${selected ? 'ring-2 ring-primary ring-offset-1' : 'hover:ring-1 hover:ring-primary/50'} rounded-sm transition`}
-      >
-        <img src={sig.dataUrl} alt="signature" className="w-full h-full object-contain pointer-events-none select-none" draggable={false} />
-        {selected && (
-          <>
-            <button
-              onPointerDown={(e) => e.stopPropagation()}
-              onClick={(e) => { e.stopPropagation(); onRemove(); }}
-              className="absolute -top-3 -right-3 w-7 h-7 rounded-full bg-destructive text-destructive-foreground flex items-center justify-center shadow-lg hover:scale-110 transition"
-            >
-              <X className="w-4 h-4" />
-            </button>
-            <div
-              onPointerDown={startRotate}
-              className="absolute left-1/2 -top-8 -translate-x-1/2 w-7 h-7 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-lg cursor-grab active:cursor-grabbing"
-              style={{ touchAction: 'none' }}
-            >
-              <RotateCw className="w-4 h-4" />
-            </div>
-          </>
-        )}
-      </div>
-    </Rnd>
+      <img
+        alt={t.pen}
+        src={s.dataUrl}
+        draggable={false}
+        className='block size-full select-none pointer-events-none'
+      />
+      {selected && (
+        <>
+          <button
+            title={t.rotate}
+            aria-label={t.rotate}
+            data-action='rotate'
+            onClick={(e) => {
+              if (!e.detail) onChange(constrain({ ...sig, rotation: sig.rotation + 15 }, page));
+            }}
+          >
+            <RotateCw />
+          </button>
+          <button title={t.remove} aria-label={t.remove} data-action='remove' onClick={onRemove}>
+            <X />
+          </button>
+          <button
+            title={t.resize}
+            aria-label={t.resize}
+            data-action='resize'
+            onClick={(e) => {
+              if (!e.detail) onChange(constrain({ ...sig, w: sig.w * 1.1, h: sig.h * 1.1 }, page));
+            }}
+          >
+            <Maximize2 />
+          </button>
+        </>
+      )}
+    </div>
   );
 }
