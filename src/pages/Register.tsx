@@ -6,6 +6,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { toast } from '@/hooks/use-toast';
 import { confirmRedemption, parseInvitation } from '@/utils/registrationInvite';
+import { minimumLetters, registrationPassword } from '@/utils/registrationPassword';
 import './Register.css';
 
 async function checkInvitation(code: string) {
@@ -32,6 +33,9 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const passwordInput = useRef<HTMLInputElement>(null);
+  const [showPasswordError, setShowPasswordError] = useState(false);
+  const strength = registrationPassword(password);
   const [visible, setVisible] = useState(false);
   const [profession, setProfession] = useState('');
   const [inviteCode, setInviteCode] = useState('');
@@ -65,8 +69,9 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
       setError(t('register.fillAll'));
       return;
     }
-    if (password.length < 6) {
-      setError(t('register.shortPassword'));
+    if (!strength.valid) {
+      setShowPasswordError(true);
+      passwordInput.current?.focus();
       return;
     }
 
@@ -119,6 +124,20 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
 
   const unavailable = fromLink && (status === 'invalid' || status === 'offline');
   const passwordToggle = visible ? text('Скрыть пароль', 'Құпия сөзді жасыру', 'Hide password') : text('Показать пароль', 'Құпия сөзді көрсету', 'Show password');
+  const minimum = text(`Минимум ${minimumLetters} букв`, `Кемінде ${minimumLetters} әріп`, `At least ${minimumLetters} letters`);
+  const strengthLabel = !strength.valid
+    ? minimum + (password ? ` · ${strength.count}/${minimumLetters}` : '')
+    : [
+      '', text('Слабый пароль', 'Әлсіз құпия сөз', 'Weak password'),
+      text('Средняя надёжность', 'Сенімділігі орташа', 'Fair password'),
+      text('Надёжный пароль', 'Сенімді құпия сөз', 'Strong password'),
+      text('Очень надёжный пароль', 'Өте сенімді құпия сөз', 'Very strong password'),
+    ][strength.level];
+  const passwordTip = showPasswordError && !strength.valid
+    ? text('Введите хотя бы 6 букв. Цифры и знаки не считаются буквами.', 'Кемінде 6 әріп енгізіңіз. Сан мен таңба әріпке жатпайды.', 'Enter at least 6 letters. Numbers and symbols do not count as letters.')
+    : strength.predictable
+      ? text('Такой пароль легко угадать. Попробуйте сочетание разных слов.', 'Бұл құпия сөзді табу оңай. Бірнеше түрлі сөзді біріктіріп көріңіз.', 'This is easy to guess. Try combining unrelated words.')
+      : text('Можно начать с заглавной буквы, а в конце добавить цифры и символ, например @.', 'Бас әріптен бастап, соңына сандар мен @ сияқты таңба қосуға болады.', 'You can start with a capital letter and add numbers and a symbol like @ at the end.');
   return (
     <main className="oz-register">
       <section className="oz-signup" aria-labelledby="signup-title">
@@ -165,8 +184,23 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
                 <div>
                   <label htmlFor="new-password">{t('register.password')}</label>
                   <div className="oz-field"><LockKeyhole />
-                    <input name="password" id="new-password" type={visible ? 'text' : 'password'} autoComplete="new-password" required minLength={6} placeholder={t('register.passwordPlaceholder')} value={password} onChange={e => setPassword(e.target.value)} disabled={busy} />
-                    <button type="button" aria-label={passwordToggle} title={passwordToggle} onClick={() => setVisible(v => !v)}>{visible ? <EyeOff /> : <Eye />}</button>
+                    <input
+                      ref={passwordInput} name="password" id="new-password" type={visible ? 'text' : 'password'}
+                      autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} required
+                      aria-describedby="password-guide" aria-invalid={showPasswordError && !strength.valid}
+                      placeholder={text('Придумайте пароль', 'Құпия сөз ойлап табыңыз', 'Choose a password')}
+                      value={password} onChange={e => { setPassword(e.target.value); setShowPasswordError(false); }} disabled={busy}
+                    />
+                    <button type="button" aria-label={passwordToggle} title={passwordToggle} aria-controls="new-password" onClick={() => setVisible(v => !v)}>{visible ? <EyeOff /> : <Eye />}</button>
+                  </div>
+                  <div className="oz-password-guide" id="password-guide" data-level={strength.level}>
+                    <div className="oz-strength-line" role="status" aria-atomic="true">
+                      <span className="oz-strength-bars" aria-hidden="true">
+                        {[1, 2, 3, 4].map(n => <span key={n} data-filled={strength.level >= n} />)}
+                      </span>
+                      <span>{strength.level >= 3 && <ShieldCheck aria-hidden="true" />}{strengthLabel}</span>
+                    </div>
+                    <small role={showPasswordError && !strength.valid ? 'alert' : undefined}>{passwordTip}</small>
                   </div>
                 </div>
                 <fieldset disabled={busy}>
