@@ -147,6 +147,10 @@ export function applyWordLayout(root: HTMLElement, xml: XMLDocument, definitions
   // A manual page break may split a paragraph in two. Never transfer a later
   // paragraph's settings to the wrong text run in such a document.
   if (paragraphs.length === sourceParagraphs.length) {
-    paragraphs.forEach((p, i) => paragraphStyle(p, sourceParagraphs[i], styles));
+    paragraphs.forEach((p, i) => {
+      p.dataset.ozParagraph = String(i);
+      if (sourceParagraphs[i].getElementsByTagNameNS(W, 'sectPr').length) p.dataset.ozSection = 'true';
+      paragraphStyle(p, sourceParagraphs[i], styles);
+    });
   }
 }

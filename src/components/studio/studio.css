@@ -169,11 +169,17 @@
 /* Word's native flow and free annotations share the same page coordinates. */
 .oz-word-viewport { position: absolute; inset: 0; overflow: hidden; color: #000; color-scheme: light; }
 .oz-word { transform-origin: left top; }
-.oz-word [data-oz-run] { cursor: text; outline: none; caret-color: #1d4ed8; }
-.oz-word [data-oz-run]:hover { background-color: #4285f510; }
-.oz-word [data-oz-run][data-active] { background-color: #4285f518; outline: 1px solid #3571ec88; }
-.oz-word [data-oz-run][data-active]:empty::after { content: '\200b'; }
-.oz-word [data-oz-run]::selection { background: #4285f550; }
+.oz-word section[contenteditable] { outline: none; caret-color: #195cd4; cursor: text; }
+.oz-word section[contenteditable] ::selection { background: #4285f556; }
+.oz-word section[contenteditable] p { cursor: text; }
+.oz-word-tools { display: flex; align-items: center; gap: 3px; flex: none; }
+.oz-word-tools select:first-of-type { width: 158px; }
+.oz-word-tools select:nth-of-type(2) { width: 66px; }
+.oz-word-tools button[aria-pressed=true] { border-color: #4084ee55; }
+@container studio (max-width: 680px) {
+  .oz-word-tools select:first-of-type { width: 119px; }
+  .oz-word-tools button:has(>svg:only-child) { min-width: 33px; padding-inline: 5px; }
+}
 .oz-word-viewport + canvas { position: absolute; inset: 0; pointer-events: none; }
-.oz-format .oz-word-grip { touch-action: none; cursor: grab; }
-.oz-format .oz-word-grip:active { cursor: grabbing; }
+.oz-word-tools .oz-word-grip { touch-action: none; cursor: grab; }
+.oz-word-tools .oz-word-grip:active { cursor: grabbing; }

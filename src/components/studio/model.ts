@@ -1,6 +1,9 @@
 import type { RenderedPage } from '@/utils/documentLoader';
 
-export type Target = { file: string; index: number; start: number; length: number };
+export type Target = { file: string; index: number; start: number; length: number; emptyParagraph?: boolean };
+export type Ink = Partial<Pick<Line, 'font' | 'size' | 'color' | 'bold' | 'italic' | 'underline'>>;
+export type Alignment = 'left' | 'center' | 'right' | 'justify';
+export type Piece = { text: string; style: Ink };
 export interface Line {
   id: string;
   text: string;
@@ -9,6 +12,13 @@ export interface Line {
   kind: 'pdf' | 'word' | 'cell' | 'scan' | 'new';
   target?: Target;
   paper?: string;
+  // Extra information used only for native Word runs.
+  block?: number;
+  joinable?: boolean;
+  joined?: boolean;
+  underline?: boolean;
+  align?: Alignment;
+  pieces?: Piece[];
   // Optional tight ink bounds for OCR and formatted cells.
   bounds?: [number, number, number, number];
 }
