@@ -53,6 +53,28 @@
 .oz-signup :is(form, .oz-invite-status) svg { width: 18px; height: 18px; flex: none; }
 .oz-signup .oz-field button { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; }
 .oz-signup .oz-field button:hover { color: var(--blue); }
+.oz-password-guide { --strength: var(--note); margin-top: 9px; }
+.oz-password-guide[data-level="1"] { --strength: #c13b3e; }
+.oz-password-guide[data-level="2"] { --strength: #995409; }
+.oz-password-guide[data-level="3"] { --strength: #07775f; }
+.oz-password-guide[data-level="4"] { --strength: #087345; }
+.dark .oz-password-guide[data-level="1"] { --strength: #ff959c; }
+.dark .oz-password-guide[data-level="2"] { --strength: #ffc477; }
+.dark .oz-password-guide[data-level="3"] { --strength: #66e3c0; }
+.dark .oz-password-guide[data-level="4"] { --strength: #77eeaa; }
+.oz-strength-line, .oz-strength-line > span { display: flex; align-items: center; }
+.oz-strength-line { gap: 12px; color: var(--strength); font-size: .79rem; font-weight: 650; line-height: 1.5; }
+.oz-strength-line > span { gap: 5px; font-variant-numeric: tabular-nums; }
+.oz-strength-line .oz-strength-bars { flex: 1; min-width: 62px; gap: 4px; }
+.oz-strength-bars span { height: 5px; flex: 1; border-radius: 4px; background: hsl(var(--input)); }
+.oz-strength-bars span[data-filled="true"] { background: var(--strength); }
+.oz-signup .oz-strength-line svg { width: 15px; height: 15px; }
+.oz-password-guide small { display: block; margin-top: 4px; font-size: .8rem; line-height: 1.45; color: var(--note); }
+.oz-password-guide small[role="alert"] { color: var(--strength); }
+.oz-signup .oz-field:has(input[aria-invalid="true"]) { border-color: #e95e66; }
+@media (prefers-reduced-motion: no-preference) {
+  .oz-strength-bars span { transition: background-color .18s ease; }
+}
 .oz-professions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .oz-signup .oz-professions label { position: relative; justify-content: center; cursor: pointer; padding-inline: 4px; color: var(--ink); }
 .oz-professions input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
