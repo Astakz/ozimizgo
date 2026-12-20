@@ -1,5 +1,5 @@
 // Universal document loader: converts uploaded file into an array of rendered pages (canvas + natural size).
-// Supports: PDF, JPG/JPEG/PNG, DOCX (mammoth → HTML → canvas), XLSX (SheetJS → HTML → canvas).
+// Supports: PDF, JPG/JPEG/PNG, DOCX (docx-preview), XLSX (SheetJS → HTML → canvas).
 import { loadPdf, pdfjsLib } from './pdfjsLoader';
 import 'pdfjs-dist/web/pdf_viewer.css';
 import html2canvas from 'html2canvas';
@@ -49,7 +49,7 @@ async function renderPdf(file: File): Promise<RenderedPage[]> {
     canvas.height = vp.height;
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Canvas unavailable');
-    await page.render({ canvas, canvasContext: ctx, viewport: vp } as any).promise;
+    await page.render({ canvas, canvasContext: ctx, viewport: vp }).promise;
     const layer = document.createElement('div');
     layer.className = 'textLayer';
     layer.style.setProperty('--total-scale-factor', String(vp.scale));
@@ -78,8 +78,8 @@ async function renderImage(file: File): Promise<RenderedPage[]> {
 }
 
 // DOCX layout engine: retain entire native pages, including headers/footers.
-// Canvas copies are only for existing thumbnails/signature export, not for display or text editing.
-async function renderDocx(file: File): Promise<RenderedPage[]> {
+// Apply layout fixes before cloning so editing, signing and export agree.
+export async function renderDocx(file: File, prepare?: (root: HTMLElement) => void): Promise<RenderedPage[]> {
   const { renderAsync } = await import('docx-preview');
   const holder = document.createElement('div');
   holder.style.cssText = 'position:absolute;left:-100000px;top:0;';
@@ -92,6 +92,7 @@ async function renderDocx(file: File): Promise<RenderedPage[]> {
       renderFooters: true, renderFootnotes: true, renderEndnotes: true, useBase64URL: true,
       renderAltChunks: false,
     });
+    prepare?.(holder);
     await document.fonts.ready;
     await Promise.all(Array.from(holder.querySelectorAll('img')).map(img => img.decode().catch(() => undefined)));
     const styles = Array.from(holder.querySelectorAll('style'));
