@@ -38,8 +38,8 @@
 .oz-other svg, .oz-local svg { width: 17px; height: 17px; flex-shrink: 0; }
 .oz-welcome .oz-local { font-size: 13px; margin: 19px 0 0; }
 .oz-studio { display: flex; flex-direction: column; height: calc(100dvh - 76px); min-height: 510px; width: 100%; min-width: 0; background: var(--surface); }
-.oz-studio :is(header,footer,.oz-actions,.oz-studio-note) { flex: none; display: flex; align-items: center; min-width: 0; gap: 6px; background: var(--surface); padding: 9px 18px; border-bottom: 1px solid var(--rule); }
-.oz-studio header { position: relative; z-index: 12; }
+.oz-studio > :is(header,footer,.oz-actions,.oz-studio-note) { flex: none; display: flex; align-items: center; min-width: 0; gap: 6px; background: var(--surface); padding: 9px 18px; border-bottom: 1px solid var(--rule); }
+.oz-studio > header { position: relative; z-index: 12; }
 .oz-studio .oz-title { flex: 1; min-width: 0; margin-right: 8px; }
 .oz-title strong, .oz-title small { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .oz-title strong { font-size: 15px; }
@@ -48,7 +48,7 @@
   background: transparent; border: 1px solid transparent; border-radius: 9px; display: inline-flex; align-items: center; justify-content: center;
   font-size: 13px; font-weight: 650; gap: 8px; min-height: 36px; min-width: 36px; padding: 0 10px; flex-shrink: 0; white-space: nowrap; cursor: pointer; color: inherit;
 }
-.oz-studio svg { height: 17px; width: 17px; flex-shrink: 0; }
+.oz-studio svg:not(.oz-word svg) { height: 17px; width: 17px; flex-shrink: 0; }
 .oz-studio button:has(>svg:only-child) { padding-inline: 7px; }
 .oz-studio button:hover:not(:disabled), .oz-studio button[aria-pressed="true"] { color: #2458d1; background: var(--tint); }
 .dark .oz-studio button:is(:hover,[aria-pressed="true"]) { color: #b7d2ff; }
@@ -78,7 +78,7 @@
 .oz-line textarea { display: block; box-sizing: border-box; margin: 0; resize: none; padding: 0; text-indent: 0; border: 0; border-radius: 0; background: transparent; min-height: 0; max-width: none; outline: 0; overflow: hidden; transform-origin: left top; line-height: 1.22; letter-spacing: normal; caret-color: #1e64ff; }
 .oz-studio .oz-line .oz-grip { position: absolute; padding: 0; left: -3px; bottom: calc(100% + 3px); color: white; background: #225ce2; touch-action: none; cursor: grab; min-height: 29px; min-width: 33px; border-radius: 8px 8px 0 0; }
 .oz-studio .oz-grip:active { cursor: grabbing; }
-.oz-studio footer { justify-content: center; border-top: 1px solid var(--rule); font-size: 13px; font-variant-numeric: tabular-nums; padding-block: 6px; }
+.oz-studio > footer { justify-content: center; border-top: 1px solid var(--rule); font-size: 13px; font-variant-numeric: tabular-nums; padding-block: 6px; }
 .oz-dismiss { position: fixed; inset: 0; }
 .oz-download { position: absolute; top: 93%; right: 12px; z-index: 5; width: min(294px,calc(100vw - 24px)); display: grid; padding: 9px; background: var(--surface); border: 1px solid var(--rule); border-radius: 15px; box-shadow: 0 8px 30px #10244124; }
 .oz-download button { justify-content: start; }
@@ -88,7 +88,7 @@
   .oz-studio button { min-height: 40px; }
   .oz-studio .oz-title { margin-right: 0; }
   .oz-title strong { font-size: 13px; }
-  .oz-studio header .oz-accent { padding-inline: 8px; }
+  .oz-studio > header .oz-accent { padding-inline: 8px; }
   .oz-welcome p { font-size: 14px; }
   .oz-drop-card label { min-height: 250px; }
   .oz-drop-card strong { font-size: 18px; }
@@ -109,17 +109,17 @@
 
 .oz-studio { container: studio / inline-size; }
 @container studio (max-width: 940px) {
-  .oz-studio header button span { display: none; }
-  .oz-studio header button { gap: 2px; padding-inline: 8px; }
+  .oz-studio > header button span { display: none; }
+  .oz-studio > header button { gap: 2px; padding-inline: 8px; }
   .oz-studio aside { width: 106px; }
 }
 @container studio (max-width: 680px) {
   .oz-studio aside { display: none; }
-  .oz-studio :is(header,footer,.oz-actions) { gap: 3px; padding: 6px 7px; }
+  .oz-studio > :is(header,footer,.oz-actions) { gap: 3px; padding: 6px 7px; }
   .oz-studio .oz-studio-note { padding: 6px 11px; font-size: 11.5px; }
   .oz-centre { padding: 32px 10px 48px; }
-  .oz-studio header button { padding-inline: 5px; }
-  .oz-studio header .oz-accent { padding-inline: 8px; }
+  .oz-studio > header button { padding-inline: 5px; }
+  .oz-studio > header .oz-accent { padding-inline: 8px; }
 }
 
 /* Controls are outside the printable surface and never enter the PDF. */
@@ -149,9 +149,9 @@
 .oz-studio aside button { position: relative; }
 .oz-studio aside button:has(.oz-signed-mark) { padding-bottom: 10px; }
 @container studio (max-width: 680px) {
-  .oz-studio header .oz-sign-action span { display: inline; }
+  .oz-studio > header .oz-sign-action span { display: inline; }
   .oz-studio .oz-ink-ops span { display: none; }
-  .oz-studio header .oz-accent svg:last-child { display: none; }
+  .oz-studio > header .oz-accent svg:last-child { display: none; }
 }
 
 @media (max-width: 900px) {
@@ -161,7 +161,19 @@
   }
 }
 @container studio (max-width: 370px) {
-  .oz-studio footer :is(button,span) { font-size: 12px; padding-inline: 3px; min-width: 30px; }
+  .oz-studio > footer :is(button,span) { font-size: 12px; padding-inline: 3px; min-width: 30px; }
   .oz-studio .oz-title small { display: none; }
 }
 .oz-studio textarea::selection { background: #5293fc52; }
+
+/* Word's native flow and free annotations share the same page coordinates. */
+.oz-word-viewport { position: absolute; inset: 0; overflow: hidden; color: #000; color-scheme: light; }
+.oz-word { transform-origin: left top; }
+.oz-word [data-oz-run] { cursor: text; outline: none; caret-color: #1d4ed8; }
+.oz-word [data-oz-run]:hover { background-color: #4285f510; }
+.oz-word [data-oz-run][data-active] { background-color: #4285f518; outline: 1px solid #3571ec88; }
+.oz-word [data-oz-run][data-active]:empty::after { content: '\200b'; }
+.oz-word [data-oz-run]::selection { background: #4285f550; }
+.oz-word-viewport + canvas { position: absolute; inset: 0; pointer-events: none; }
+.oz-format .oz-word-grip { touch-action: none; cursor: grab; }
+.oz-format .oz-word-grip:active { cursor: grabbing; }
