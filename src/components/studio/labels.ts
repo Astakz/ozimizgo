@@ -1,5 +1,6 @@
 const ru = {
-  title: 'Откройте документ', lead: 'Измените текст на странице, сохраните копию или отправьте её на подпись.',
+  missing: 'У некоторых формул нет сохранённого результата. Вместо него стоит прочерк. Пересчитайте и сохраните файл в Excel перед подписанием.',
+  title: 'Редактируйте и подписывайте', lead: 'Измените текст, добавьте подпись и скачайте копию документа.',
   drop: 'Перетащите файл сюда', browse: 'Выбрать файл', limit: 'До 25 МБ', private: 'Файл открывается в браузере. Оригинал остаётся без изменений.',
   preview: 'Просмотр', tools: 'Инструменты', compare: 'Показать оригинал', return: 'К правкам', fit: 'По ширине',
   hint: 'Нажмите на текст и поставьте курсор между буквами. Потяните за значок со стрелками, чтобы переместить строку.',
@@ -13,7 +14,8 @@ const ru = {
   next: 'Следующий фрагмент', prev: 'Предыдущий фрагмент', empty: 'Страница без доступного текста', current: 'Текущая страница',
 };
 const kk: typeof ru = {
-  title: 'Құжатты ашыңыз', lead: 'Мәтінді беттің өзінде түзетіңіз, көшірмесін сақтаңыз немесе қол қоюға жіберіңіз.',
+  missing: 'Кей формулалардың нәтижесі сақталмаған. Олардың орнында сызықша тұр. Қол қою алдында Excel-де қайта есептеп, сақтаңыз.',
+  title: 'Құжатты өңдеп, қол қойыңыз', lead: 'Мәтінді түзетіп, қол қойыңыз да, құжаттың көшірмесін жүктеп алыңыз.',
   drop: 'Файлды осында сүйреңіз', browse: 'Файл таңдау', limit: '25 МБ дейін', private: 'Файл браузерде ашылады. Түпнұсқа өзгеріссіз қалады.',
   preview: 'Қарау', tools: 'Құралдар', compare: 'Түпнұсқаны көру', return: 'Өңдеуге оралу', fit: 'Еніне сыйғызу',
   hint: 'Мәтінді басып, курсорды әріптердің арасына қойыңыз. Жолды жылжыту үшін көрсеткілерден сүйреңіз.',
@@ -27,7 +29,8 @@ const kk: typeof ru = {
   next: 'Келесі үзінді', prev: 'Алдыңғы үзінді', empty: 'Бұл бетте оқылатын мәтін жоқ', current: 'Ағымдағы бет',
 };
 const en: typeof ru = {
-  title: 'Open a document', lead: 'Edit text on the page, save a copy or send it for signature.',
+  missing: 'Dashes mark formulas with no saved result. Recalculate and save the file in Excel before signing.',
+  title: 'Edit and sign documents', lead: 'Edit the text, add your signature and download a copy.',
   drop: 'Drop your file here', browse: 'Choose file', limit: 'Up to 25 MB', private: 'Files open in your browser. The original stays unchanged.',
   preview: 'Preview', tools: 'Tools', compare: 'Show original', return: 'Back to edits', fit: 'Fit width',
   hint: 'Click between letters to edit. Drag the arrow handle to move the line.',

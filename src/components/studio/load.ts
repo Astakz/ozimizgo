@@ -65,6 +65,15 @@ async function pdfSource(file: File): Promise<Source> {
         return blank;
       };
       sheets.push({ canvas, width: canvas.width, height: canvas.height, pageNum: n, units, lines, ops,
+        async detail(width, signal) {
+          const ratio = Math.min(width / basic.width, Math.sqrt(14e6 / (basic.width * basic.height)));
+          const view = page.getViewport({ scale: ratio });
+          const target = makeCanvas(view.width, view.height);
+          const render = page.render({ canvas: target, canvasContext: target.getContext('2d')!, viewport: view });
+          signal.addEventListener('abort', () => render.cancel(), { once: true });
+          await render.promise;
+          return target;
+        },
         background: () => clean ??= withoutGlyphs().catch(e => { clean = undefined; throw e; }) });
     }
     return { sheets, release, file };

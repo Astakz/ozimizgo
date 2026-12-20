@@ -16,7 +16,9 @@ export interface Sheet extends RenderedPage {
   lines: Line[];
   units: number; // canvas pixels per typographic point
   label?: string;
+  missingFormula?: boolean;
   ops?: string[];
+  detail?: (width: number, signal: AbortSignal) => Promise<HTMLCanvasElement>;
   background?: () => Promise<HTMLCanvasElement>;
 }
 export interface Source {

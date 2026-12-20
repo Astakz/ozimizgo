@@ -1,14 +1,22 @@
 import { PDFArray, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+import CompatWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?worker';
 import { pdfjsLib } from '@/utils/pdfjsLoader';
 import { makeCanvas, type Change, type Sheet } from './model';
 import { compact, textRanges } from './streams';
 
 export function openPdf(data: ArrayBuffer | Uint8Array) {
   const assets = typeof window === 'undefined' ? '' : new URL('/lib/oz-pdf/', window.location.origin).href;
-  return pdfjsLib.getDocument({ data, ...(assets && {
+  // Legacy workers include the embedded-font polyfills needed on mobile WebViews.
+  const port = 'sumPrecise' in Math ? undefined : new CompatWorker();
+  const worker = port ? pdfjsLib.PDFWorker.create({ port }) : undefined;
+  const task = pdfjsLib.getDocument({ data, worker, ...(assets && {
     standardFontDataUrl: assets + 'standard_fonts/', cMapUrl: assets + 'cmaps/',
     cMapPacked: true, wasmUrl: assets + 'wasm/', iccUrl: assets + 'iccs/',
   }) });
+  return { promise: task.promise, async destroy() {
+    try { await task.destroy(); }
+    finally { worker?.destroy(); port?.terminate(); }
+  } };
 }
 
 function selectedOps(sheet: Sheet, edits: Change[]) {
@@ -28,8 +36,6 @@ function selectedOps(sheet: Sheet, edits: Change[]) {
 // operators. Validate the resulting rendering before accepting the rewrite.
 export async function nativeBase(source: PDFDocument, sheet: Sheet, edits: Change[], expected: HTMLCanvasElement) {
   const page = source.getPage(sheet.pageNum - 1);
-  const crop = page.getCropBox();
-  if (page.getRotation().angle || crop.x || crop.y || crop.width !== page.getWidth() || crop.height !== page.getHeight()) return false;
   if (edits.every(c => !c.before)) return true;
   if (edits.some(c => c.before && c.before.kind !== 'pdf')) return false;
   try {
