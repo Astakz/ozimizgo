@@ -5,14 +5,15 @@ import { useTranslation } from 'react-i18next';
 import { supabase } from '@/integrations/supabase/client';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { toast } from '@/hooks/use-toast';
-import { parseInvitation } from '@/utils/registrationInvite';
+import { confirmRedemption, parseInvitation } from '@/utils/registrationInvite';
 import './Register.css';
 
 async function checkInvitation(code: string) {
   if (!code) return false;
   const { data, error } = await supabase.rpc('validate_invite_code', { invite_code_value: code });
   if (error) throw error;
-  return data === true;
+  if (typeof data !== 'boolean') throw Error('Invalid invitation response');
+  return data;
 }
 
 type Status = 'checking' | 'valid' | 'invalid' | 'offline';
@@ -72,10 +73,8 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
     setError('');
     pending.current = true;
     setBusy(true);
-    try {
+    const createAccount = async () => {
       if (!await checkInvitation(code)) return invalid();
-      // The invitation is claimed by the auth.users trigger, in the same
-      // transaction as the profile. Viewing a link never consumes it.
       const { data, error: signUpError } = await supabase.auth.signUp({
         email: email.trim(), password,
         options: { data: { name: name.trim(), invite_code: code, profession } },
@@ -89,14 +88,27 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
         }
         return;
       }
-      // Keep the legacy code path compatible while older backends are being
-      // updated. With the transaction trigger this is an idempotent acknowledgement.
-      if (!fromLink && data.session) {
-        await supabase.rpc('use_invite_code', { invite_code_value: code, used_by_user_id: data.user.id });
+      const userId = data.user.id;
+      const confirmed = await confirmRedemption(async () => {
+        const { error } = await supabase.rpc('use_invite_code', { invite_code_value: code, used_by_user_id: userId });
+        if (error) throw error;
+      }, () => checkInvitation(code));
+      if (!confirmed) {
+        toast({ title: t('register.success'), variant: 'destructive', description: text(
+          'Аккаунт создан, но не удалось подтвердить использование приглашения. Сообщите администратору.',
+          'Аккаунт ашылды, бірақ шақырудың қолданылғанын растау мүмкін болмады. Әкімшіге хабарлаңыз.',
+          'Your account was created, but we could not confirm redemption. Please contact the administrator.',
+        ) });
+      } else {
+        toast({ title: t('register.success'), description: data.session ? t('register.successDesc') :
+          text('Подтвердите почту по ссылке в письме.', 'Поштаңызға келген сілтеме арқылы тіркелуді растаңыз.', 'Check your email to confirm your account.') });
       }
-      toast({ title: t('register.success'), description: data.session ? t('register.successDesc') :
-        text('Подтвердите почту по ссылке в письме.', 'Поштаңызға келген сілтеме арқылы тіркелуді растаңыз.', 'Check your email to confirm your account.') });
       navigate(data.session ? '/' : '/login', { replace: true });
+    };
+    try {
+      // Recheck inside the lock so two tabs in one browser cannot submit together.
+      if (navigator.locks?.request) await navigator.locks.request('ozimizgo-registration', createAccount);
+      else await createAccount();
     } catch {
       setError(t('common.tryLater'));
     } finally {

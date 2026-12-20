@@ -21,3 +21,23 @@ export function parseInvitation(hash: string): string | null {
   if (!values.length) return null;
   return values.length === 1 && isLinkInvite(values[0]) ? values[0] : '';
 }
+
+// The existing RPC updates only unused rows. On the newer server the
+// signup trigger has already claimed the row, even if confirmation is pending.
+// Retry only the acknowledgement, never account creation.
+export async function confirmRedemption(claim: () => Promise<void>, isAvailable: () => Promise<boolean>) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise(resolve => setTimeout(resolve, 250 * attempt));
+    try {
+      await claim();
+    } catch {
+      // The write may have succeeded even if the response was lost.
+    }
+    try {
+      if (await isAvailable() === false) return true;
+    } catch {
+      // A network failure is not proof that the invitation was consumed.
+    }
+  }
+  return false;
+}
