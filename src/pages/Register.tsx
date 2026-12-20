@@ -100,12 +100,14 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
       setError(t('register.fillAll'));
       return;
     }
-    if (passwordProblem || !strength.valid) {
-      if (!passwordProblem) setPasswordProblem('minimum');
+    // The local meter is advisory. A previous server error must not disable retries.
+    if (!strength.valid) {
+      setPasswordProblem('minimum');
       passwordInput.current?.focus();
       return;
     }
 
+    setPasswordProblem(null);
     setError('');
     pending.current = true;
     setBusy(true);
@@ -185,8 +187,12 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
     }
     if (suggestion === 'manual') return text('Скопируйте выделенный пароль вручную.', 'Белгіленген құпия сөзді қолмен көшіріңіз.', 'Copy the selected password manually.');
     if (suggestion) return text('Сохраните пароль перед регистрацией.', 'Тіркелмес бұрын құпия сөзді сақтап алыңыз.', 'Save your password before signing up.');
-    if (strength.predictable) return text('Этот пароль легко угадать. Попробуйте несколько несвязанных слов.', 'Бұл құпия сөзді табу оңай. Бір-біріне қатысы жоқ бірнеше сөзді біріктіріп көріңіз.', 'This is easy to guess. Try combining unrelated words.');
-    return text('Можно начать с заглавной буквы, а в конце добавить цифры и символ, например @.', 'Бас әріптен бастап, соңына сандар мен @ сияқты таңба қосуға болады.', 'You can start with a capital letter and add numbers and a symbol like @ at the end.');
+    if (strength.valid && level === 1) return text(
+      'Букв достаточно. Оценка надёжности — только подсказка.',
+      'Әріп саны жеткілікті. Бұл тек ескерту.',
+      'You have enough letters. The strength rating is only a guide.',
+    );
+    return text('Заглавные буквы, цифры и знаки вроде @ необязательны.', 'Бас әріп, сан және @ сияқты таңбалар міндетті емес.', 'Capital letters, numbers and symbols like @ are optional.');
   }
   return (
     <main className="oz-register">
