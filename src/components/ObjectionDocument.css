@@ -158,89 +158,106 @@
 .objection-result__paper :is(h1, h2) { font-family: inherit; }
 .objection-result__paper img:not([aria-hidden]) { max-width: calc(100% - 8px); object-fit: contain; }
 
-/* SignaturePad is shared with the AI chat. Keep these rules inside the objection. */
-.objection-sign .signature-pad {
+/* The drawing surface belongs only to the objection form. */
+.objection-pen {
   display: grid;
-  gap: 12px;
-  border: none;
-  box-shadow: none;
-  border-radius: 0;
+  gap: 10px;
   color: var(--ink);
-  background: transparent;
-  overflow: visible;
+  container-type: inline-size;
 }
-.objection-sign .signature-pad__head,
-.objection-sign .signature-pad__inset,
-.objection-sign .signature-pad__body {
-  padding: 0;
-  background: none;
+.objection-pen :is(h3, button, .objection-pen__head, .objection-pen__tools, .objection-pen__tools > div) {
+  display: flex;
+  align-items: center;
 }
-.objection-sign .signature-pad__head > div { min-height: 44px; gap: 6px; }
-.objection-sign .signature-pad__title { color: var(--ink); }
-.objection-sign .signature-pad__title > div:first-child {
-  background: #e1f8f0;
-  border-radius: 10px;
-  padding: 8px;
-}
-.objection-sign .signature-pad__title svg { color: #007e65; width: 19px; height: 19px; }
-.dark .objection-sign .signature-pad__title > div:first-child { background: #052c25; }
-.dark .objection-sign .signature-pad__title svg { color: #56e1bd; }
-.objection-sign .signature-pad__title h3 {
-  font-size: .99rem;
+.objection-pen__head, .objection-pen__tools { justify-content: space-between; gap: 4px; }
+.objection-pen h3 {
+  gap: 9px;
+  font-size: .98rem;
   letter-spacing: -.018em;
-  line-height: 1.25;
-  font-weight: 780;
+  font-weight: 750;
 }
-.objection-sign .signature-pad__title p,
-.objection-sign .signature-pad__tip,
-.objection-sign .signature-pad__status { display: none; }
-.objection-sign .signature-pad__clear {
-  min-height: 44px;
-  padding: 0 5px;
+.objection-pen h3 svg {
+  box-sizing: content-box;
+  flex: none;
+  color: #00785e;
+  background: #e1f8f0;
+  padding: 8px;
   border-radius: 10px;
-  color: var(--blue);
-  gap: 5px;
 }
-.objection-sign .signature-pad__clear:hover { background: var(--ice); color: var(--blue); }
-.objection-sign .signature-pad__clear svg { margin: 0; }
-.objection-sign .signature-pad__clear span { display: inline; font-size: .82rem; font-weight: 700; }
-
-/* The existing canvas measures its parent and draws at 140 CSS pixels.
-   An inset outline keeps the border outside that coordinate calculation. */
-.objection-sign .signature-pad__sheet {
-  width: 100%;
-  height: 140px;
-  border: 0;
+.dark .objection-pen h3 svg { color: #56e1bd; background: #052c25; }
+.objection-pen button {
+  justify-content: center;
+  min-height: 38px;
+  border-radius: 9px;
+  color: var(--ink);
+  touch-action: manipulation;
+}
+.objection-pen button:disabled { opacity: .36; cursor: default; }
+.objection-pen button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.objection-pen button:enabled:hover,
+.objection-pen__sizes button[aria-pressed="true"] { color: var(--blue); background: var(--ice); }
+.objection-pen__head button { padding: 0 4px; gap: 5px; font-size: .82rem; font-weight: 650; color: var(--blue); }
+.objection-pen__sheet {
+  position: relative;
+  overflow: hidden;
   border-radius: 13px;
   background: #fff;
-  outline: 1.5px dashed #93b5f2;
-  outline-offset: -2px;
-  overflow: hidden;
+  box-shadow: inset 0 0 0 1px #afc5e6;
 }
-.objection-sign .signature-pad__sheet:hover { outline-color: #235fe6; }
-.objection-sign .signature-pad__sheet canvas {
+.objection-pen__sheet::before {
+  content: "";
+  position: absolute;
+  bottom: 20%;
+  inset-inline: 6%;
+  border-bottom: 1px dashed #b5c6de;
+  pointer-events: none;
+}
+.objection-pen__sheet > span {
+  position: absolute;
+  inset: 0 0 9%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: 5px;
+  font-size: .88rem;
+  font-weight: 550;
+  color: #526d90;
+  pointer-events: none;
+}
+.objection-pen__sheet > span svg { color: #7393bf; }
+.objection-pen__sheet > svg {
+  position: relative;
   display: block;
   width: 100%;
-  height: 140px;
+  height: auto;
+  cursor: crosshair;
   touch-action: none;
   user-select: none;
   -webkit-touch-callout: none;
 }
-.objection-sign .signature-pad__guide {
-  left: 18px;
-  right: 18px;
-  bottom: 27px;
-  border-bottom: 1px solid #bdcde2;
+.objection-pen__sheet > svg * { pointer-events: none; }
+.objection-pen__tools button { width: clamp(28px, 11.8cqi, 42px); }
+.objection-pen__tools span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  color: white;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px #91a8cf80;
 }
-.objection-sign .signature-pad__label {
-  left: 18px;
-  bottom: 6px;
-  color: #60738f;
-  font-size: .71rem;
+.objection-pen__tools [aria-pressed="true"] span { outline: 2px solid var(--blue); outline-offset: 2px; }
+.objection-pen__sizes { border: 1px solid var(--line); border-radius: 10px; }
+.objection-pen__sizes i { width: 56%; border-radius: 4px; background: currentColor; }
+@container (max-width: 270px) {
+  .objection-pen h3 { font-size: .9rem; }
+  .objection-pen h3 svg { display: none; }
+  .objection-pen__tools { flex-wrap: wrap; }
+  .objection-pen__tools button { width: 36px; }
+  .objection-pen__sizes { order: 1; flex: 1 0 100%; }
+  .objection-pen__sizes button { flex: 1; }
 }
-.objection-sign .signature-pad__prompt { bottom: 23px; text-align: center; padding: 0 12px; }
-.objection-sign .signature-pad__prompt svg { color: #7193c6; width: 24px; height: 24px; }
-.objection-sign .signature-pad__prompt p { color: #4b6585; font-size: .875rem; font-weight: 600; }
 .objection-sign__note {
   display: grid;
   place-items: center;
@@ -261,10 +278,6 @@
   color: #00785e;
 }
 .dark .objection-sign__success { color: #60e0bb; }
-.objection-sign:has([data-signed="true"]) .signature-pad__sheet {
-  outline-style: solid;
-  outline-color: #3ebda1;
-}
 .objection-result__actions {
   display: grid;
   gap: 10px;
@@ -308,15 +321,8 @@
   .objection-result__paper h1 { font-size: 1.09rem; }
   .objection-result__paper h2 { font-size: 1rem; }
   .objection-sign { padding: 10px 12px 14px; }
-  .objection-sign .signature-pad { gap: 8px; }
   .objection-result__actions { display: flex; flex-direction: column; padding-top: 12px; }
 }
-@media (max-width: 390px) {
-  .objection-sign .signature-pad__title > div:first-child { display: none; }
-  .objection-sign .signature-pad__title h3 { font-size: .90rem; }
-  .objection-sign .signature-pad__clear { padding: 0 2px; }
-}
-
 /* The PDF dialog is portalled outside the main document layout. */
 .objection-preview[role="dialog"] { border-radius: 20px; gap: 0; overflow: hidden; background: var(--pane); }
 .objection-preview .objection-preview__header {
