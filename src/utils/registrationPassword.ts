@@ -1,5 +1,34 @@
-// Only the letter count is a requirement. The meter is a local estimate.
+// The meter is an estimate. The authentication server makes the final decision.
 export const minimumLetters = 6;
+
+export type PasswordRejection = 'unsafe' | 'length' | 'characters' | 'weak';
+
+export function passwordRejection(error: unknown): PasswordRejection | null {
+  if (!error || typeof error !== 'object') return null;
+  const { code, name, reasons, message } = error as {
+    code?: string; name?: string; reasons?: unknown; message?: string;
+  };
+  // Older auth responses can omit the error code and structured reasons.
+  const description = typeof message === 'string' ? message : '';
+  if (Array.isArray(reasons) && reasons.includes('pwned')) return 'unsafe';
+  if (/password is known to be weak|password.{0,40}(?:easy to guess|has been leaked|compromised)/i.test(description)) return 'unsafe';
+  if (code !== 'weak_password' && name !== 'AuthWeakPasswordError' && !/weak password/i.test(description)) return null;
+  if (Array.isArray(reasons) && reasons.includes('length')) return 'length';
+  if (Array.isArray(reasons) && reasons.includes('characters')) return 'characters';
+  return 'weak';
+}
+
+export function suggestRegistrationPassword() {
+  // 64 characters, so each random byte maps evenly to a character.
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@';
+  const bytes = new Uint8Array(20);
+  for (;;) {
+    crypto.getRandomValues(bytes);
+    const candidate = Array.from(bytes, byte => alphabet[byte % alphabet.length]).join('');
+    if (/[A-Z]/.test(candidate) && /[a-z]/.test(candidate) && /\d/.test(candidate)
+      && /[!@]/.test(candidate) && registrationPassword(candidate).level === 4) return candidate;
+  }
+}
 
 export function registrationPassword(value: string) {
   // Never change the password that will be sent to the existing signup flow.
@@ -12,6 +41,7 @@ export function registrationPassword(value: string) {
   // Discount common words, repeated fragments and simple numeric suffixes.
   const stem = letters.join('').toLowerCase();
   const predictable = new Set(stem).size < 4
+    || /^\p{L}{1,14}(?:19|20)\d{2}[\p{P}\p{S}]*$/u.test(sample.trim())
     || /^(?:passwo?rd|qwerty(?:uiop)?|пароль|құпиясөз|ozimizgo|admin(?:istrator)?|letmein|welcome)$/u.test(stem)
     || ['abcdefghijklmnopqrstuvwxyz', 'qwertyuiop', 'asdfghjkl', 'йцукенгшщзхъ', 'фывапролджэ'].some(row => row.includes(stem))
     || /^(.{1,12})\1+$/u.test(stem);

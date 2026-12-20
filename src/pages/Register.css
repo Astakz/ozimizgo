@@ -53,6 +53,18 @@
 .oz-signup :is(form, .oz-invite-status) svg { width: 18px; height: 18px; flex: none; }
 .oz-signup .oz-field button { display: grid; place-items: center; width: 44px; height: 44px; margin-right: -12px; }
 .oz-signup .oz-field button:hover { color: var(--blue); }
+.oz-password-heading, .oz-password-tip {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px 10px;
+}
+.oz-password-heading { margin-block: -5px; }
+.oz-signup :is(.oz-password-heading, .oz-password-tip) button {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 32px;
+  font-size: .8rem; font-weight: 650; color: var(--blue); border-radius: 8px; padding-inline: 5px;
+}
+.oz-signup :is(.oz-password-heading, .oz-password-tip) button:hover { background: var(--ice); }
+.oz-signup :is(.oz-password-heading, .oz-password-tip) svg { width: 15px; height: 15px; }
+.oz-password-tip small { flex: 1 1 150px; }
+.oz-password-tip button { margin-top: 4px; background: var(--ice); }
 .oz-password-guide { --strength: var(--note); margin-top: 9px; }
 .oz-password-guide[data-level="1"] { --strength: #c13b3e; }
 .oz-password-guide[data-level="2"] { --strength: #995409; }
