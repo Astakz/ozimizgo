@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
-import { renderDocument } from '@/utils/documentLoader';
+import { applyWordLayout } from './wordLayout';
+import { renderDocx } from '@/utils/documentLoader';
 import { canSaveOffice, colours, defaults, type Changes, type Line, type Sheet } from './model';
 import { excel } from './sheet';
 
@@ -47,7 +48,8 @@ async function word(file: File, zip: JSZip): Promise<Sheet[]> {
     if (!byValue.has(key)) byValue.set(key, []);
     byValue.get(key)!.push(i);
   });
-  const raw = await renderDocument(file);
+  const styles = zip.file('word/styles.xml') ? await parse(zip, 'word/styles.xml') : undefined;
+  const raw = await renderDocx(file, root => applyWordLayout(root, xml, styles));
   const sheets: Sheet[] = [];
   const host = document.createElement('div');
   host.style.cssText = 'position:absolute;left:-100000px;top:0;color:#000;pointer-events:none;background:white';
@@ -126,7 +128,7 @@ export async function officeCopy(file: File, changes: Changes, sheets: Sheet[]) 
     }
     const { doc, nodes } = parts.get(target.file)!;
     const el = nodes[target.index];
-    if (!el || /[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(after.text)) throw Error('INVALID_TARGET');
+    if (!el || Array.from(after.text).some(c => c < ' ' && !'\t\n\r'.includes(c))) throw Error('INVALID_TARGET');
     if (isWord) {
       const old = el.textContent || '';
       if (old.slice(target.start, target.start + target.length) !== before!.text) throw Error('STALE_TARGET');
