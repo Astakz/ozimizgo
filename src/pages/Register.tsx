@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, BriefcaseBusiness, Check, CircleAlert, Eye, EyeOff, KeyRound, Link2Off, Loader2, LockKeyhole, Mail, Scale, ShieldCheck, UserRound } from 'lucide-react';
+import { ArrowRight, BriefcaseBusiness, Check, CircleAlert, Copy, Eye, EyeOff, KeyRound, Link2Off, Loader2, LockKeyhole, Mail, Scale, ShieldCheck, UserRound, WandSparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '@/integrations/supabase/client';
 import { LanguageSwitcher } from '@/components/LanguageSwitcher';
 import { toast } from '@/hooks/use-toast';
 import { confirmRedemption, parseInvitation } from '@/utils/registrationInvite';
-import { minimumLetters, registrationPassword } from '@/utils/registrationPassword';
+import { minimumLetters, passwordRejection, registrationPassword, suggestRegistrationPassword, type PasswordRejection } from '@/utils/registrationPassword';
 import './Register.css';
 
 async function checkInvitation(code: string) {
@@ -34,8 +34,10 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const passwordInput = useRef<HTMLInputElement>(null);
-  const [showPasswordError, setShowPasswordError] = useState(false);
+  const [passwordProblem, setPasswordProblem] = useState<PasswordRejection | 'minimum' | null>(null);
+  const [suggestion, setSuggestion] = useState<'ready' | 'copied' | 'manual' | null>(null);
   const strength = registrationPassword(password);
+  const level = passwordProblem ? 1 : strength.level;
   const [visible, setVisible] = useState(false);
   const [profession, setProfession] = useState('');
   const [inviteCode, setInviteCode] = useState('');
@@ -45,6 +47,35 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
   const [error, setError] = useState('');
   const pending = useRef(false);
   const fromLink = invitation !== null;
+
+  useEffect(() => {
+    if (passwordProblem && !busy) passwordInput.current?.focus();
+  }, [passwordProblem, busy]);
+
+  function changePassword(value: string, generated = false) {
+    setPassword(value);
+    setPasswordProblem(null);
+    setSuggestion(generated ? 'ready' : null);
+    if (generated) setVisible(false);
+  }
+
+  async function copySuggestion() {
+    try {
+      await navigator.clipboard.writeText(password);
+      if (passwordInput.current?.value === password) setSuggestion('copied');
+    } catch {
+      if (passwordInput.current?.value === password) {
+        setSuggestion('manual');
+        passwordInput.current.select();
+      }
+    }
+  }
+
+  function rejectPassword(problem: PasswordRejection) {
+    setPasswordProblem(problem);
+    setVisible(false);
+    setSuggestion(null);
+  }
 
   useEffect(() => {
     if (invitation === null) return;
@@ -69,8 +100,8 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
       setError(t('register.fillAll'));
       return;
     }
-    if (!strength.valid) {
-      setShowPasswordError(true);
+    if (passwordProblem || !strength.valid) {
+      if (!passwordProblem) setPasswordProblem('minimum');
       passwordInput.current?.focus();
       return;
     }
@@ -84,6 +115,8 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
         email: email.trim(), password,
         options: { data: { name: name.trim(), invite_code: code, profession } },
       });
+      const rejection = passwordRejection(signUpError);
+      if (rejection) return rejectPassword(rejection);
       if (signUpError || !data.user || data.user.identities?.length === 0) {
         if (!await checkInvitation(code)) return invalid();
         if (signUpError?.code === 'user_already_exists' || data.user?.identities?.length === 0) {
@@ -114,7 +147,9 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
       // Recheck inside the lock so two tabs in one browser cannot submit together.
       if (navigator.locks?.request) await navigator.locks.request('ozimizgo-registration', createAccount);
       else await createAccount();
-    } catch {
+    } catch (err) {
+      const rejection = passwordRejection(err);
+      if (rejection) return rejectPassword(rejection);
       setError(t('common.tryLater'));
     } finally {
       pending.current = false;
@@ -125,19 +160,34 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
   const unavailable = fromLink && (status === 'invalid' || status === 'offline');
   const passwordToggle = visible ? text('Скрыть пароль', 'Құпия сөзді жасыру', 'Hide password') : text('Показать пароль', 'Құпия сөзді көрсету', 'Show password');
   const minimum = text(`Минимум ${minimumLetters} букв`, `Кемінде ${minimumLetters} әріп`, `At least ${minimumLetters} letters`);
-  const strengthLabel = !strength.valid
+  const strengthLabel = passwordProblem && passwordProblem !== 'minimum'
+    ? text('Пароль отклонён', 'Құпия сөз қабылданбады', 'Password rejected')
+    : !strength.valid
     ? minimum + (password ? ` · ${strength.count}/${minimumLetters}` : '')
     : [
       '', text('Слабый пароль', 'Әлсіз құпия сөз', 'Weak password'),
       text('Средняя надёжность', 'Сенімділігі орташа', 'Fair password'),
       text('Надёжный пароль', 'Сенімді құпия сөз', 'Strong password'),
       text('Очень надёжный пароль', 'Өте сенімді құпия сөз', 'Very strong password'),
-    ][strength.level];
-  const passwordTip = showPasswordError && !strength.valid
-    ? text('Введите хотя бы 6 букв. Цифры и знаки не считаются буквами.', 'Кемінде 6 әріп енгізіңіз. Сан мен таңба әріпке жатпайды.', 'Enter at least 6 letters. Numbers and symbols do not count as letters.')
-    : strength.predictable
-      ? text('Такой пароль легко угадать. Попробуйте сочетание разных слов.', 'Бұл құпия сөзді табу оңай. Бірнеше түрлі сөзді біріктіріп көріңіз.', 'This is easy to guess. Try combining unrelated words.')
-      : text('Можно начать с заглавной буквы, а в конце добавить цифры и символ, например @.', 'Бас әріптен бастап, соңына сандар мен @ сияқты таңба қосуға болады.', 'You can start with a capital letter and add numbers and a symbol like @ at the end.');
+    ][level];
+  function passwordTip() {
+    switch (passwordProblem) {
+      case 'minimum':
+        return text('Введите хотя бы 6 букв. Цифры и знаки не считаются буквами.', 'Кемінде 6 әріп енгізіңіз. Сан мен таңба әріпке жатпайды.', 'Enter at least 6 letters. Numbers and symbols do not count as letters.');
+      case 'unsafe':
+        return text('Этот пароль легко угадать. Введите другой или нажмите «Создать пароль».', 'Бұл құпия сөзді табу оңай. Басқасын енгізіңіз немесе «Құпия сөз жасау» түймесін басыңыз.', 'This password is easy to guess. Enter another or choose “Generate password”.');
+      case 'length':
+        return text('Выберите более длинный пароль.', 'Ұзынырақ құпия сөз енгізіңіз.', 'Choose a longer password.');
+      case 'characters':
+        return text('Попробуйте сочетание заглавных и строчных букв, цифр и знаков.', 'Бас және кіші әріптерді, сандар мен таңбаларды біріктіріп көріңіз.', 'Try combining uppercase and lowercase letters, numbers and symbols.');
+      case 'weak':
+        return text('Используйте другой пароль или создайте новый.', 'Басқа құпия сөз енгізіңіз немесе жаңасын жасаңыз.', 'Try another password or generate a new one.');
+    }
+    if (suggestion === 'manual') return text('Скопируйте выделенный пароль вручную.', 'Белгіленген құпия сөзді қолмен көшіріңіз.', 'Copy the selected password manually.');
+    if (suggestion) return text('Сохраните пароль перед регистрацией.', 'Тіркелмес бұрын құпия сөзді сақтап алыңыз.', 'Save your password before signing up.');
+    if (strength.predictable) return text('Этот пароль легко угадать. Попробуйте несколько несвязанных слов.', 'Бұл құпия сөзді табу оңай. Бір-біріне қатысы жоқ бірнеше сөзді біріктіріп көріңіз.', 'This is easy to guess. Try combining unrelated words.');
+    return text('Можно начать с заглавной буквы, а в конце добавить цифры и символ, например @.', 'Бас әріптен бастап, соңына сандар мен @ сияқты таңба қосуға болады.', 'You can start with a capital letter and add numbers and a symbol like @ at the end.');
+  }
   return (
     <main className="oz-register">
       <section className="oz-signup" aria-labelledby="signup-title">
@@ -182,25 +232,38 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
                   <span className="oz-field"><Mail /><input name="email" type="email" autoComplete="email" required placeholder="name@example.com" value={email} onChange={e => setEmail(e.target.value)} disabled={busy} /></span>
                 </label>
                 <div>
-                  <label htmlFor="new-password">{t('register.password')}</label>
+                  <div className="oz-password-heading">
+                    <label htmlFor="new-password">{t('register.password')}</label>
+                    <button type="button" disabled={busy} onClick={() => changePassword(suggestRegistrationPassword(), true)}>
+                      <WandSparkles aria-hidden="true" />
+                      {suggestion ? text('Другой вариант', 'Басқа нұсқа', 'Generate another') : text('Создать пароль', 'Құпия сөз жасау', 'Generate password')}
+                    </button>
+                  </div>
                   <div className="oz-field"><LockKeyhole />
                     <input
                       ref={passwordInput} name="password" id="new-password" type={visible ? 'text' : 'password'}
                       autoComplete="new-password" autoCapitalize="none" autoCorrect="off" spellCheck={false} required
-                      aria-describedby="password-guide" aria-invalid={showPasswordError && !strength.valid}
+                      aria-describedby="password-guide" aria-invalid={!!passwordProblem}
                       placeholder={text('Придумайте пароль', 'Құпия сөз ойлап табыңыз', 'Choose a password')}
-                      value={password} onChange={e => { setPassword(e.target.value); setShowPasswordError(false); }} disabled={busy}
+                      value={password} onChange={e => changePassword(e.target.value)} disabled={busy}
                     />
                     <button type="button" aria-label={passwordToggle} title={passwordToggle} aria-controls="new-password" onClick={() => setVisible(v => !v)}>{visible ? <EyeOff /> : <Eye />}</button>
                   </div>
-                  <div className="oz-password-guide" id="password-guide" data-level={strength.level}>
+                  <div className="oz-password-guide" id="password-guide" data-level={level}>
                     <div className="oz-strength-line" role="status" aria-atomic="true">
                       <span className="oz-strength-bars" aria-hidden="true">
-                        {[1, 2, 3, 4].map(n => <span key={n} data-filled={strength.level >= n} />)}
+                        {[1, 2, 3, 4].map(n => <span key={n} data-filled={level >= n} />)}
                       </span>
-                      <span>{strength.level >= 3 && <ShieldCheck aria-hidden="true" />}{strengthLabel}</span>
+                      <span>{level >= 3 && <ShieldCheck aria-hidden="true" />}{strengthLabel}</span>
                     </div>
-                    <small role={showPasswordError && !strength.valid ? 'alert' : undefined}>{passwordTip}</small>
+                    <div className="oz-password-tip">
+                      <small role={passwordProblem ? 'alert' : undefined}>{passwordTip()}</small>
+                      {suggestion && <button type="button" disabled={busy} onClick={copySuggestion} aria-live="polite">
+                        {suggestion === 'copied'
+                          ? <><Check aria-hidden="true" />{text('Скопировано', 'Көшірілді', 'Copied')}</>
+                          : <><Copy aria-hidden="true" />{text('Копировать', 'Көшіру', 'Copy')}</>}
+                      </button>}
+                    </div>
                   </div>
                 </div>
                 <fieldset disabled={busy}>
