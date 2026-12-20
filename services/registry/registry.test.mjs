@@ -262,3 +262,52 @@ test('an upstream refusal or redirect ends a probe before a field is used', asyn
     );
   }
 });
+
+test('a deep-link error uses only the official header link and never types during a probe', async () => {
+  const root = 'https://aisoip.adilet.gov.kz/';
+  const target = root + 'debtors';
+  for (const [homeStatus, href, expected] of [
+    [200, '/debtors', 'form_ready'],
+    [500, '/debtors', 'home_http_500'],
+    [200, 'https://example.invalid/debtors', 'unexpected_link'],
+    [403, '/debtors', 'home_http_403'],
+  ]) {
+    let here = '',
+      clicked = 0;
+    const navigated = [];
+    const page = {
+      setDefaultTimeout() {},
+      goto: async (url) => {
+        navigated.push(url);
+        here = url;
+        const code = url === root ? homeStatus : 500;
+        return { ok: () => code === 200, status: () => code };
+      },
+      url: () => here,
+      getByRole: (role) =>
+        role === 'banner'
+          ? {
+              getByRole: () => ({
+                waitFor: async () => {},
+                getAttribute: async () => href,
+                click: async () => {
+                  clicked++;
+                  here = target;
+                },
+              }),
+            }
+          : { waitFor: async () => {} },
+      waitForURL: async (match) => assert.ok(match(new URL(here))),
+      on() {},
+      off() {},
+      evaluate: async () => ({ status: 'baseline' }),
+    };
+    const browser = {
+      newContext: async () => ({ newPage: async () => page, route: async () => {}, close: async () => {} }),
+    };
+    const answer = await searchPortal(browser, { language: 'kk' }, new AbortController().signal);
+    assert.equal(answer.status, expected);
+    assert.equal(clicked, expected === 'form_ready' ? 1 : 0);
+    assert.deepEqual(navigated, [target, root]);
+  }
+});

@@ -1,6 +1,7 @@
 import { readResult } from './results.mjs';
 
 const source = 'https://aisoip.adilet.gov.kz/debtors';
+const portalHome = new URL('/', source).href;
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const maxPages = 10;
 const onForm = (page) => [source, source + '/'].includes(page.url());
@@ -32,11 +33,51 @@ export async function searchPortal(browser, { iin, language }, signal) {
     const unavailable = (stage) => ({ status: checking ? stage : 'unavailable' });
     const res = await page.goto(source, { waitUntil: 'domcontentloaded', timeout: 20000 });
     if (!res) return unavailable('no_response');
+    if (!onForm(page)) return unavailable('redirected');
     if (!res.ok()) {
       if (res.status() === 429) return { status: 'busy' };
-      return unavailable('portal_http_' + res.status());
+      if (res.status() !== 500) return unavailable('portal_http_' + res.status());
+      // The public SPA may fail on a deep link. Use its normal navigation once,
+      // before entering any data. Never proceed after a challenge or denial.
+      if ((await page.evaluate(readResult)).status === 'challenge') return { status: 'challenge' };
+      const home = await page.goto(portalHome, { waitUntil: 'domcontentloaded', timeout: 15000 });
+      if (!home?.ok() || page.url() !== portalHome) {
+        if (home?.status() === 429) return { status: 'busy' };
+        return unavailable(home && !home.ok() ? 'home_http_' + home.status() : 'home_unavailable');
+      }
+      const link = page.getByRole('banner').getByRole('link', {
+        name: /^(Борышкерлер тізілімі|Реестр должников)$/iu,
+      });
+      try {
+        await link.waitFor({ state: 'visible' });
+        if ((await page.evaluate(readResult)).status === 'challenge') return { status: 'challenge' };
+        const href = await link.getAttribute('href');
+        if (!href || new URL(href, portalHome).href !== source || page.url() !== portalHome)
+          return unavailable('unexpected_link');
+        let navigationFailure;
+        const checkNavigation = (response) => {
+          if (
+            response.request().isNavigationRequest() &&
+            response.frame() === page.mainFrame() &&
+            response.status() >= 400
+          )
+            navigationFailure = response.status();
+        };
+        page.on('response', checkNavigation);
+        try {
+          await link.click();
+          await page.waitForURL((url) => [source, source + '/'].includes(url.href), {
+            waitUntil: 'domcontentloaded',
+          });
+        } finally {
+          page.off('response', checkNavigation);
+        }
+        if (navigationFailure) return unavailable('navigation_http_' + navigationFailure);
+      } catch {
+        return unavailable('navigation_unavailable');
+      }
+      if (!onForm(page)) return unavailable('redirected');
     }
-    if (!onForm(page)) return unavailable('redirected');
     const field = page.getByRole('textbox', { name: /ИИН|ЖСН/i });
     const submit = page.getByRole('button', { name: /^\s*(Іздеу|Найти|Поиск|Искать|Search)\s*$/iu });
     try {
