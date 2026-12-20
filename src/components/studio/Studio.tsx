@@ -84,9 +84,11 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
   const working = draft && modified ? revise(edits, sheet, draft) : edits;
   const count = Object.keys(working).length + signatures.length;
   const dirty = (working !== saved.edits || signatures !== saved.signatures) && (count > 0 || Object.keys(saved.edits).length > 0 || saved.signatures.length > 0);
-  const native = !signatures.length && office && canSaveOffice(working) && !Object.values(working).some(c => c.after.text.includes('\n'));
+  const native = !signatures.length && office && canSaveOffice(working) && !Object.values(working).some(c => c.after.kind !== 'word' && c.after.text.includes('\n'));
   const scale = Math.min(space, Math.max(700, sheet.width / sheet.units * 1.4), 1150) * zoom / sheet.width;
-  const word = !!raw.wordRows && raw.lines.length > 0;
+  const word = !!raw.wordRows && raw.lines.length > 0 &&
+    (raw.lines.some(line => line.text.trim()) || !raw.sourceElement?.querySelector('img'));
+  const [wordTools,setWordTools] = useState<HTMLDivElement | null>(null);
   const [wordOverflow, setWordOverflow] = useState(false);
   const extras = word && !compare && Object.values(edits).some(c => c.page === page && c.after.kind !== 'word');
   const metrics = draft && draft.kind !== 'word' && fieldMetrics(draft, originalLine);
@@ -147,8 +149,10 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
       if (rect.bottom > frame.bottom - 4 || rect.top < frame.top + 30) el.scrollIntoView({ block:'center', inline:'nearest' });
     }
   }, [draft?.id]);
-  const record = (next:typeof saved) => {
-    const list = [...history.slice(0,at+1),next].slice(-100);
+  const record = (next:typeof saved, group = false) => {
+    const merge = group && at > 0 && at === history.length-1 && history[at].edits !== saved.edits &&
+      history[at].signatures === history[at-1].signatures;
+    const list = [...history.slice(0,merge ? at : at+1),next].slice(-100);
     setHistory(list); setAt(list.length - 1);
   };
   const commit = (line = draft) => {
@@ -158,19 +162,6 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
       record({ edits: next, signatures });
     }
     setDraft(null); setAdd(false);
-  };
-  const erase = () => {
-    if (!draft) return;
-    const selection = window.getSelection();
-    const run = paper.current?.querySelector('[data-oz-run][data-active]');
-    if (draft.kind === 'word' && run && selection?.rangeCount && !selection.isCollapsed &&
-        run.contains(selection.anchorNode) && run.contains(selection.focusNode)) {
-      const copy = selection.getRangeAt(0).cloneRange();
-      copy.deleteContents();
-      commit({ ...draft, text: run.textContent || '' });
-      return;
-    }
-    commit({ ...draft, text: '' });
   };
   const startSigning = () => {
     if (cut) { setError(t.cut); return; }
@@ -207,7 +198,7 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
   };
   const edit = (next: Partial<Line>) => { setError(''); if (draft) setDraft({ ...draft, ...next }); };
   const handleClick = (e: MouseEvent<HTMLDivElement>) => {
-    if (busy || compare) return;
+    if (busy || compare || !paper.current?.contains(e.target as Node)) return;
     if (active) { setSelected(undefined); return; }
     if (cut) { setError(t.cut); return; }
     const rect = paper.current!.getBoundingClientRect();
@@ -228,7 +219,7 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
     }).filter(hit => hit.dist <= (4/scale)**2).sort((a,b) => a.dist-b.dist || a.mid-b.mid);
     const line = candidates[0]?.line;
     if (!line) {
-      if (word && (e.target as Element).closest('[data-oz-run]')) return;
+      if (word && !draft) return;
       commit(); return;
     }
     const ctx = makeCanvas(1,1).getContext('2d')!;
@@ -252,7 +243,7 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
       y: clamp(d.top + (e.clientY-d.y)/scale, draft.size, sheet.height - draft.size*.25) });
   };
   const grip = draft && <button title={t.move} aria-label={t.move}
-    className={draft.kind === 'word' ? 'oz-word-grip' : 'oz-grip'} onPointerDown={e => {
+    className="oz-grip"  onPointerDown={e => {
       e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
       move.current={x:e.clientX,y:e.clientY,left:draft.x,top:draft.y};
     }} onPointerMove={drag} onLostPointerCapture={() => {move.current=null;}}><Move/></button>;
@@ -307,7 +298,7 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
     finally { setBusy(''); }
   };
   const switchCompare = () => { if (!cut) { commit(); setCompare(v => !v); } };
-  const scanPage = !sheet.lines.length;
+  const scanPage = !sheet.lines.length || (!!raw.wordRows && !word && !scans[page]);
   const missingFormula = sheets.some(s => s.missingFormula);
   return <section className="oz-studio" onKeyDown={e => {
     if (signOpen || busy) return;
@@ -335,7 +326,7 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
         <small>{signatures.length ? ink.note : office ? native ? t.office : t.flat : t.exportNote}</small>
       </div></>}
     </header>
-    {!draft && <fieldset disabled={!!busy || compare} className={scanPage ? 'oz-actions oz-photo' : 'oz-actions'}>
+    {!draft && <fieldset onMouseDown={e=>{if(word && (e.target as Element).closest('button'))e.preventDefault()}} disabled={!!busy || compare} className={scanPage ? 'oz-actions oz-photo' : 'oz-actions'}>
       <button title={l.undo} disabled={!at && !modified} onClick={() => undo(-1)}><Undo2/></button>
       <button title={l.redo} disabled={modified || at+1 === history.length} onClick={() => undo(1)}><Redo2/></button>
       <i/>
@@ -344,7 +335,8 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
         <button title={ink.remove} onClick={()=>remove(active.id)}><Trash2/><span>{ink.remove}</span></button>
         <button className="oz-accent" onClick={()=>setSelected(undefined)}><Check/>{t.finish}</button>
       </div> : <>
-      <button aria-pressed={!add} onClick={() => { setAdd(false); if (!draft && lines.length) select(lines[0]); }} disabled={!lines.length}><Type/>{w.edit}</button>
+      {word ? <div className="oz-word-tools" ref={setWordTools} onMouseDown={e=>{if ((e.target as Element).closest('button')) e.preventDefault();}}/> :
+      <button aria-pressed={!add} onClick={() => { setAdd(false); if (!draft && lines.length) select(lines[0]); }} disabled={!lines.length}><Type/>{w.edit}</button>}
       <button aria-pressed={add} onClick={() => { commit(); setAdd(!add); }}><span>＋</span>{w.add}</button>
       {!word && !scans[page] && <>
         <i/><button className={scanPage ? 'oz-accent' : ''} onClick={() => void scan()}><ScanText/>{t.scan}</button>
@@ -363,8 +355,7 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
       <button aria-pressed={draft.bold} title={l.bold} onClick={() => edit({ bold: !draft.bold })}><Bold/></button>
       <button aria-pressed={draft.italic} title={l.italic} onClick={() => edit({ italic: !draft.italic })}><Italic/></button>
       <input type="color" aria-label={l.color} value={draft.color} onChange={e => edit({color:e.target.value})}/>
-      {draft.kind === 'word' && grip}
-      <button title={draft.kind === 'word' ? t.removeRun : t.remove} onClick={erase}><Trash2/></button>
+      <button title={t.remove} onClick={()=>commit({...draft,text:''})}><Trash2/></button>
       <i/><button title={t.prev} disabled={!!cut || index<=0} onClick={() => select(lines[index-1])}><ChevronLeft/></button>
       <button title={t.next} disabled={!!cut || index<0 || index+1>=lines.length} onClick={() => select(lines[index+1])}><ChevronRight/></button>
     </div>}
@@ -381,9 +372,10 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
           <div ref={paper} className="oz-paper" data-mode={compare ? 'view' : add ? 'add' : 'edit'}
             style={{width:sheet.width*scale, height:sheet.height*scale}} onClick={handleClick}>
             {word ? <>
-              <WordPage sheet={sheet} changes={compare ? empty : working} scale={scale} label={w.text}
-                active={draft?.kind === 'word' ? draft.id : undefined} disabled={!!busy || compare || add || !!active}
-                edit={edit} select={select} commit={() => { if (!cut) commit(); }} setOverflow={setWordOverflow}/>
+              <WordPage key={page} sheet={sheet} changes={compare ? empty : edits} scale={scale} label={w.text}
+                tools={wordTools} language={language} disabled={!!busy || compare || add || !!active || !!draft}
+                onEdit={(changes,group)=>{setError('');record({edits:changes,signatures},group)}}
+                undo={undo} setOverflow={setWordOverflow}/>
               {extras && image !== raw.canvas && <Picture image={image}/>}
             </> : <Picture image={detailed && detail?.sheet === raw ? detail.canvas : image}/>}
             {!compare && signatures.filter(s=>s.pageNum===page).map(sig=>

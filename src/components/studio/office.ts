@@ -3,6 +3,7 @@ import { applyWordLayout } from './wordLayout';
 import { renderDocx } from '@/utils/documentLoader';
 import { canSaveOffice, type Changes, type Sheet } from './model';
 import { indexWordPage } from './wordFlow';
+import { writeWordChanges } from './wordPackage';
 import { excel } from './sheet';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -74,49 +75,33 @@ export async function officeCopy(file: File, changes: Changes, sheets: Sheet[]) 
   if (!Object.keys(changes).length) return file;
   const zip = await unpack(file);
   const parts = new Map<string, { doc: XMLDocument; nodes: Element[] }>();
-  const ordered = Object.values(changes).sort((a, b) => b.before!.target!.start - a.before!.target!.start);
-  for (const { before, after, page } of ordered) {
+  const ordered = Object.values(changes);
+  if (ordered[0].before!.kind === 'word') {
+    const file = 'word/document.xml';
+    const doc = await parse(zip, file);
+    writeWordChanges(doc, ordered, sheets);
+    parts.set(file, { doc, nodes: [] });
+  } else for (const { before, after } of ordered) {
     const target = before!.target!;
-    const isWord = before!.kind === 'word';
     if (!parts.has(target.file)) {
       const doc = await parse(zip, target.file);
-      parts.set(target.file, { doc, nodes: Array.from(doc.getElementsByTagNameNS(isWord ? W : '*', isWord ? 't' : 'c')) });
+      parts.set(target.file, { doc, nodes: Array.from(doc.getElementsByTagNameNS('*', 'c')) });
     }
     const { doc, nodes } = parts.get(target.file)!;
     const el = nodes[target.index];
     if (!el || Array.from(after.text).some(c => c < ' ' && !'\t\n\r'.includes(c))) throw Error('INVALID_TARGET');
-    if (isWord) {
-      const old = el.textContent || '';
-      if (old.slice(target.start, target.start + target.length) !== before!.text) throw Error('STALE_TARGET');
-      el.textContent = old.slice(0, target.start) + after.text + old.slice(target.start + target.length);
-      el.setAttributeNS(space, 'xml:space', 'preserve');
-      const run = el.parentElement!;
-      const set = (tag: string, values: Record<string, string>) => {
-        let props = Array.from(run.children).find(child => child.localName === 'rPr');
-        if (!props) props = run.insertBefore(doc.createElementNS(W, 'w:rPr'), run.firstChild);
-        let prop = Array.from(props.children).find(child => child.localName === tag);
-        if (!prop) prop = props.appendChild(doc.createElementNS(W, 'w:' + tag));
-        for (const [attr, value] of Object.entries(values)) prop.setAttributeNS(W, 'w:' + attr, value);
-      };
-      if (after.font !== before!.font) set('rFonts', { ascii: after.font, hAnsi: after.font });
-      if (after.bold !== before!.bold) set('b', { val: after.bold ? '1' : '0' });
-      if (after.italic !== before!.italic) set('i', { val: after.italic ? '1' : '0' });
-      if (after.color !== before!.color) set('color', { val: after.color.slice(1) });
-      if (after.size !== before!.size) set('sz', { val: String(Math.round(2 * after.size / sheets[page - 1].units)) });
-    } else {
-      if (el.getElementsByTagNameNS('*', 'f').length) throw Error('FORMULA');
-      const numeric = (!el.hasAttribute('t') || el.getAttribute('t') === 'n') && /^-?(0|[1-9]\d*)(\.\d+)?$/.test(after.text);
-      const value = doc.createElementNS(el.namespaceURI, numeric ? 'v' : 'is');
-      if (numeric) value.textContent = after.text;
-      else {
-        const text = doc.createElementNS(el.namespaceURI, 't');
-        text.setAttributeNS(space, 'xml:space', 'preserve');
-        text.textContent = after.text;
-        value.appendChild(text);
-      }
-      el.setAttribute('t', numeric ? 'n' : 'inlineStr');
-      el.replaceChildren(value);
+    if (el.getElementsByTagNameNS('*', 'f').length) throw Error('FORMULA');
+    const numeric = (!el.hasAttribute('t') || el.getAttribute('t') === 'n') && /^-?(0|[1-9]\d*)(\.\d+)?$/.test(after.text);
+    const value = doc.createElementNS(el.namespaceURI, numeric ? 'v' : 'is');
+    if (numeric) value.textContent = after.text;
+    else {
+      const text = doc.createElementNS(el.namespaceURI, 't');
+      text.setAttributeNS(space, 'xml:space', 'preserve');
+      text.textContent = after.text;
+      value.appendChild(text);
     }
+    el.setAttribute('t', numeric ? 'n' : 'inlineStr');
+    el.replaceChildren(value);
   }
   for (const [name, part] of parts) zip.file(name, new XMLSerializer().serializeToString(part.doc));
   const data = await zip.generateAsync({ type: 'blob', compression: 'DEFLATE', mimeType: file.type });
