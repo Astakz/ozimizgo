@@ -39,7 +39,22 @@ export async function searchPortal(browser, { iin, language }, signal) {
       if (res.status() !== 500) return unavailable('portal_http_' + res.status());
       // The public SPA may fail on a deep link. Use its normal navigation once,
       // before entering any data. Never proceed after a challenge or denial.
-      if ((await page.evaluate(readResult)).status === 'challenge') return { status: 'challenge' };
+      // A 500 response may itself show an access notice. Inspect the rendered
+      // message without returning or logging its text, and stop on any restriction.
+      await page.waitForLoadState('load', { timeout: 4000 }).catch(() => {});
+      const landing = await page.evaluate(readResult);
+      if (landing.status === 'challenge') return { status: 'challenge' };
+      if (landing.status === 'restricted') return unavailable('portal_access_restricted');
+      if (
+        await page
+          .getByRole('textbox', { name: /ИИН|ЖСН/i })
+          .waitFor({ state: 'visible', timeout: 3000 })
+          .then(
+            () => true,
+            () => false,
+          )
+      )
+        return unavailable('portal_http_500_with_form');
       const home = await page.goto(portalHome, { waitUntil: 'domcontentloaded', timeout: 15000 });
       if (!home?.ok() || page.url() !== portalHome) {
         if (home?.status() === 429) return { status: 'busy' };
@@ -50,7 +65,9 @@ export async function searchPortal(browser, { iin, language }, signal) {
       });
       try {
         await link.waitFor({ state: 'visible' });
-        if ((await page.evaluate(readResult)).status === 'challenge') return { status: 'challenge' };
+        const state = await page.evaluate(readResult);
+        if (state.status === 'challenge') return { status: 'challenge' };
+        if (state.status === 'restricted') return unavailable('portal_access_restricted');
         const href = await link.getAttribute('href');
         if (!href || new URL(href, portalHome).href !== source || page.url() !== portalHome)
           return unavailable('unexpected_link');
@@ -85,12 +102,15 @@ export async function searchPortal(browser, { iin, language }, signal) {
       await submit.waitFor({ state: 'visible', timeout: 8000 });
     } catch {
       if (!onForm(page)) return unavailable('redirected');
-      if ((await page.evaluate(readResult)).status === 'challenge') return { status: 'challenge' };
+      const state = await page.evaluate(readResult);
+      if (state.status === 'challenge') return { status: 'challenge' };
+      if (state.status === 'restricted') return unavailable('portal_access_restricted');
       return unavailable(
         (await field.isVisible().catch(() => false)) ? 'button_not_found' : 'field_not_found',
       );
     }
     const baseline = await page.evaluate(readResult);
+    if (baseline.status === 'restricted') return unavailable('portal_access_restricted');
     if (baseline.status !== 'baseline') return baseline;
     if (!onForm(page)) return unavailable('redirected');
     // The deployment probe stops at the empty search form. No data is entered.

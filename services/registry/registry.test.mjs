@@ -277,6 +277,7 @@ test('a deep-link error uses only the official header link and never types durin
     const navigated = [];
     const page = {
       setDefaultTimeout() {},
+      waitForLoadState: async () => {},
       goto: async (url) => {
         navigated.push(url);
         here = url;
@@ -296,7 +297,11 @@ test('a deep-link error uses only the official header link and never types durin
                 },
               }),
             }
-          : { waitFor: async () => {} },
+          : {
+              waitFor: async () => {
+                if (here === target && !clicked) throw Error('Still unavailable');
+              },
+            },
       waitForURL: async (match) => assert.ok(match(new URL(here))),
       on() {},
       off() {},
@@ -310,4 +315,48 @@ test('a deep-link error uses only the official header link and never types durin
     assert.equal(clicked, expected === 'form_ready' ? 1 : 0);
     assert.deepEqual(navigated, [target, root]);
   }
+});
+
+test('explicit restrictions on a portal error page stop navigation and never imply an empty result', async () => {
+  const doc = parseHTML('<html><body><main>Request rejected</main></body></html>').document;
+  assert.equal(readResult(null, doc).status, 'restricted');
+  assert.equal(fixture()('<span role="alert">Доступ запрещён</span>').status, 'unavailable');
+  let count = 0;
+  const page = {
+    setDefaultTimeout() {},
+    waitForLoadState: async () => {},
+    goto: async () => {
+      count++;
+      return { ok: () => false, status: () => 500 };
+    },
+    url: () => 'https://aisoip.adilet.gov.kz/debtors',
+    evaluate: async (fn) => fn(null, doc),
+  };
+  const browser = {
+    newContext: async () => ({ newPage: async () => page, route: async () => {}, close: async () => {} }),
+  };
+  assert.equal(
+    (await searchPortal(browser, { language: 'kk' }, new AbortController().signal)).status,
+    'portal_access_restricted',
+  );
+  assert.equal(count, 1);
+});
+
+test('a partially rendered form on an error document cannot accept input', async () => {
+  const page = {
+    setDefaultTimeout() {},
+    waitForLoadState: async () => {},
+    goto: async () => ({ ok: () => false, status: () => 500 }),
+    url: () => 'https://aisoip.adilet.gov.kz/debtors',
+    evaluate: async () => ({ status: 'baseline' }),
+    getByRole: () => ({ waitFor: async () => {} }),
+  };
+  const browser = {
+    newContext: async () => ({ newPage: async () => page, route: async () => {}, close: async () => {} }),
+  };
+  assert.equal(
+    (await searchPortal(browser, { language: 'kk' }, new AbortController().signal)).status,
+    'portal_http_500_with_form',
+  );
+  assert.equal((await searchPortal(browser, body, new AbortController().signal)).status, 'unavailable');
 });

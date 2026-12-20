@@ -20,6 +20,14 @@ export function readResult(before, doc = document) {
   ) {
     return { status: 'challenge' };
   }
+  if (
+    [...messages, ...screen].some((line) =>
+      /access (denied|forbidden)|request (was )?(blocked|rejected)|доступ (запрещ[её]н|ограничен)|қол жеткізуге тыйым салынған|кіруге тыйым салынған/i.test(
+        line,
+      ),
+    )
+  )
+    return { status: before ? 'unavailable' : 'restricted' };
   if (!before) return { status: 'baseline', screen, messages };
   const extra = screen.filter((line) => !before.screen.includes(line));
   const alerts = messages.filter((line) => !before.messages.includes(line));
