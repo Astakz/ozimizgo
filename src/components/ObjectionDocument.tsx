@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { FileText, Copy, Download, Check, Printer, Loader2, Eye } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
-import { SignaturePad } from './SignaturePad';
+import { ObjectionSignaturePad } from './objection/ObjectionSignaturePad';
 import { PDFPreviewModal } from './PDFPreviewModal';
 import { generateSelectablePDF } from '@/utils/pdfDocumentGenerator';
 import { useTranslation } from 'react-i18next';
@@ -40,7 +40,7 @@ export function ObjectionDocument({ documentText }: ObjectionDocumentProps) {
   };
 
   const generatePDFDocument = useCallback(async () => {
-    return generateSelectablePDF(documentText, signatureDataUrl);
+    return generateSelectablePDF(documentText, signatureDataUrl, { preserveSignatureQuality: true });
   }, [documentText, signatureDataUrl]);
 
   const handlePreviewPDF = async () => {
@@ -100,8 +100,9 @@ export function ObjectionDocument({ documentText }: ObjectionDocumentProps) {
           .subtitle { text-align: center; font-style: italic; margin: 5px 0; }
           .body-text { text-align: justify; margin: 15px 0; text-indent: 30px; }
           .body-text-no-indent { text-align: justify; margin: 15px 0; }
-          .signature-section { margin-top: 40px; }
-          .signature-image { margin-top: 5px; margin-left: 60px; }
+          .signed-line { padding-top: 65px; break-inside: avoid; }
+          .signed-line span { position: relative; white-space: nowrap; }
+          .signed-line img { position: absolute; left: 6%; width: 88%; bottom: .1em; }
           @media print { body { padding: 0; } }
         </style></head><body>
         <div class="document-content">${formatForPrint(documentText, signatureDataUrl)}</div>
@@ -134,8 +135,9 @@ export function ObjectionDocument({ documentText }: ObjectionDocumentProps) {
       } else if (line.includes('на исполнительную надпись нотариуса') || line.match(/^\s+№\s/)) {
         html += `<div class="subtitle">${line.trim()}</div>`;
       } else if (line.includes('Подпись:')) {
-        if (signature) html += `<div class="signature-image"><img src="${signature}" alt="Подпись" style="max-height: 50px;" /></div>`;
-        html += `<p class="body-text-no-indent">Подпись: ____________________</p>`;
+        html += signature
+          ? `<p class="body-text-no-indent signed-line">Подпись: <span>____________________<img src="${signature}" alt="Подпись" /></span></p>`
+          : '<p class="body-text-no-indent">Подпись: ____________________</p>';
       } else { inHeader = false; html += `<p class="body-text-no-indent">${line}</p>`; }
     }
     return html;
@@ -175,8 +177,13 @@ export function ObjectionDocument({ documentText }: ObjectionDocumentProps) {
       else if (line.includes('Подпись:')) {
         elements.push(
           <div key={key++} className="mt-2 text-sm">
-            {signatureDataUrl && <div className="mb-1 ml-16"><img src={signatureDataUrl} alt="Подпись" className="h-12" /></div>}
-            <div>Подпись: ____________________</div>
+            {signatureDataUrl ? (
+              <div className="pt-14">Подпись:{' '}
+                <span className="relative whitespace-nowrap">____________________
+                  <img src={signatureDataUrl} alt="Подпись" className="absolute bottom-[.1em] left-[6%] w-[88%]" />
+                </span>
+              </div>
+            ) : <div>Подпись: ____________________</div>}
           </div>
         );
       } else if (line.includes('«____»')) { elements.push(<div key={key++} className="mt-4 text-sm">{line}</div>); }
@@ -206,7 +213,7 @@ export function ObjectionDocument({ documentText }: ObjectionDocumentProps) {
         <DesignPicker value={design.style} onChange={design.setStyle} disabled={isGeneratingPDF || isPreviewOpen} />
         <CardContent className="objection-result__body">
           <section className="objection-sign" aria-label={t('signature.title')}>
-            <SignaturePad onSignatureChange={setSignatureDataUrl} />
+            <ObjectionSignaturePad onSignatureChange={setSignatureDataUrl} />
             <div className="objection-sign__note" role="status" data-signed={!!signatureDataUrl}>
               <span className="objection-sign__hint">{t('signature.footer')}</span>
               {signatureDataUrl && (
