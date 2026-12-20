@@ -3,6 +3,7 @@ import { paint, type Changes, type Source, type Sheet } from './model';
 import { composePage, exportToPdf, stampSignatures } from '@/utils/pdfExport';
 import type { PlacedSig } from '../documents/placement';
 import { nativeBase } from './native';
+import { renderWordEdits } from './wordFlow';
 import { drawChanges } from './pdfText';
 
 export async function savePdf(source: Source, edits: Changes, signatures: PlacedSig[] = []) {
@@ -20,8 +21,9 @@ export async function savePdf(source: Source, edits: Changes, signatures: Placed
   // Pure additions can use the original page tree, even on rotated pages.
   const append = input && changes.every(change => !change.before);
   const output = append ? input : await PDFDocument.create();
-  for (const sheet of sheets) {
-    const items = changes.filter(c => c.page === sheet.pageNum);
+  for (const original of sheets) {
+    const sheet = await renderWordEdits(original, edits);
+    const items = changes.filter(c => c.page === sheet.pageNum && c.after.kind !== 'word');
     if (append) {
       await drawChanges(output, output.getPage(sheet.pageNum - 1), sheet, items);
       continue;
@@ -40,7 +42,7 @@ export async function savePdf(source: Source, edits: Changes, signatures: Placed
       page.drawImage(img, { x: 0, y: 0, width: page.getWidth(), height: page.getHeight() });
       // Keep searchable text aligned to the exact rendered layout. Exclude
       // replaced/deleted rows and OCR guesses, which can differ from the image.
-      const search = sheet.lines.filter(line => !edits[line.id] && line.kind !== 'scan' && line.text)
+      const search = (sheet.wordRows ?? sheet.lines).filter(line => !edits[line.id] && line.kind !== 'scan' && line.text)
         .map(line => ({page:sheet.pageNum, before:line, after:line}));
       await drawChanges(output, page, sheet, search, true);
     }
@@ -51,7 +53,7 @@ export async function savePdf(source: Source, edits: Changes, signatures: Placed
 }
 
 export async function saveImage(sheet: Sheet, changes: Changes, name: string, format: 'png' | 'jpg', signatures: PlacedSig[] = []) {
-  const raw = await paint(sheet, changes);
+  const raw = await paint(await renderWordEdits(sheet, changes), changes);
   const canvas = signatures.some(sig => sig.pageNum === sheet.pageNum) ?
     await composePage({ ...sheet, canvas: raw }, signatures) : raw;
   if (format === 'jpg') {

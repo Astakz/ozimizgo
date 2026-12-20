@@ -4,6 +4,7 @@ import { deliverFile } from '@/utils/editorDownload';
 import { editorLabels } from '../editor/labels';
 import { documentFonts, typeSizes, workspaceLabels } from '../editor/workspaceLabels';
 import { textDocument } from '../editor/textCopy';
+import { WordPage } from './WordPage';
 import { studioLabels } from './labels';
 import { saveImage, savePdf } from './export';
 import { recogniseWords } from './scan';
@@ -85,9 +86,12 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
   const dirty = (working !== saved.edits || signatures !== saved.signatures) && (count > 0 || Object.keys(saved.edits).length > 0 || saved.signatures.length > 0);
   const native = !signatures.length && office && canSaveOffice(working) && !Object.values(working).some(c => c.after.text.includes('\n'));
   const scale = Math.min(space, Math.max(700, sheet.width / sheet.units * 1.4), 1150) * zoom / sheet.width;
-  const metrics = draft && fieldMetrics(draft, originalLine);
+  const word = !!raw.wordRows && raw.lines.length > 0;
+  const [wordOverflow, setWordOverflow] = useState(false);
+  const extras = word && !compare && Object.values(edits).some(c => c.page === page && c.after.kind !== 'word');
+  const metrics = draft && draft.kind !== 'word' && fieldMetrics(draft, originalLine);
   const index = lines.findIndex(line => line.id === draft?.id);
-  const cut = modified && draft && draft.text && (draft.x + inkWidth(draft, originalLine) > sheet.width + 1 ||
+  const cut = word && wordOverflow || modified && draft && draft.kind !== 'word' && draft.text && (draft.x + inkWidth(draft, originalLine) > sheet.width + 1 ||
     draft.y + draft.size * ((draft.text.split('\n').length - 1) * 1.22 + .15) > sheet.height);
   const fonts = draft && !documentFonts.includes(draft.font) ? [draft.font, ...documentFonts] : documentFonts;
   const amount = draft ? String(Math.round(draft.size / sheet.units * 10) / 10) : '14';
@@ -104,19 +108,19 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
     return () => window.removeEventListener('beforeunload', leave);
   }, [dirty]);
   // Selecting a line must not replace its real glyphs with a system font.
-  const editingId = draft && modified ? draft.id : undefined;
+  const editingId = draft && draft.kind !== 'word' && modified ? draft.id : undefined;
   useLayoutEffect(() => {
     let current = true;
-    if (compare) setImage(raw.canvas);
+    if (compare || (word && !extras)) setImage(raw.canvas);
     else {
       const original = sheet.lines.find(line => line.id === editingId);
       const pending = original ? { ...edits, [original.id]: { before: original, after: original, page } } : edits;
-      void paint(sheet, pending, editingId).then(result => { if (current) setImage(result); })
+      void paint(sheet, pending, editingId, word).then(result => { if (current) setImage(result); })
         .catch(() => { if (current) { setDraft(null); setError(l.importError); } });
     }
     return () => { current = false; };
     // Typing updates the textarea only. The backing page depends on the selection, not each letter.
-  }, [raw, page, edits, compare, editingId, sheet, l.importError]);
+  }, [raw, page, edits, compare, editingId, sheet, l.importError, word, extras]);
 
   // Re-render only the visible page at high zoom. The print/export coordinate
   // system stays unchanged even when a long file uses small overview canvases.
@@ -154,6 +158,19 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
       record({ edits: next, signatures });
     }
     setDraft(null); setAdd(false);
+  };
+  const erase = () => {
+    if (!draft) return;
+    const selection = window.getSelection();
+    const run = paper.current?.querySelector('[data-oz-run][data-active]');
+    if (draft.kind === 'word' && run && selection?.rangeCount && !selection.isCollapsed &&
+        run.contains(selection.anchorNode) && run.contains(selection.focusNode)) {
+      const copy = selection.getRangeAt(0).cloneRange();
+      copy.deleteContents();
+      commit({ ...draft, text: run.textContent || '' });
+      return;
+    }
+    commit({ ...draft, text: '' });
   };
   const startSigning = () => {
     if (cut) { setError(t.cut); return; }
@@ -201,7 +218,8 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
         x: clamp(x,0,sheet.width-size), y: clamp(y + size*.34, size, sheet.height - size*.25) });
       return;
     }
-    const candidates = lines.map(line => {
+    // Word uses the browser's live caret and wrapping, never the old row boxes.
+    const candidates = lines.filter(line => line.kind !== 'word').map(line => {
       const current = edits[line.id];
       const [left, top, width, height] = current ?
         [line.x,line.y-line.size*.9,inkWidth(line,current.before),line.size*1.22*line.text.split('\n').length] : box(line);
@@ -209,7 +227,10 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
       return { line, dist: dx*dx + dy*dy, mid: Math.abs(top+height/2-y) };
     }).filter(hit => hit.dist <= (4/scale)**2).sort((a,b) => a.dist-b.dist || a.mid-b.mid);
     const line = candidates[0]?.line;
-    if (!line) { commit(); return; }
+    if (!line) {
+      if (word && (e.target as Element).closest('[data-oz-run]')) return;
+      commit(); return;
+    }
     const ctx = makeCanvas(1,1).getContext('2d')!;
     setFont(ctx,line);
     const target = (x - line.x) / originalScale(ctx,line,edits[line.id]?.before ?? line);
@@ -227,9 +248,14 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
   const drag = (e: PointerEvent<HTMLButtonElement>) => {
     const d = move.current;
     if (!d || !draft) return;
-    edit({ x: clamp(d.left + (e.clientX-d.x)/scale, 0, sheet.width - inkWidth(draft,originalLine)),
+    edit({ x: clamp(d.left + (e.clientX-d.x)/scale, 0, sheet.width - (draft.kind === 'word' ? draft.width : inkWidth(draft,originalLine))),
       y: clamp(d.top + (e.clientY-d.y)/scale, draft.size, sheet.height - draft.size*.25) });
   };
+  const grip = draft && <button title={t.move} aria-label={t.move}
+    className={draft.kind === 'word' ? 'oz-word-grip' : 'oz-grip'} onPointerDown={e => {
+      e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
+      move.current={x:e.clientX,y:e.clientY,left:draft.x,top:draft.y};
+    }} onPointerMove={drag} onLostPointerCapture={() => {move.current=null;}}><Move/></button>;
   const scan = async () => {
     commit(); setError(''); setBusy(w.scanning);
     const c = new AbortController(); controller.current = c;
@@ -251,9 +277,10 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
     if (busy) return;
     const sameImage = act === 'jpg' ? /\.jpe?g$/i.test(original.name) : act === 'png' && /\.png$/i.test(original.name);
     if (act === 'original' || (sameImage && !count)) { await deliverFile(original, original.name); return; }
+    if (word && wordOverflow && act !== 'office') { setError(t.cut); return; }
     const overflow = Object.values(working).find(({ page, before, after }) => {
       const s = sheets[page - 1];
-      return after.text && (after.x + inkWidth(after, before) > s.width + 1 ||
+      return after.kind !== 'word' && after.text && (after.x + inkWidth(after, before) > s.width + 1 ||
         after.y + after.size * ((after.text.split('\n').length - 1)*1.22 + .15) > s.height);
     });
     if (overflow) {
@@ -276,7 +303,7 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
         await deliverFile(result, result.name);
         if (act === 'pdf' || act === 'office') setSaved({edits:working,signatures});
       }
-    } catch { setError(l.exportError); }
+    } catch (err) { setError(err instanceof Error && err.message === 'WORD_OVERFLOW' ? t.cut : l.exportError); }
     finally { setBusy(''); }
   };
   const switchCompare = () => { if (!cut) { commit(); setCompare(v => !v); } };
@@ -319,7 +346,7 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
       </div> : <>
       <button aria-pressed={!add} onClick={() => { setAdd(false); if (!draft && lines.length) select(lines[0]); }} disabled={!lines.length}><Type/>{w.edit}</button>
       <button aria-pressed={add} onClick={() => { commit(); setAdd(!add); }}><span>＋</span>{w.add}</button>
-      {!scans[page] && <>
+      {!word && !scans[page] && <>
         <i/><button className={scanPage ? 'oz-accent' : ''} onClick={() => void scan()}><ScanText/>{t.scan}</button>
         <select value={lang} aria-label={w.languages} onChange={e => setLang(e.target.value)}>
           <option value="kaz+rus">ҚАЗ + РУС</option><option value="kaz">Қазақша</option><option value="rus">Русский</option>
@@ -336,23 +363,29 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
       <button aria-pressed={draft.bold} title={l.bold} onClick={() => edit({ bold: !draft.bold })}><Bold/></button>
       <button aria-pressed={draft.italic} title={l.italic} onClick={() => edit({ italic: !draft.italic })}><Italic/></button>
       <input type="color" aria-label={l.color} value={draft.color} onChange={e => edit({color:e.target.value})}/>
-      <button title={t.remove} onClick={() => commit({...draft, text:''})}><Trash2/></button>
+      {draft.kind === 'word' && grip}
+      <button title={draft.kind === 'word' ? t.removeRun : t.remove} onClick={erase}><Trash2/></button>
       <i/><button title={t.prev} disabled={!!cut || index<=0} onClick={() => select(lines[index-1])}><ChevronLeft/></button>
       <button title={t.next} disabled={!!cut || index<0 || index+1>=lines.length} onClick={() => select(lines[index+1])}><ChevronRight/></button>
     </div>}
     <div className="oz-studio-note" role={error || cut ? 'alert' : 'status'}>
       {busy ? <><Loader2 className="animate-spin"/>{busy}{controller.current && <button onClick={() => controller.current?.abort()}>{w.cancel}</button>}</> :
-      error || (cut ? t.cut : compare ? t.compare : active ? ink.move : missingFormula ? t.missing : add ? t.add : scanPage ? t.photo : t.hint)}
+      error || (cut ? t.cut : compare ? t.compare : active ? ink.move : missingFormula ? t.missing : add ? t.add : scanPage ? t.photo : word ? t.wordHint : t.hint)}
       {error && <button aria-label={w.cancel} onClick={() => setError('')}><X/></button>}
     </div>
     <div className="oz-view">
       {sheets.length > 1 && <aside aria-label={t.pages}>{sheets.map(s => <button key={s.pageNum} aria-pressed={page === s.pageNum} disabled={!!busy}
-        onClick={() => jump(s.pageNum)}><Picture image={s.pageNum === page && !draft ? image : s.canvas} small/>{s.label || s.pageNum}{!compare && signatures.some(sig=>sig.pageNum===s.pageNum) && <PenLine className="oz-signed-mark"/>}</button>)}</aside>}
+        onClick={() => jump(s.pageNum)}><Picture image={s.pageNum === page && !draft && !word ? image : s.canvas} small/>{s.label || s.pageNum}{!compare && signatures.some(sig=>sig.pageNum===s.pageNum) && <PenLine className="oz-signed-mark"/>}</button>)}</aside>}
       <div ref={display} className="oz-scroll">
         <div className="oz-centre">
           <div ref={paper} className="oz-paper" data-mode={compare ? 'view' : add ? 'add' : 'edit'}
             style={{width:sheet.width*scale, height:sheet.height*scale}} onClick={handleClick}>
-            <Picture image={detailed && detail?.sheet === raw ? detail.canvas : image}/>
+            {word ? <>
+              <WordPage sheet={sheet} changes={compare ? empty : working} scale={scale} label={w.text}
+                active={draft?.kind === 'word' ? draft.id : undefined} disabled={!!busy || compare || add || !!active}
+                edit={edit} select={select} commit={() => { if (!cut) commit(); }} setOverflow={setWordOverflow}/>
+              {extras && image !== raw.canvas && <Picture image={image}/>}
+            </> : <Picture image={detailed && detail?.sheet === raw ? detail.canvas : image}/>}
             {!compare && signatures.filter(s=>s.pageNum===page).map(sig=>
               <PlacedSignature key={sig.id} sig={sig} page={sheet} selected={selected===sig.id} disabled={!!busy || !!draft}
                 dispScale={scale} onSelect={()=>{setSelected(sig.id);setAdd(false)}}
@@ -365,10 +398,7 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); if (!cut) commit(); } }}
                 style={{fontFamily:draft.font,fontSize:draft.size*scale,fontStyle:draft.italic?'italic':'normal',fontWeight:draft.bold?700:400,
                   color:modified ? draft.color : 'transparent', width:(100/metrics.scale)+'%', transform:'scaleX('+metrics.scale+')', height:draft.size*scale*1.22*draft.text.split('\n').length}}/>
-              <button title={t.move} aria-label={t.move} className="oz-grip" onPointerDown={e => {
-                e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId);
-                move.current={x:e.clientX,y:e.clientY,left:draft.x,top:draft.y};
-              }} onPointerMove={drag} onLostPointerCapture={() => {move.current=null;}}><Move/></button>
+              {grip}
             </div>}
           </div>
         </div>

@@ -1,7 +1,8 @@
 import JSZip from 'jszip';
 import { applyWordLayout } from './wordLayout';
 import { renderDocx } from '@/utils/documentLoader';
-import { canSaveOffice, colours, defaults, type Changes, type Line, type Sheet } from './model';
+import { canSaveOffice, type Changes, type Sheet } from './model';
+import { indexWordPage } from './wordFlow';
 import { excel } from './sheet';
 
 const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
@@ -13,32 +14,6 @@ const parse = async (zip: JSZip, name: string) => {
   if (doc.querySelector('parsererror')) throw Error('INVALID_XML');
   return doc;
 };
-function splitRows(node: Text, base: DOMRect, scale: number) {
-  const range = document.createRange();
-  const result: { start: number; text: string; x: number; y: number; width: number; height: number }[] = [];
-  let start = 0;
-  const text = node.data;
-  while (start < text.length) {
-    range.setStart(node, start);
-    let end = text.length, low = start + 1;
-    // DOCX runs can wrap across several lines. Locate each line without changing the DOM.
-    while (low < end) {
-      const mid = Math.ceil((low + end) / 2);
-      range.setEnd(node, mid);
-      if (range.getClientRects().length > 1) end = mid - 1;
-      else low = mid;
-    }
-    range.setEnd(node, end);
-    const r = range.getBoundingClientRect();
-    if (r.width && r.height && text.slice(start, end).trim()) {
-      result.push({ start, text: text.slice(start, end), x: (r.left - base.left) * scale,
-        y: (r.top - base.top) * scale, width: r.width * scale, height: r.height * scale });
-    }
-    start = end;
-  }
-  return result;
-}
-
 async function word(file: File, zip: JSZip): Promise<Sheet[]> {
   const xml = await parse(zip, 'word/document.xml');
   const runs = Array.from(xml.getElementsByTagNameNS(W, 't'));
@@ -62,32 +37,13 @@ async function word(file: File, zip: JSZip): Promise<Sheet[]> {
       host.replaceChildren(layer);
       await Promise.all(Array.from(layer.querySelectorAll('img')).map(img => img.decode().catch(() => {})));
       await document.fonts.ready;
-      const section = layer.querySelector('section')!;
-      const base = section.getBoundingClientRect();
-      const scale = page.width / base.width;
-      const walker = document.createTreeWalker(section, NodeFilter.SHOW_TEXT);
-      const lines: Line[] = [];
-      while (walker.nextNode()) {
-        const node = walker.currentNode as Text;
-        const parent = node.parentElement!;
-        if (!node.data.trim() || parent.closest('style,script,svg')) continue;
-        const style = getComputedStyle(parent);
-        const size = parseFloat(style.fontSize) * scale;
-        const index = parent.closest('header,footer') ? undefined : byValue.get(node.data)?.find(i => i >= cursor);
-        if (index != null) cursor = index + 1;
-        for (const row of splitRows(node, base, scale)) {
-          const target = index == null ? undefined : { file: 'word/document.xml', index, start: row.start, length: row.text.length };
-          const line: Line = {
-            ...defaults, target, id: page.pageNum + ':w' + lines.length, kind: 'word',
-            x: row.x, y: row.y + row.height / 2 + size * .34, width: row.width, text: row.text, size,
-            bold: Number(style.fontWeight) >= 600, italic: style.fontStyle === 'italic',
-            font: style.fontFamily.split(',')[0].replace(/['"]/g, '') || defaults.font,
-            bounds: [row.x, row.y, row.width, row.height],
-          };
-          lines.push(colours(page.canvas, line));
-        }
-      }
-      sheets.push({ ...page, lines, units: 96 / 72 * scale });
+      sheets.push(indexWordPage(page, node => {
+        if (!node.parentElement?.closest('article')) return;
+        const index = byValue.get(node.data)?.find(i => i >= cursor);
+        if (index == null) return;
+        cursor = index + 1;
+        return { file: 'word/document.xml', index, start: 0, length: node.length };
+      }));
     }
   } finally { host.remove(); }
   return sheets;

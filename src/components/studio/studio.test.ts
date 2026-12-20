@@ -38,3 +38,33 @@ test('operator parser skips comments and nested or escaped PDF strings', () => {
   assert.throws(() => textRanges('BI /W 20 ID 12345 EI'));
   assert.throws(() => textRanges('(abc'));
 });
+
+test('Word edits never paint paper rectangles or a second copy of the run on the source bitmap', async () => {
+  const { paint } = await import('./model');
+  const canvas = {} as HTMLCanvasElement;
+  const page = { ...sheet, canvas };
+  for (const text of ['', 'Өтініш', 'Жауап беруді сұраймын. '.repeat(10)]) {
+    const change = revise({}, page, { ...line, text });
+    assert.equal(await paint(page, change), canvas);
+    assert.ok(canSaveOffice(change));
+  }
+});
+
+test('Word reflow updates the original run, leaves siblings alone and restores the original on undo', async () => {
+  const { bindWordRuns } = await import('./wordFlow');
+  const second = { ...line, id: '1:w1', text: 'Күні' };
+  const page = { ...sheet, units: 2.667, lines: [line, second] };
+  const nodes = page.lines.map(item => ({
+    dataset: { ozRun: item.id }, textContent: item.text, style: { cssText: 'color:blue' },
+  }));
+  const host = { querySelectorAll: () => nodes } as unknown as HTMLElement;
+  const runs = bindWordRuns(host, page);
+  for (const text of ['Құжатты тексеру. '.repeat(12), 'Өтініш', '']) {
+    const changes = revise({}, page, { ...line, text });
+    runs.forEach(r => r.update(changes));
+    assert.deepEqual(nodes.map(n => n.textContent), [text, second.text]);
+    assert.equal(nodes[0].style.cssText, 'color:blue');
+  }
+  runs.forEach(r => r.update({}));
+  assert.equal(nodes[0].textContent, line.text);
+});

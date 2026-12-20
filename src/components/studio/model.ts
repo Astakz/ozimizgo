@@ -14,6 +14,8 @@ export interface Line {
 }
 export interface Sheet extends RenderedPage {
   lines: Line[];
+  // Word edits address whole text runs. Only PDF search uses the wrapped rows.
+  wordRows?: Line[];
   units: number; // canvas pixels per typographic point
   label?: string;
   missingFormula?: boolean;
@@ -101,11 +103,11 @@ export function colours(canvas: HTMLCanvasElement, line: Line) {
 
 // Source canvases are immutable. Always erase from the original locations before
 // painting changes so moving A over B cannot accidentally delete A.
-export async function paint(sheet: Sheet, changes: Changes, hide?: string) {
-  const items = Object.values(changes).filter(c => c.page === sheet.pageNum);
-  if (!items.length) return sheet.canvas;
+export async function paint(sheet: Sheet, changes: Changes, hide?: string, transparent = false) {
+  const items = Object.values(changes).filter(c => c.page === sheet.pageNum && c.after.kind !== 'word');
+  if (!items.length && !transparent) return sheet.canvas;
   const canvas = makeCanvas(sheet.width, sheet.height), ctx = canvas.getContext('2d')!;
-  ctx.drawImage(sheet.canvas, 0, 0);
+  if (!transparent) ctx.drawImage(sheet.canvas, 0, 0);
   const clean = items.some(c => c.before?.kind === 'pdf') ? await sheet.background?.() : undefined;
   for (const { before: old } of items) {
     if (!old) continue;
