@@ -8,6 +8,13 @@
       "when": 1796480709817,
       "tag": "0000_allow_owner_editor_draft_updates",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797781416283,
+      "tag": "0001_consume_registration_invite",
+      "breakpoints": true
     }
   ]
 }
