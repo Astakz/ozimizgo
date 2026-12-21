@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { supabase } from '@/integrations/supabase/client';
+import { useAccess } from '@/components/admin/context';
 import { useAuth } from '@/hooks/useAuth';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -34,6 +35,7 @@ export default function History() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { user } = useAuth();
+  const editorDisabled = useAccess()?.access.services?.documents;
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedDoc, setSelectedDoc] = useState<DocumentRecord | null>(null);
@@ -196,7 +198,7 @@ export default function History() {
           )}
         </div>
       </main>
-      <EditableDrafts onOpen={draft => navigate('/documents', { state: { editorDraft: draft } })} />
+      {!editorDisabled && <EditableDrafts onOpen={draft => navigate('/documents', { state: { editorDraft: draft } })} />}
       <Footer />
 
       <Dialog open={!!viewMode} onOpenChange={() => { setViewMode(null); setSelectedDoc(null); }}>

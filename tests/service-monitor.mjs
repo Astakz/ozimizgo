@@ -1,0 +1,140 @@
+// Isolated PostgreSQL test. Requires no credentials and never opens a network connection.
+// npm install --prefix /tmp/oz-pg --ignore-scripts @electric-sql/pglite@0.6.3
+// NODE_PATH=/tmp/oz-pg/node_modules node tests/admin-controls.mjs
+import { createRequire } from 'node:module';
+const { PGlite } = createRequire(import.meta.url)('@electric-sql/pglite');
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const db = new PGlite();
+const admin = '00000000-0000-4000-b000-000000000001',
+  member = admin.slice(0, -1) + '2';
+const sql = async (q, args = []) => (await db.query(q, args)).rows[0]?.value;
+const change = (id) => db.query("select set_config('test.uid',$1,false)", [id]);
+const rpc = (action, data = {}, id = member) =>
+  sql('select public.oz_admin($1,$2,$3) as value', [action, id, JSON.stringify(data)]);
+const ai = (action, id = null, tokens = null, kind = 'analysis') =>
+  sql("select public.oz_ai($1,$2,$3,$4,'fixture',$5) as value", [action, member, id, kind, tokens]);
+const access = () => sql('select public.oz_access() as value');
+try {
+  await db.exec(`create schema auth; create schema storage;create role anon; create role authenticated;create role service_role;
+create function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
+create table auth.users(id uuid primary key,email text,raw_user_meta_data jsonb,created_at timestamptz default now(),last_sign_in_at timestamptz,deleted_at timestamptz);
+create table public.profiles(user_id uuid primary key,name text, full_name text,email text, ai_daily_limit integer,ai_unlimited_access boolean, ai_unlimited_expires_at timestamptz,ai_updated_at timestamptz,blocked_at timestamptz,blocked_until timestamptz,blocked_reason text);
+create table public.user_roles(user_id uuid,role text);
+create table public.ai_consultations(id uuid primary key default gen_random_uuid(),user_id uuid, question text,answer text,document_excerpt text,created_at timestamptz default now());
+create table auth.sessions(user_id uuid,created_at timestamptz);
+insert into auth.sessions values('${member}',now()-interval '90 days'),('${member}',now()-interval '2 days');
+create table storage.objects(id text, name text,bucket_id text);
+alter table storage.objects enable row level security;
+create policy owner_demo on storage.objects for all to authenticated using(true) with check(true);
+grant usage on schema storage to authenticated; grant all on storage.objects to authenticated;
+create table public.signature_audit(id uuid);create table public.documents(id int);alter table public.documents enable row level security;
+grant all on public.documents to authenticated; create policy existing on public.documents for all to authenticated using(true) with check(true);
+alter table public.profiles add column nickname text;
+create table public.invite_codes(code text, is_used bool, disabled bool,expires_at timestamptz,used_by uuid,used_at timestamptz);
+create table public.signature_requests(id uuid,owner_id uuid,title text,page_count int,file_size bigint,status text,expires_at timestamptz,fields jsonb,original_file_path text,created_at timestamptz,token text);
+insert into public.invite_codes(code,is_used,disabled) values('fixture',false,false);
+insert into auth.users(id,email) values('${admin}','admin@demo.test'),('${member}','member@demo.test');
+update auth.users set last_sign_in_at=now()-interval '2 days' where id='${member}';
+insert into public.user_roles values ('${admin}','admin'); insert into public.documents values(1);`);
+  const legacyConsultation =
+    "insert into public.ai_consultations(user_id,question,answer) values($1,'[LEGAL] test','draft')";
+  await db.query(legacyConsultation, [admin]);
+  await db.exec(fs.readFileSync('supabase/migrations/20261216071500_admin_controls.sql', 'utf8'));
+  await db.query(legacyConsultation, [admin]);
+  await db.exec(fs.readFileSync('supabase/migrations/20261216120500_admin_usage_compat.sql', 'utf8'));
+  await db.query(legacyConsultation, [admin]);
+  await db.exec(fs.readFileSync('drizzle/migrations/0002_service_monitor.sql', 'utf8'));
+  const ops = (action, uid = null, data = {}) =>
+    sql('select public.oz_ops($1,$2,$3) as value', [action, uid, JSON.stringify(data)]);
+  const changeService = (feature, mode, uid = null, until = null) =>
+    ops('set', uid, { feature, mode, until, reason: 'Maintenance' });
+  const deadline = new Date(Date.now() + 3600000).toISOString();
+  await change(member);
+  await db.exec('set role authenticated');
+  await assert.rejects(ops('monitor'));
+  await assert.rejects(changeService('ai', 'off'));
+  await assert.rejects(db.exec('select * from oz_ctl.login_times'));
+  await assert.rejects(sql('select public.oz_signing_access($1) as value', [member]));
+  assert.equal((await access()).ops, true);
+  await access();
+  await db.exec('select public.oz_navigation(1520)');
+  await change(admin);
+  const first = await ops('monitor', null, { ids: [member, admin] });
+  assert.equal(first.online, 1);
+  assert.ok(first.capacity > 0);
+  assert.deepEqual(first.speed, { ms: 1520, samples: 1 });
+  assert.ok(first.accounts[member].online && !first.accounts[admin].online);
+  assert.ok(Date.parse(first.accounts[member].last_login) < Date.parse(first.accounts[member].last_seen));
+  assert.equal((await ops('logins', member)).times.length, 2);
+  await assert.rejects(changeService('unknown', 'off'));
+  await assert.rejects(changeService('ai', 'paused', null, '2020-01-01'));
+  await assert.rejects(changeService('documents', 'paused', member, null));
+  await assert.rejects(changeService('documents', 'off', admin));
+  for (const key of ['ai', 'documents', 'signing', 'debtors', 'bankruptcy', 'objection']) {
+    await changeService(key, 'off', member);
+    await changeService(key, 'paused', null, deadline);
+    assert.equal((await access()).services, undefined);
+    await change('');
+    await db.exec('set role anon');
+    assert.equal((await access()).services[key].mode, 'paused');
+    await assert.rejects(ops('rules'));
+    await db.exec('set role authenticated');
+    await change(member);
+    assert.equal((await access()).services[key].mode, 'paused');
+    assert.equal(await sql('select public.oz_feature($1) as value', [key]), false);
+    await change(admin);
+    await changeService(key, 'on');
+    await change(member);
+    assert.equal((await access()).services[key].mode, 'off');
+    await change(admin);
+    await changeService(key, 'on', member);
+    assert.deepEqual((await ops('rules', member)).rules, {});
+  }
+  await changeService('objection', 'off', member);
+  await changeService('ai', 'paused', null, deadline);
+  await changeService('signing', 'off', member);
+  await changeService('documents', 'off', member);
+  await change(member);
+  await assert.rejects(db.exec('insert into public.documents values(2)'));
+  assert.equal(await sql('select count(*)::int as value from public.documents'), 1);
+  await assert.rejects(
+    db.exec("insert into storage.objects(name,bucket_id) values ('u/editor/draft','documents')"),
+  );
+  await assert.rejects(
+    db.exec("insert into storage.objects(name,bucket_id) values ('u/sign/doc.pdf','documents')"),
+  );
+  await db.exec("insert into storage.objects(name,bucket_id) values ('u/editor/pic','avatars')");
+  await db.exec('set role service_role');
+  assert.equal(await sql('select public.oz_signing_access($1) as value', [member]), false);
+  assert.equal((await ai('start', null, null, 'ocr')).error, 'access');
+  assert.equal((await ai('start')).error, 'access');
+  await db.exec(
+    "reset role; update oz_ctl.service_rules set until_at=now()-interval '1 minute' where mode='paused'",
+  );
+  assert.equal((await access()).services.ai, undefined);
+  assert.equal((await ai('start')).error, null);
+  await db.exec(
+    "update oz_ctl.accounts set last_seen=now()-interval '92 seconds'; insert into auth.sessions values ('" +
+      member +
+      "',now());",
+  );
+  await change(admin);
+  assert.equal((await ops('monitor')).online, 0);
+  await change(member);
+  await access();
+  await access();
+  await change(admin);
+  assert.equal((await ops('logins', member)).times.length, 3);
+  await rpc('pause', { reason: 'updating' });
+  await change(member);
+  assert.equal((await access()).state, 'maintenance');
+  await change(admin);
+  await rpc('resume');
+  assert.equal(await sql('select count(*)::int as value from oz_ctl.service_events'), 28);
+  console.log(
+    'OK permissions, distinct active accounts, login history, timing, DB pressure, 6 services, guest, expiry, audit, RLS, AI and signing',
+  );
+} finally {
+  await db.close();
+}
