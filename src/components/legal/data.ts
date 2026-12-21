@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { verifyAIUse } from '@/components/admin/control';
 import { initialDraft } from './review';
 import { supabase } from '@/integrations/supabase/client';
 import {
@@ -23,6 +24,8 @@ export async function ask(
   signal: AbortSignal,
   onStep: (s: Stage, part?: number, count?: number) => void,
 ) {
+  await verifyAIUse(input.action === 'draft' ? 'generation' : input.files.length ? 'analysis' : 'chat');
+  signal.throwIfAborted();
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw Error('auth');
   const response = await fetch(import.meta.env.VITE_SUPABASE_URL + '/functions/v1/legal-case', {

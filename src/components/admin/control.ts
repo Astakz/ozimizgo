@@ -1,3 +1,4 @@
+import { checkAIRequest, type AIUse } from './quotaCheck';
 import { useTranslation } from 'react-i18next';
 import { supabase } from '@/integrations/supabase/client';
 
@@ -178,4 +179,18 @@ export async function getAccess(uid?: string) {
     return prior;
   }
   throw new Error('Access unavailable');
+}
+
+// Read current server policy at the point of use. An admin may have changed
+// the quota since this tab's last periodic access refresh.
+export async function verifyAIUse(use: AIUse) {
+  const current = await getAccess().catch(() => {
+    throw Error('usage');
+  });
+  try {
+    checkAIRequest(current, use);
+  } catch (error) {
+    window.dispatchEvent(new Event('oz-access'));
+    throw error;
+  }
 }

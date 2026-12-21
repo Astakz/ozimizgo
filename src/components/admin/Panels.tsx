@@ -51,7 +51,9 @@ import {
   type Profile,
   type Service,
 } from './control';
-import { priorUsage, savePriorLimit, priorLimit } from './priorUsage';
+import { storeLimits } from './quotaCheck';
+import { useAccess } from './context';
+import { priorUsage, savePriorLimit, priorLimit, syncDaily } from './priorUsage';
 import { Countdown } from './Access';
 import { blockReasons } from './accessCopy';
 import './controls.css';
@@ -813,9 +815,32 @@ export function UsersPanel({ onDelete }: { onDelete: Delete }) {
 function LimitsDialog({ user: u, close }: { user: Account; close: () => void }) {
   const t = useCopy();
   const names = useNames();
+  const [initial] = useState(() => ({
+    id: u.id,
+    limits: { ...u.limits },
+    unlimited_until: u.unlimited_until,
+  }));
   const [values, set] = useState<Limits>({ ...u.limits });
   const [previous, remember] = useState<Partial<Limits>>({});
-  const save = useAction(close);
+  const modern = useAccess()?.access.ops === true;
+  const qc = useQueryClient();
+  const save = useMutation({
+    mutationFn: (draft: Limits) =>
+      storeLimits(u.id, draft, {
+        initial,
+        read: async () => (await admin<Profile>('profile', u.id)).user,
+        write: () => admin<{ ok: boolean }>('limits', u.id, draft),
+        syncDaily: modern ? undefined : (daily) => syncDaily(u.id, daily),
+      }),
+    onSuccess: () => {
+      toast.success(t('Лимиттер сақталды', 'Лимиты сохранены', 'Limits saved'));
+      close();
+    },
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: ['oz-admin'] });
+      void qc.invalidateQueries({ queryKey: ['oz-access'] });
+    },
+  });
   function change(k: Dimension, n: number | null) {
     set((old) => ({ ...old, [k]: n }));
   }
@@ -823,12 +848,14 @@ function LimitsDialog({ user: u, close }: { user: Account; close: () => void }) 
     <Modal
       title={t('AI лимиттерін өзгерту', 'Изменить лимиты ИИ', 'Edit AI limits')}
       subtitle={u.email}
-      close={close}
+      close={() => {
+        if (!save.isPending) close();
+      }}
     >
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          save.mutate({ action: 'limits', id: u.id, data: values });
+          if (!save.isPending) save.mutate(values);
         }}
       >
         <p className="oz-note">
@@ -848,12 +875,21 @@ function LimitsDialog({ user: u, close }: { user: Account; close: () => void }) 
             · {formatDate(u.unlimited_until)}
           </p>
         )}
+        {!modern && (
+          <p className="oz-note">
+            {t(
+              'Күндік лимит бұрынғы AI қызметімен де синхрондалады. Сервер жаңарғанша токендер толық есептелмейді.',
+              'Суточный лимит также сохраняется для прежней версии ИИ. До обновления сервера учёт токенов неполный.',
+              'The daily cap is also saved for the previous AI service. Token counts remain incomplete until the server update.',
+            )}
+          </p>
+        )}
         <div className="oz-edit-grid">
           {keys.map((k) => {
             const v = values[k],
               unlimited = v === null;
             return (
-              <fieldset key={k}>
+              <fieldset key={k} disabled={save.isPending}>
                 <legend>{names[k]}</legend>
                 <div className="oz-number">
                   <button
@@ -908,8 +944,35 @@ function LimitsDialog({ user: u, close }: { user: Account; close: () => void }) 
             );
           })}
         </div>
+        {save.isError && (
+          <p role="alert" className="text-destructive">
+            {save.error.message === 'daily-unsynced'
+              ? t(
+                  'Лимиттер сақталды, бірақ бұрынғы AI қызметіндегі күндік лимит расталмады. Қайта сақтап көріңіз.',
+                  'Лимиты сохранены, но суточный лимит прежнего сервиса не подтверждён. Повторите сохранение.',
+                  'Limits saved, but the old daily cap could not be verified. Retry saving.',
+                )
+              : save.error.message === 'changed'
+                ? t(
+                    'Лимиттер басқа терезеде өзгертілді. Қайта ашып, мәндерді тексеріңіз.',
+                    'Лимиты изменены в другом окне. Откройте настройки заново.',
+                    'Limits changed in another window. Reopen the settings.',
+                  )
+                : save.error.message === 'daily-range'
+                  ? t(
+                      'Күндік лимит 2 147 483 647-ден аспауы керек.',
+                      'Суточный лимит не может превышать 2 147 483 647.',
+                      'Daily cap cannot exceed 2,147,483,647.',
+                    )
+                  : t(
+                      'Сервер лимиттерді растамады. Профильді қайта ашыңыз.',
+                      'Сервер не подтвердил лимиты. Откройте профиль ещё раз.',
+                      'Limits not confirmed. Reopen the profile.',
+                    )}
+          </p>
+        )}
         <div className="oz-footer">
-          <button type="button" className="oz-button" onClick={close}>
+          <button type="button" className="oz-button" onClick={close} disabled={save.isPending}>
             {t('Бас тарту', 'Отмена', 'Cancel')}
           </button>
           <button className="oz-button primary" disabled={save.isPending}>

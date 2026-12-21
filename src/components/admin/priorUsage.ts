@@ -73,6 +73,17 @@ export async function savePriorLimit(
     (err) => err.message === 'pending-migration',
   );
   if (!stillPending) throw Error('Refresh admin controls');
+  await updateDaily(uid, baseline, daily, unlimited, until, actor);
+}
+
+async function updateDaily(
+  uid: string,
+  baseline: PriorProfile,
+  daily: number,
+  unlimited: boolean,
+  until: string | null,
+  actor: string,
+) {
   let change = supabase
     .from('profiles')
     .update({
@@ -91,6 +102,38 @@ export async function savePriorLimit(
   change = baseline.ai_unlimited_expires_at
     ? change.eq('ai_unlimited_expires_at', baseline.ai_unlimited_expires_at)
     : change.is('ai_unlimited_expires_at', null);
-  const saved = await change.select('user_id').single();
-  if (saved.error || saved.data?.user_id !== uid) throw Error('Limit not saved');
+  const saved = await change
+    .select('user_id,ai_daily_limit,ai_unlimited_access,ai_unlimited_expires_at')
+    .single();
+  if (
+    saved.error ||
+    saved.data?.user_id !== uid ||
+    saved.data.ai_daily_limit !== daily ||
+    saved.data.ai_unlimited_access !== unlimited ||
+    (until
+      ? Date.parse(saved.data.ai_unlimited_expires_at ?? '') !== Date.parse(until)
+      : saved.data.ai_unlimited_expires_at !== null)
+  )
+    throw Error('Limit not saved');
+}
+
+// Older deployed AI handlers still read profiles. Mirror only the daily
+// setting after oz_admin has confirmed this exact user's saved limits.
+export async function syncDaily(uid: string, daily: number | null) {
+  const {
+    data: { user },
+    error,
+  } = await supabase.auth.getUser();
+  if (error || !user) throw Error('Signed out');
+  const { data: baseline, error: readError } = await supabase
+    .from('profiles')
+    .select('ai_daily_limit,ai_unlimited_access,ai_unlimited_expires_at,ai_updated_at')
+    .eq('user_id', uid)
+    .single();
+  if (readError || !baseline) throw Error('No profile');
+  if (priorLimit(baseline).daily === daily && !baseline.ai_unlimited_expires_at) return;
+  // Recheck the admin role and current limit before the conditional profile update.
+  const current = await admin<{ user: { id: string; limits: { daily: number | null } } }>('profile', uid);
+  if (current.user.id !== uid || current.user.limits.daily !== daily) throw Error('Changed limit');
+  await updateDaily(uid, baseline, daily ?? baseline.ai_daily_limit, daily === null, null, user.id);
 }
