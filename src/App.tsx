@@ -24,6 +24,7 @@ import NotFound from "./pages/NotFound";
 
 const BankruptcyUpload = lazy(() => import('./components/bankruptcy/intake/Upload'));
 const Bankruptcy = lazy(() => import('./pages/Bankruptcy'));
+const CreditRequest = lazy(() => import('./pages/CreditRequest'));
 const Debtors = lazy(() => import('./pages/Debtors'));
 const queryClient = new QueryClient();
 
@@ -42,6 +43,13 @@ const App = () => (
             <Route path="/" element={<ProtectedRoute><Index /></ProtectedRoute>} />
             <Route path="/history" element={<ProtectedRoute><History /></ProtectedRoute>} />
             <Route path="/profile" element={<ProtectedRoute><Profile /></ProtectedRoute>} />
+            <Route path="/credit-request" element={
+              <ProtectedRoute>
+                <Suspense fallback={<div className="p-10 text-center" role="status">OzimizGO…</div>}>
+                  <CreditRequest />
+                </Suspense>
+              </ProtectedRoute>
+            } />
             <Route path="/debtors" element={
               <ProtectedRoute>
                 <Suspense fallback={<div className="p-10 text-center" role="status">OzimizGO…</div>}>
