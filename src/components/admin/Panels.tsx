@@ -24,6 +24,9 @@ import {
   Wrench,
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { LoginHistory, Monitor, PresenceLabel } from './Monitoring';
+import { useMonitor } from './useMonitor';
+import { ServiceControls } from './ServiceControls';
 import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/types';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -647,6 +650,8 @@ export function UsersPanel({ onDelete }: { onDelete: Delete }) {
     retry: 1,
     gcTime: 0,
   });
+  const monitor = useMonitor(data?.items, !!data && !id);
+  const current = monitor.isError ? undefined : monitor.data;
   if (!isError && data === null) {
     return <ExistingProfiles refresh={refetch} checking={isFetching} />;
   }
@@ -712,7 +717,14 @@ export function UsersPanel({ onDelete }: { onDelete: Delete }) {
               <h2>
                 {t('Қолданушылар', 'Пользователи', 'Users')} <small>{data?.count}</small>
               </h2>
-              <small>Asia/Almaty</small>
+              <div className="oz-wrap">
+                {current && (
+                  <span className="oz-tag green oz-online">
+                    <i />{t('Онлайн', 'Онлайн', 'Online')} · {num(current.online)}
+                  </span>
+                )}
+                <small>Asia/Almaty</small>
+              </div>
             </div>
             {controls}
             {isError || !data ? (
@@ -749,7 +761,14 @@ export function UsersPanel({ onDelete }: { onDelete: Delete }) {
                       </td>
                       <td>
                         <small>{formatDate(u.created_at, true)}</small>
-                        <span>{formatDate(u.last_seen)}</span>
+                        {current?.capacity && (
+                          <small>
+                            {t('Кіру', 'Вход', 'Sign-in')} · {formatDate(current.accounts[u.id]?.last_login)}
+                          </small>
+                        )}
+                        <span>
+                          {formatDate(current?.capacity ? current.accounts[u.id]?.last_seen : u.last_seen)}
+                        </span>
                       </td>
                       <td>
                         <Meter user={u} dimension={u.limits.total === null ? 'daily' : 'total'} compact />
@@ -760,7 +779,10 @@ export function UsersPanel({ onDelete }: { onDelete: Delete }) {
                         <small>{t('токен', 'токенов', 'tokens')}</small>
                       </td>
                       <td>
-                        <State user={u} />
+                        <div className="oz-wrap">
+                          <State user={u} />
+                          {current?.accounts[u.id]?.online && <PresenceLabel />}
+                        </div>
                       </td>
                       <td>
                         <div className="oz-wrap">
@@ -1154,6 +1176,8 @@ function Details({ id, back, onDelete }: { id: string; back: () => void; onDelet
           )}
         </div>
       </section>
+      <LoginHistory user={u} />
+      <ServiceControls user={u} />
       <section className="oz-card">
         <h2>{t('AI лимиттері', 'Лимиты ИИ', 'AI limits')}</h2>
         <div className="oz-usage">
@@ -1304,6 +1328,8 @@ export function SitePanel() {
   if (!d || isError) return <Feedback details={error} error={isError} refresh={refetch} />;
   return (
     <div className="oz-admin oz-site">
+      <Monitor />
+      <ServiceControls />
       <section className="oz-card">
         <div className="oz-between">
           <h2>

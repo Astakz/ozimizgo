@@ -65,6 +65,8 @@ export type Service = {
   now: string;
 };
 export type Access = Partial<Usage> & {
+  services?: import('./services').Rules;
+  ops?: boolean;
   state: 'blocked' | 'maintenance' | 'ok';
   reason?: string;
   note?: string;
@@ -127,15 +129,26 @@ export const reached = (a: Partial<Usage>, key: Dimension) =>
 
 // The generated Supabase definitions are kept untouched. Only this adapter calls the new RPCs.
 type RPC = (
-  name: 'oz_access' | 'oz_admin',
+  name: 'oz_access' | 'oz_admin' | 'oz_ops' | 'oz_navigation',
   args: Record<string, unknown>,
 ) => PromiseLike<{
   data: unknown;
   error: { code: string; message: string } | null;
 }>;
 const rpc = supabase.rpc.bind(supabase) as unknown as RPC;
-export async function admin<T>(action: string, id?: string, data: object = {}) {
-  const result = await rpc('oz_admin', { p_action: action, p_user: id ?? null, p_data: data });
+export function reportNavigation(ms: number) {
+  return Promise.resolve(rpc('oz_navigation', { p_ms: ms }));
+}
+export function operations<T>(action: string, id?: string, data: object = {}) {
+  return admin<T>(action, id, data, 'oz_ops');
+}
+export async function admin<T>(
+  action: string,
+  id?: string,
+  data: object = {},
+  endpoint: 'oz_admin' | 'oz_ops' = 'oz_admin',
+) {
+  const result = await rpc(endpoint, { p_action: action, p_user: id ?? null, p_data: data });
   if (result.error)
     throw new Error(result.error.code === 'PGRST202' ? 'pending-migration' : result.error.message);
   return result.data as T;

@@ -30,7 +30,12 @@ Deno.serve(async (req) => {
     if (error) return json({ error: 'lookup_failed' }, 500);
     if (!row || !['signed', 'sent', 'expired'].includes(row.status)) return json({ error: 'not_found' }, 404);
 
-    if (!await canOperate(null) || !await canOperate(row.owner_id)) return json({ error: 'access' }, 403);
+    // A service-role client bypasses RLS. Recheck the owner and global rules before serving a public link.
+    const check = await supabase.rpc('oz_signing_access', { p_owner: row.owner_id });
+    const allowed = check.error?.code === 'PGRST202'
+      ? await canOperate(null) && await canOperate(row.owner_id)
+      : !check.error && check.data === true;
+    if (!allowed) return json({ error: 'access' }, 403);
     const remaining = row.expires_at ? Date.parse(row.expires_at) - Date.now() : Infinity;
     if (row.status === 'expired' || remaining <= 0) return json({ error: 'expired' }, 410);
 

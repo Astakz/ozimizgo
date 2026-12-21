@@ -15,6 +15,13 @@
       "when": 1797781416283,
       "tag": "0001_consume_registration_invite",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797829800000,
+      "tag": "0002_service_monitor",
+      "breakpoints": true
     }
   ]
 }
