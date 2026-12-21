@@ -6,6 +6,8 @@ import {
   ArrowLeft,
   ArrowRight,
   Ban,
+  Clock3,
+  ShieldBan,
   Check,
   ChevronRight,
   CircleGauge,
@@ -55,6 +57,7 @@ import { storeLimits } from './quotaCheck';
 import { useAccess } from './context';
 import { priorUsage, savePriorLimit, priorLimit, syncDaily } from './priorUsage';
 import { Countdown } from './Access';
+import { blockDays, blockDuration } from './blockDuration';
 import { blockReasons } from './accessCopy';
 import './controls.css';
 
@@ -166,7 +169,11 @@ function State({ user: u }: { user: Account }) {
   return (
     <div className="oz-wrap">
       <span className={'oz-tag ' + (u.blocked ? 'red' : 'green')}>
-        {u.blocked ? t('Бұғатталған', 'Заблокирован', 'Blocked') : t('Белсенді', 'Активен', 'Active')}
+        {!u.blocked
+          ? t('Белсенді', 'Активен', 'Active')
+          : u.blocked_until
+            ? t('Уақытша бұғатталған', 'Временно заблокирован', 'Temporarily blocked')
+            : t('Біржола бұғатталған', 'Заблокирован навсегда', 'Permanently blocked')}
       </span>
       {u.admin && <span className="oz-tag">Admin</span>}
       {keys.some((k) => reached(u, k)) && (
@@ -989,12 +996,20 @@ function BlockDialog({ user: u, close }: { user: Account; close: () => void }) {
   const t = useCopy();
   const save = useAction(close);
   const reasons = blockReasons.map(({ kk, ru, en }) => t(kk, ru, en));
+  const current = u.blocked && u.reason?.trim();
+  let initialReason = current
+    ? blockReasons.findIndex((r) => Object.values(r).includes(current))
+    : 0;
+  if (current && initialReason < 0) initialReason = reasons.push(current) - 1;
   const [days, setDays] = useState('1');
-  const [reason, setReason] = useState(reasons[0]);
-  const [note, setNote] = useState('');
+  // A timed block can be replaced directly, without briefly restoring access.
+  const [permanent, setPermanent] = useState(Boolean(u.blocked && u.blocked_until));
+  const [reasonIndex, setReasonIndex] = useState(initialReason);
+  const [note, setNote] = useState(u.blocked ? u.note ?? '' : '');
   const [when, time] = useState('');
-  const until = days === 'custom' ? fromAlmaty(when) : null;
-  const invalid = days === 'custom' && (!until || Date.parse(until) <= Date.now());
+  const choice = permanent ? 'forever' : days;
+  const until = choice === 'custom' ? fromAlmaty(when) : null;
+  const invalid = !blockDuration(choice, until);
   return (
     <Modal
       title={t('Аккаунтты бұғаттау', 'Заблокировать аккаунт', 'Block account')}
@@ -1002,70 +1017,92 @@ function BlockDialog({ user: u, close }: { user: Account; close: () => void }) {
       close={close}
     >
       <form
-        className="oz-form"
+        className="oz-form oz-block-form"
         onSubmit={(e) => {
           e.preventDefault();
-          if (!invalid)
-            save.mutate({
-              action: 'block',
-              id: u.id,
-              data: { reason, note, days: Number(days) || null, until },
-            });
+          const duration = blockDuration(choice, until);
+          if (!duration || save.isPending) return;
+          save.mutate({
+            action: 'block',
+            id: u.id,
+            data: { reason: reasons[reasonIndex], note, ...duration },
+          });
         }}
       >
+        <div className="oz-block-mode" role="group" aria-label={t('Бұғаттау түрі', 'Тип блокировки', 'Block type')}>
+          <button type="button" aria-pressed={!permanent} onClick={() => setPermanent(false)}>
+            <Clock3 /> {t('Уақытша', 'Временно', 'Temporary')}
+          </button>
+          <button type="button" aria-pressed={permanent} onClick={() => setPermanent(true)}>
+            <ShieldBan /> {t('Біржола', 'Навсегда', 'Permanent')}
+          </button>
+        </div>
         <label>
-          {t('Себеп', 'Причина', 'Reason')}
-          <select value={reason} onChange={(e) => setReason(e.target.value)}>
-            {reasons.map((r) => (
-              <option key={r}>{r}</option>
+          {t('Бұғаттау себебі', 'Причина', 'Reason')}
+          <select value={reasonIndex} onChange={(e) => setReasonIndex(Number(e.target.value))}>
+            {reasons.map((r, i) => (
+              <option key={i} value={i}>{r}</option>
             ))}
           </select>
         </label>
         <label>
-          {t('Қолданушыға түсініктеме', 'Комментарий для пользователя', 'Comment for user')}
+          {t('Пайдаланушыға түсіндірме', 'Комментарий для пользователя', 'Comment for user')}
           <textarea rows={3} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} />
         </label>
-        <label>
-          {t('Мерзімі', 'Срок блокировки', 'Duration')}
-          <select value={days} onChange={(e) => setDays(e.target.value)}>
-            <option value="1">{t('24 сағат', '24 часа', '24 hours')}</option>
-            {[3, 7, 14, 30].map((n) => (
-              <option key={n} value={n}>
-                {n} {t('күн', n === 3 ? 'дня' : 'дней', 'days')}
-              </option>
-            ))}
-            <option value="forever">{t('Мерзімсіз', 'Бессрочно', 'Indefinite')}</option>
-            <option value="custom">
-              {t('Уақытты таңдау', 'Указать дату и время', 'Custom date and time')}
-            </option>
-          </select>
-        </label>
-        {days === 'custom' && (
-          <label>
-            {zone}
-            <input
-              type="datetime-local"
-              value={when}
-              required
-              min={inputTime(Date.now() + 60000)}
-              onChange={(e) => time(e.target.value)}
-            />
-          </label>
+        {permanent ? (
+          <div className="oz-forever-note" role="status">
+            <ShieldBan />
+            {t(
+              'Аккаунт біржола бұғатталады. Оны тек әкімші қайта аша алады.',
+              'Аккаунт будет заблокирован навсегда. Восстановить доступ сможет только администратор.',
+              'This block has no end date. Only an administrator can restore access.',
+            )}
+          </div>
+        ) : (
+          <>
+            <label>
+              {t('Бұғаттау мерзімі', 'Срок блокировки', 'Duration')}
+              <select value={days} onChange={(e) => setDays(e.target.value)}>
+                {blockDays.map((n) => (
+                  <option key={n} value={n}>
+                    {n === 1 ? t('24 сағат', '24 часа', '24 hours') : n + ' ' + t('күн', n === 3 ? 'дня' : 'дней', 'days')}
+                  </option>
+                ))}
+                <option value="custom">
+                  {t('Күн мен уақытты таңдау', 'Указать дату и время', 'Custom date and time')}
+                </option>
+              </select>
+            </label>
+            {days === 'custom' && (
+              <label>
+                {t('Алматы уақытымен', 'По времени Алматы', 'Almaty time')}
+                <input
+                  type="datetime-local"
+                  value={when}
+                  required
+                  min={inputTime(Date.now() + 60000)}
+                  onChange={(e) => time(e.target.value)}
+                />
+              </label>
+            )}
+            <small>
+              {t(
+                'Мерзім аяқталған соң аккаунт автоматты түрде ашылады.',
+                'По истечении срока доступ восстановится автоматически.',
+                'Access will be restored when the block expires.',
+              )}
+            </small>
+          </>
         )}
-        <small>
-          {t(
-            'Сессия сақталады. Операциялар уақытша тоқтайды.',
-            'Сессия сохранится. Операции будут приостановлены.',
-            'The session is preserved and operations are paused.',
-          )}
-        </small>
         <div className="oz-footer">
           <button type="button" className="oz-button" onClick={close}>
             {t('Бас тарту', 'Отмена', 'Cancel')}
           </button>
           <button className="oz-button danger" disabled={invalid || save.isPending}>
-            <Ban />
-            {t('Бұғаттау', 'Заблокировать', 'Block')}
+            {permanent ? <ShieldBan /> : <Ban />}
+            {permanent
+              ? t('Біржола бұғаттау', 'Заблокировать навсегда', 'Block permanently')
+              : t('Бұғаттау', 'Заблокировать', 'Block')}
           </button>
         </div>
       </form>
@@ -1093,7 +1130,11 @@ function History({ items, page, set }: { items: Action[]; page: number; set: (n:
       {items.slice(0, 20).map(({ id, at, action, actor, details: d }) => (
         <div key={id} className="oz-event">
           <div className="oz-between">
-            <b>{verbs[action] || action}</b>
+            <b>
+              {action === 'block' && d.until === null
+                ? t('Біржола бұғатталды', 'Заблокирован навсегда', 'Permanently blocked')
+                : verbs[action] || action}
+            </b>
             <small>{formatDate(at)}</small>
           </div>
           {d.reason && (
@@ -1198,7 +1239,7 @@ function Details({ id, back, onDelete }: { id: string; back: () => void; onDelet
             <b>{u.reason}</b>
             <p>{u.note}</p>
             {formatDate(u.blocked_at)} →{' '}
-            {u.blocked_until ? formatDate(u.blocked_until) : t('Мерзімсіз', 'Бессрочно', 'Indefinite')}
+            {u.blocked_until ? formatDate(u.blocked_until) : t('Біржола', 'Навсегда', 'Permanent')}
           </div>
         )}
         <div className="oz-wrap">
@@ -1222,6 +1263,12 @@ function Details({ id, back, onDelete }: { id: string; back: () => void; onDelet
                 {t('Бұғаттау', 'Заблокировать', 'Block')}
               </button>
             ))}
+          {!u.admin && u.blocked && u.blocked_until && (
+            <button className="oz-button warn" disabled={save.isPending} onClick={() => setModal('block')}>
+              <ShieldBan />
+              {t('Біржола бұғаттау', 'Заблокировать навсегда', 'Block permanently')}
+            </button>
+          )}
           <button className="oz-button" onClick={() => setModal('reset')}>
             <RefreshCw />
             {t('Есепті жаңарту', 'Сбросить расход', 'Reset usage')}

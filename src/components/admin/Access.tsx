@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
   CalendarDays,
@@ -15,7 +16,8 @@ import Login from '@/pages/Login';
 import { reportNavigation, getAccess, useCopy, formatDate, type Access } from './control';
 import { AccessContext } from './context';
 import { displayReason, screenCopy, type ScreenLanguage } from './accessCopy';
-import { StatusIcon } from './StatusIcon';
+import { AccessSignOut } from './AccessSignOut';
+import { PermanentShield, StatusIcon } from './StatusIcon';
 import { services, serviceRoute, pageDuration } from './services';
 import './controls.css';
 let reported = false;
@@ -58,13 +60,15 @@ export function Countdown({
 }
 
 export function StopScreen({ data }: { data: Access }) {
-  const [language, setLanguage] = useState<ScreenLanguage>('ru');
+  const { i18n } = useTranslation();
+  const language: ScreenLanguage = i18n.language.startsWith('kk') ? 'kk' : 'ru';
   const blocked = data.state === 'blocked';
+  const permanent = blocked && !data.until;
   const copy = screenCopy[language];
   const status = blocked ? copy.blocked : copy.maintenance;
   const reason = displayReason(data.reason, blocked, language);
   return (
-    <main className={'oz-stopped ' + (blocked ? 'locked' : 'maintenance')} lang={language}>
+    <main className={'oz-stopped ' + (permanent ? 'permanent' : blocked ? 'locked' : 'maintenance')} lang={language}>
       <article aria-labelledby="oz-status-title">
         <header>
           <div className="oz-wordmark">
@@ -80,15 +84,15 @@ export function StopScreen({ data }: { data: Access }) {
                 key={code}
                 lang={code}
                 aria-pressed={language === code}
-                onClick={() => setLanguage(code)}
+                onClick={() => void i18n.changeLanguage(code)}
               >
                 {code === 'ru' ? 'Русский' : 'Қазақша'}
               </button>
             ))}
           </div>
         </header>
-        <StatusIcon blocked={blocked} />
-        <h1 id="oz-status-title">{status.title}</h1>
+        {permanent ? <PermanentShield /> : <StatusIcon blocked={blocked} />}
+        <h1 id="oz-status-title">{permanent ? copy.blocked.permanentTitle : status.title}</h1>
         <p className="oz-status-summary">{data.until ? status.timed : status.manual}</p>
         <dl>
           <div>
@@ -136,6 +140,7 @@ export function StopScreen({ data }: { data: Access }) {
             <Countdown until={data.until} serverTime={data.now} units={copy.units} />
           </section>
         )}
+        <AccessSignOut language={language} />
         <footer>
           <span>
             <ShieldCheck />
@@ -265,6 +270,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
             <button className="oz-button primary" onClick={() => void refetch()}>
               {t('Қайта тексеру', 'Проверить снова', 'Check again')}
             </button>
+            <AccessSignOut />
           </div>
         </section>
       </main>
