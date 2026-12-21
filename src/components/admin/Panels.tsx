@@ -26,6 +26,7 @@ import {
 import { toast } from 'sonner';
 import { LoginHistory, Monitor, PresenceLabel } from './Monitoring';
 import { useMonitor } from './useMonitor';
+import { RecoveryPanel } from './RecoveryPanel';
 import { ServiceControls } from './ServiceControls';
 import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/types';
@@ -1176,6 +1177,7 @@ function Details({ id, back, onDelete }: { id: string; back: () => void; onDelet
           )}
         </div>
       </section>
+      <RecoveryPanel key={u.id} id={u.id} email={u.email} />
       <LoginHistory user={u} />
       <ServiceControls user={u} />
       <section className="oz-card">

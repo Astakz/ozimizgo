@@ -1,9 +1,10 @@
-import {lazy, Suspense} from 'react';
+import { recoveryPath } from './recovery/entry';
+import {lazy, Suspense, type ReactNode} from 'react';
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { AccessGate } from "@/components/admin/Access";
 import { AuthProvider } from "@/hooks/useAuth";
 import { ProtectedRoute, AdminRoute } from "@/components/ProtectedRoute";
@@ -28,14 +29,23 @@ const CreditRequest = lazy(() => import('./pages/CreditRequest'));
 const Debtors = lazy(() => import('./pages/Debtors'));
 const queryClient = new QueryClient();
 
+const ResetPassword = lazy(() => import('./pages/ResetPassword'));
+
+function SessionBoundary({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
+  if (pathname === recoveryPath) {
+    return <Suspense fallback={<div className="p-10 text-center" role="status">OzimizGO…</div>}><ResetPassword /></Suspense>;
+  }
+  return <AuthProvider><AccessGate>{children}</AccessGate></AuthProvider>;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
       <Sonner />
       <BrowserRouter>
-        <AuthProvider>
-          <AccessGate>
+        <SessionBoundary>
           <Routes>
             <Route path="/auth" element={<Auth />} />
             <Route path="/register" element={<Register />} />
@@ -69,8 +79,7 @@ const App = () => (
             <Route path="*" element={<NotFound />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
-          </AccessGate>
-        </AuthProvider>
+        </SessionBoundary>
       </BrowserRouter>
     </TooltipProvider>
   </QueryClientProvider>
