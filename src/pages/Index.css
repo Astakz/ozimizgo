@@ -346,6 +346,11 @@
   color: #057692;
 }
 
+.home-shortcuts a[href="/credit-request"] .shortcut-icon {
+  background: #e9edff;
+  color: #4454c7;
+}
+
 .home-shortcuts a[href="/bankruptcy"] .shortcut-icon {
   background: #fff1d9;
   color: #ae6100;
