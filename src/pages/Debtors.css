@@ -1,4 +1,4 @@
-.registry-page, .registry-reader {
+.registry-page {
   --rg-soft: #eef4ff;
   --rg-border: #dce6f6;
   --rg-muted: #516581;
@@ -11,7 +11,7 @@
   display: flex;
   flex-direction: column;
 }
-.dark :is(.registry-page, .registry-reader) {
+.dark .registry-page {
   --rg-soft: #121d32;
   --rg-border: #ffffff21;
   --rg-muted: #abb8ce;
@@ -37,7 +37,7 @@
   place-items: center;
   position: relative;
   width: min(100%, 900px);
-  height: clamp(184px, 28svh, 300px);
+  height: clamp(156px, 24svh, 252px);
   pointer-events: none;
 }
 .registry-art img {
@@ -79,44 +79,6 @@
   line-height: 1.5;
   text-wrap: balance;
 }
-.registry-start, .registry-done {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 22px;
-  border: 1px solid #87b5ff59;
-  background: linear-gradient(180deg, #3279ff, #1d55e5);
-  color: #fff;
-  border-radius: 16px;
-  box-shadow: inset 0 1px 0 #ffffff26, 0 8px 22px #145cff33;
-  font-weight: 750;
-  transition: transform .2s, box-shadow .2s;
-}
-.registry-start {
-  min-height: 58px;
-  min-width: 286px;
-  margin-top: 27px;
-  padding: 12px 32px;
-  font-size: 1.055rem;
-}
-.registry-start svg { transition: transform .2s; }
-.registry-start:hover, .registry-done:hover {
-  transform: translateY(-2px);
-  box-shadow: inset 0 1px 0 #ffffff40, 0 10px 28px #145cff55;
-}
-.registry-start:hover svg { transform: translateX(4px); }
-.registry-start:active { transform: translateY(0); }
-.registry-private {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 7px;
-  margin-top: 16px;
-  color: var(--rg-muted);
-  font-size: .84rem;
-  font-weight: 550;
-}
-.registry-private svg, .registry-source svg { flex: none; color: var(--rg-check); }
 .registry-faq {
   width: min(100%, 640px);
   margin-top: clamp(32px, 5.1svh, 65px);
@@ -153,141 +115,190 @@
 .registry-faq summary svg:last-child { margin-left: auto; color: var(--rg-muted); transition: transform .18s; }
 .registry-faq details[open] summary svg:last-child { transform: rotate(45deg); }
 .registry-faq summary:hover, .registry-faq details[open] summary { color: var(--rg-action); }
-.registry-faq p, .registry-faq ol {
+.registry-faq p {
   margin: -1px 6px 20px 33px;
   font-size: .905rem;
   color: var(--rg-muted);
   line-height: 1.6;
   overflow-wrap: anywhere;
 }
-.registry-steps { display: grid; gap: 12px; }
-.registry-steps li, .registry-guide p {
+.registry-search {
   display: flex;
-  align-items: flex-start;
-  gap: 10px;
-}
-.registry-steps svg, .registry-guide p svg { flex: none; margin-top: 3px; color: var(--blue); }
-.registry-guide[role="dialog"] {
-  color: var(--ink);
-  width: min(445px, calc(100% - 28px));
-  max-height: 90dvh;
-  overflow: auto;
-  padding: 26px;
-  border-radius: 22px;
+  gap: 8px;
+  margin-top: 26px;
+  padding: 7px;
+  width: min(100%, 640px);
   background: var(--pane);
-  gap: 20px;
-}
-.registry-guide h2 { font-size: 1.3rem; letter-spacing: -.025em; font-weight: 800; padding-right: 25px; }
-.registry-guide p { background: var(--ice); color: var(--note); padding: 12px; border-radius: 12px; }
-.registry-done { min-height: 46px; border-radius: 12px; }
-
-/* Fill the space below the controls, without an outer scrollbar around the portal. */
-.registry-reader { height: 100vh; height: 100dvh; }
-.registry-panel {
-  min-height: 0;
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  background: var(--pane);
-}
-.registry-reader[data-expanded="false"] .registry-panel {
-  width: min(calc(100% - 32px), 1184px);
-  margin: 16px auto;
   border: 1px solid var(--rg-border);
-  border-radius: 18px;
-  overflow: hidden;
+  border-radius: 21px;
+  box-shadow: 0 8px 36px #0d3e8610;
 }
-.registry-bar, .registry-source, .registry-actions, .registry-bar button, .registry-zoom {
+.dark .registry-search, .dark .registry-results article { background: #0b101c; }
+.registry-input, .registry-start, .registry-private, .registry-results h3, .registry-message {
   display: flex;
   align-items: center;
+  gap: 10px;
 }
-.registry-bar {
-  gap: 16px;
-  padding: 9px clamp(12px, 2.2vw, 35px);
-  border-bottom: 1px solid var(--rg-border);
-  color: var(--ink);
-  font-weight: 650;
-  font-size: .88rem;
-}
-.registry-source { padding-left: 20px; border-left: 1px solid var(--rg-border); gap: 7px; }
-.registry-actions { margin-left: auto; gap: 6px; }
-.registry-bar button {
-  min-width: 40px;
-  height: 40px;
-  border-radius: 11px;
-  gap: 8px;
-  justify-content: center;
+.registry-input {
+  min-width: 0;
+  flex: 1;
+  padding: 4px 5px 4px 14px;
+  border-radius: 14px;
   color: var(--rg-muted);
 }
-.registry-bar .registry-back, .registry-bar .registry-help { padding-inline: 10px; color: var(--rg-action); }
-.registry-bar .registry-resize { color: var(--rg-action); background: var(--rg-soft); }
-.registry-bar .registry-colors { display: none; }
-.dark .registry-bar .registry-colors { display: flex; }
-.registry-bar button:hover:enabled { background: var(--rg-soft); color: var(--rg-action); }
-.registry-bar button:disabled { opacity: .45; }
-.registry-zoom { padding: 2px; border: 1px solid var(--rg-border); border-radius: 12px; margin-inline: 4px; }
-.registry-zoom button { min-width: 35px; height: 34px; border-radius: 9px; }
-.registry-zoom button:nth-child(2) { width: 54px; font-variant-numeric: tabular-nums; color: var(--ink); }
-.registry-loading { background: var(--ice); overflow: hidden; }
-.registry-loading[data-slow="false"]::before {
+.registry-input:focus-within { box-shadow: inset 0 0 0 2px var(--rg-action); color: var(--rg-action); }
+.registry-input[data-invalid="true"] { box-shadow: inset 0 0 0 2px #d35548; }
+.registry-input input {
+  min-width: 0;
+  width: 100%;
+  min-height: 42px;
+  background: transparent;
+  outline: none;
+  color: var(--ink);
+  font-size: 1.15rem;
+  letter-spacing: .075em;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+.registry-input input::placeholder {
+  font-size: 1rem;
+  font-weight: 500;
+  letter-spacing: normal;
+  color: var(--rg-muted);
+  opacity: 1;
+}
+.registry-input button { padding: 10px; border-radius: 10px; }
+.registry-input button:hover { background: var(--rg-soft); }
+.registry-start {
+  min-width: 154px;
+  padding: 12px 20px;
+  min-height: 52px;
+  justify-content: center;
+  border: 1px solid #87b5ff59;
+  background: linear-gradient(180deg, #286bfa, #194fdc);
+  color: #fff;
+  border-radius: 15px;
+  box-shadow: inset 0 1px 0 #ffffff26, 0 5px 16px #145cff30;
+  font-weight: 700;
+}
+.registry-start:hover:enabled { background: #174bd6; }
+.registry-start:disabled { cursor: wait; opacity: .8; }
+.registry-private {
+  width: min(100%, 625px);
+  justify-content: center;
+  margin-top: 14px;
+  gap: 6px;
+  color: var(--rg-muted);
+  font-size: .825rem;
+  font-weight: 500;
+  text-wrap: balance;
+}
+.registry-private svg, .registry-message svg, .registry-input svg { flex: none; }
+.registry-private svg { color: var(--rg-check); }
+.registry-loading {
+  width: min(100%, 640px);
+  background: var(--rg-soft);
+  margin-top: 20px;
+  border-radius: 3px;
+  overflow: hidden;
+}
+.registry-loading::before {
   content: "";
   display: block;
   width: 40%;
   height: 3px;
-  background: var(--blue);
-  animation: registry-progress 1.2s ease-in-out infinite alternate;
+  background: var(--rg-action);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .registry-loading::before { animation: registry-progress 1.2s ease-in-out infinite alternate; }
 }
 @keyframes registry-progress { to { transform: translateX(150%); } }
-.registry-loading[data-slow="true"] { padding: 8px 14px; font-size: .875rem; }
-.registry-view { flex: 1; min-height: 0; overflow: hidden; }
-.registry-view iframe {
-  display: block;
-  width: calc(100% / var(--registry-scale));
-  height: calc(100% / var(--registry-scale));
-  transform: scale(var(--registry-scale));
-  transform-origin: top left;
-  background: white;
-  color-scheme: light;
-  border: 0;
+.registry-message, .registry-results {
+  width: min(100%, 640px);
+  margin-top: 28px;
+  text-align: left;
+  overflow-wrap: anywhere;
 }
-@media (forced-colors: none) {
-  .dark .registry-view iframe[data-original="false"] { filter: invert(.96) hue-rotate(194deg); }
+.registry-message, .registry-note, .registry-warning {
+  padding: 16px 18px;
+  color: var(--ink);
+  font-size: .94rem;
+  line-height: 1.6;
+  background: var(--rg-soft);
+  border-radius: 16px;
 }
-:is(.registry-page, .registry-reader, .registry-guide) :is(summary, button, a):focus-visible {
-  outline: 2px solid var(--blue);
-  outline-offset: 3px;
+.registry-warning, .registry-message[data-empty="false"] {
+  background: #f4a32912;
+  border: 1px solid #d78b214f;
 }
+.registry-message svg { color: var(--rg-action); }
+.registry-message[data-empty="false"] svg { color: #d28a21; }
+.registry-results { display: grid; gap: 16px; }
+.registry-results header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.registry-results h2 { font-size: 1.4rem; font-weight: 750; letter-spacing: -.035em; }
+.registry-results header span {
+  font-size: .82rem;
+  color: var(--rg-action);
+  background: var(--rg-soft);
+  font-weight: 650;
+  padding: 6px 12px;
+  border-radius: 24px;
+}
+.registry-results article {
+  min-width: 0;
+  background: var(--pane);
+  border: 1px solid var(--rg-border);
+  border-radius: 20px;
+  overflow: hidden;
+}
+.registry-results h3 {
+  color: var(--rg-action);
+  background: var(--rg-soft);
+  padding: 15px 20px;
+  font-weight: 700;
+}
+.registry-results dl { padding-inline: 20px; font-size: .95rem; }
+.registry-results dl div {
+  padding-block: 15px;
+  display: grid;
+  gap: 16px;
+  grid-template-columns: 39% minmax(0,1fr);
+}
+.registry-results dl div[data-wide="true"] { display: block; }
+.registry-results dl div + div { border-top: 1px solid var(--rg-border); }
+.registry-results dt { color: var(--rg-muted); }
+.registry-results dd { font-weight: 600; white-space: pre-line; }
+.registry-page :is(summary, button, a):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 @media (max-width: 900px) {
   .registry-page:has(.site-nav) { min-height: calc(100svh - 66px - env(safe-area-inset-bottom)); }
-  .registry-reader:has(.site-nav) { height: calc(100dvh - 66px - env(safe-area-inset-bottom)); }
-  .registry-help span { display: none; }
-  .registry-actions { gap: 2px; }
-  .registry-bar { gap: 8px; padding: 8px; }
-  .registry-source { padding-left: 12px; }
 }
 @media (max-width: 700px) {
-  .registry-zoom, .registry-back span { display: none; }
-  .registry-view iframe { width: 100%; height: 100%; transform: none; }
-  .registry-source { padding: 0; border: 0; font-size: .8rem; gap: 4px; }
-  .registry-reader[data-expanded="false"] .registry-panel { margin: 0; width: 100%; border: none; border-radius: 0; }
-  .registry-bar { gap: 3px; padding: 7px 6px; }
   .registry-intro { padding: 14px 16px 32px; }
-  .registry-art { height: clamp(164px, 24svh, 212px); }
+  .registry-art { height: clamp(136px, 21svh, 200px); }
   .registry-orbits { width: 187%; height: 100%; }
   .registry-intro h1 { font-size: clamp(1.5rem, 7.75vw, 2.4rem); }
   .registry-lead { font-size: .947rem; margin-top: 11px; }
-  .registry-start { margin-top: 23px; width: min(100%, 335px); min-width: 0; min-height: 54px; }
   .registry-faq { margin-top: 32px; padding-inline: 16px; border-radius: 18px; }
   .registry-faq summary { gap: 11px; font-size: .9rem; min-height: 56px; }
-  .registry-faq p, .registry-faq ol { margin-inline: 0; font-size: .85rem; }
+  .registry-faq p { margin-inline: 0; font-size: .85rem; }
+}
+@media (max-width: 560px) {
+  .registry-search { flex-direction: column; margin-top: 20px; gap: 6px; }
+  .registry-private { align-items: flex-start; text-align: left; font-size: .8rem; }
+  .registry-private svg { margin-top: 2px; }
+  .registry-input { padding-left: 8px; gap: 8px; }
+  .registry-results h2 { font-size: 1.1rem; }
+  .registry-results dl div { grid-template-columns: 1fr; gap: 4px; padding-block: 12px; }
+  .registry-results dt { font-size: .825rem; }
+  .registry-results dl { padding-inline: 16px; }
 }
 @media (max-width: 375px) {
-  .registry-actions { gap: 0; }
-  .registry-bar button { min-width: 35px; padding-inline: 0; }
-  .registry-bar .registry-back, .registry-bar .registry-help { padding-inline: 0; }
-  .registry-source { font-size: .71rem; gap: 2px; }
-  .registry-source svg { width: 14px; }
-  .registry-start { padding-inline: 14px; gap: 14px; font-size: .97rem; }
-  .registry-private { font-size: .77rem; }
   .registry-faq summary { font-size: .84rem; gap: 8px; }
+  .registry-input input::placeholder { font-size: .9rem; }
 }
