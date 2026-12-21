@@ -7,6 +7,9 @@ import {
   Building2,
   Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CalendarDays,
   Download,
   Expand,
   FileText,
@@ -25,14 +28,17 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { ObjectionSignaturePad } from '@/components/objection/ObjectionSignaturePad';
 import '@/components/ObjectionDocument.css';
 import {
-  fields,
+  defaults,
+  requiredFields,
+  type Selection,
   limits,
   todayAlmaty,
-  validField,
   type Details,
   type LetterLanguage,
 } from '@/components/creditRequest/letter';
-import { layout, lineWidth, loadFonts, paper, printable, signedLetter } from '@/components/creditRequest/pdf';
+import { Templates, Designs } from '@/components/creditRequest/Choices';
+import { color } from '@/components/creditRequest/layout';
+import { layout, loadFonts, paper, fieldIssue, signedLetter } from '@/components/creditRequest/pdf';
 import './CreditRequest.css';
 
 type Fonts = Awaited<ReturnType<typeof loadFonts>>;
@@ -48,13 +54,29 @@ function Paper({ sheets, signature }: { sheets: ReturnType<typeof layout>; signa
           viewBox={`0 0 ${paper.width} ${paper.height}`}
           xmlns="http://www.w3.org/2000/svg"
         >
+          {sheet.background && (
+            <image
+              x="0"
+              y="0"
+              width={paper.width}
+              height={paper.height}
+              preserveAspectRatio="none"
+              href={`/credit/request-kk-${sheet.background}.png`}
+            />
+          )}
+          {sheet.boxes.map((box, j) => (
+            <rect key={j} x={box.x} y={box.y} width={box.w} height={box.h} fill={color[box.tone]} />
+          ))}
           {sheet.lines.map((l, j) => (
             <text
               key={j}
               x={l.x}
               y={l.y}
               fontSize={l.size}
-              fontWeight={l.bold ? 700 : 400}
+              fontWeight={l.face === 'bold' || l.face === 'heading' ? 700 : 400}
+              fontFamily={l.face === 'heading' || l.face === 'sans' ? 'OzCreditSans' : 'OzCredit'}
+              fontStyle={l.italic ? 'italic' : undefined}
+              fill={color[l.tone]}
               textLength={l.length}
               lengthAdjust="spacingAndGlyphs"
             >
@@ -63,9 +85,16 @@ function Paper({ sheets, signature }: { sheets: ReturnType<typeof layout>; signa
           ))}
           {sheet.signature && (
             <g transform={`translate(${sheet.signature.x},${sheet.signature.y})`}>
-              <line x2={lineWidth} stroke="currentColor" strokeWidth=".65" />
+              {!sheet.signature.printed && (
+                <line x2={sheet.signature.width} stroke="currentColor" strokeWidth=".65" />
+              )}
               {signature && (
-                <image href={signature} width={lineWidth} height={lineWidth * 0.4} y={4 - lineWidth * 0.4} />
+                <image
+                  href={signature}
+                  width={sheet.signature.width}
+                  height={sheet.signature.width * 0.4}
+                  y={4 - sheet.signature.width * 0.4}
+                />
               )}
             </g>
           )}
@@ -77,12 +106,14 @@ function Paper({ sheets, signature }: { sheets: ReturnType<typeof layout>; signa
 
 function DownloadLink({
   data,
+  selection,
   language,
   signature,
   fonts,
   c,
 }: {
   data: Details;
+  selection: Selection;
   language: LetterLanguage;
   signature: string | null;
   fonts: Fonts;
@@ -99,7 +130,7 @@ function DownloadLink({
     let url = '';
     const timer = window.setTimeout(async () => {
       try {
-        const bytes = await signedLetter(data, language, signature, fonts);
+        const bytes = await signedLetter(data, language, signature, fonts, selection);
         if (!active) return;
         url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }));
         setFile({ url, ink: signature });
@@ -112,7 +143,7 @@ function DownloadLink({
       window.clearTimeout(timer);
       if (url) URL.revokeObjectURL(url);
     };
-  }, [signature, data, language, fonts, attempt]);
+  }, [signature, data, language, fonts, attempt, selection]);
   const label = c('PDF жүктеу', 'Скачать PDF', 'Download PDF');
   if (failed)
     return (
@@ -134,7 +165,7 @@ function DownloadLink({
     <a
       className="cr-primary"
       href={file.url}
-      download={`OzimizGO-${language === 'kk' ? 'Otinish' : 'Zayavlenie'}-${data.date}.pdf`}
+      download={`OzimizGO-${language === 'kk' ? 'Otinish' : 'Zayavlenie'}-${selection.template}-${selection.design}-${data.date}.pdf`}
     >
       <Download />
       {label}
@@ -147,6 +178,9 @@ export default function CreditRequest() {
   const c: Copy = (kk, ru, en) =>
     i18n.language.startsWith('kk') ? kk : i18n.language.startsWith('en') ? en : ru;
   const [language, setLanguage] = useState<LetterLanguage>('kk');
+  const [selection, setSelection] = useState<Selection>(defaults);
+  const [page, setPage] = useState(0);
+  const fields = requiredFields(selection.template);
   const [data, setData] = useState<Details>(() => ({
     company: '',
     contract: '',
@@ -155,6 +189,9 @@ export default function CreditRequest() {
     email: '',
     date: todayAlmaty(),
     note: '',
+    reportDate: '',
+    reported: '',
+    expected: '',
   }));
   const [fonts, setFonts] = useState<Fonts>();
   const [loadError, setLoadError] = useState(false);
@@ -179,17 +216,42 @@ export default function CreditRequest() {
       active = false;
     };
   }, [attempt]);
-  const sheets = useMemo(() => (fonts ? layout(data, language, fonts) : []), [data, language, fonts]);
+  const sheets = useMemo(
+    () => (fonts ? layout(data, language, fonts, selection) : []),
+    [data, language, fonts, selection],
+  );
+  const visiblePage = Math.min(page, Math.max(sheets.length - 1, 0));
+  function choose(next: Selection) {
+    if (next.template !== selection.template) setInvalid(false);
+    setPage(0);
+    setSelection(next);
+  }
+  const choices = { c, selection, choose };
   const errors: Partial<Record<keyof Details, string>> = {};
   for (const key of fields) {
-    if (!validField(key, data[key]))
+    const issue = fieldIssue(data, key, fonts);
+    if (issue === 'same')
+      errors[key] = c(
+        'Күндер саны бірдей. Екі мәнді тексеріңіз.',
+        'Числа совпадают. Проверьте оба значения.',
+        'The numbers match. Check both values.',
+      );
+    else if (issue === 'future')
+      errors[key] = c(
+        'Есеп күні өтініш күнінен кеш болмауы керек.',
+        'Дата отчёта не может быть позже даты заявления.',
+        'Report date must not be after request date.',
+      );
+    else if (issue === 'invalid')
       errors[key] =
         key === 'iin'
           ? c('ЖСН 12 цифрдан тұруы керек', 'Введите 12 цифр ИИН', 'Enter all 12 digits')
-          : key === 'email'
-            ? c('Пошта мекенжайын тексеріңіз', 'Проверьте адрес почты', 'Check the email address')
-            : c('Осы өрісті толтырыңыз', 'Заполните поле', 'Complete this field');
-    else if (fonts && !printable(data[key], fonts))
+          : key === 'reported' || key === 'expected'
+            ? c('Күн санын енгізіңіз (0–99999)', 'Введите число дней (0–99999)', 'Enter 0–99999 days')
+            : key === 'email'
+              ? c('Пошта мекенжайын тексеріңіз', 'Проверьте адрес почты', 'Check the email address')
+              : c('Осы өрісті толтырыңыз', 'Заполните поле', 'Complete this field');
+    else if (issue === 'glyph')
       errors[key] = c(
         'Мәтінде қаріп қолдамайтын таңба бар',
         'Шрифт не поддерживает один из символов',
@@ -199,6 +261,7 @@ export default function CreditRequest() {
   function changeStep(next: boolean) {
     setSignature(null);
     setSigning(next);
+    setPage(next ? sheets.length - 1 : 0);
     requestAnimationFrame(() => {
       top.current?.focus({ preventScroll: true });
       top.current?.scrollIntoView({ block: 'start' });
@@ -219,7 +282,7 @@ export default function CreditRequest() {
     return {
       id: 'cr-' + key,
       name: key,
-      value: data[key],
+      value: data[key] ?? '',
       'aria-invalid': invalid && !!errors[key],
       'aria-describedby': invalid && errors[key] ? 'cr-error-' + key : undefined,
       onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -274,13 +337,14 @@ export default function CreditRequest() {
             <h1>{t('nav.creditRequest')}</h1>
             <p>
               {c(
-                'Кредитордан төлемдеріңіз бен кешігу мерзімі туралы ақпарат сұратыңыз.',
-                'Запросите у кредитора историю платежей и расчёт дней просрочки.',
-                'Ask your lender for your payment history and a breakdown of overdue days.',
+                'Үлгі мен дизайнды таңдаңыз, деректерді толтырып, өтінішке қол қойыңыз.',
+                'Выберите шаблон и дизайн, заполните данные и подпишите заявление.',
+                'Choose a template and design, enter your details and sign the request.',
               )}
             </p>
           </div>
         </header>
+        {!signing && <Templates {...choices} />}
         <div className="cr-grid">
           <div className="cr-panel cr-controls" ref={top} tabIndex={-1}>
             <ol className="cr-steps">
@@ -303,11 +367,39 @@ export default function CreditRequest() {
                         type="button"
                         key={l}
                         aria-pressed={language === l}
-                        onClick={() => setLanguage(l)}
+                        onClick={() => {
+                          setLanguage(l);
+                          setPage(0);
+                        }}
                       >
                         {l === 'kk' ? 'Қазақша' : 'Русский'}
                       </button>
                     ))}
+                  </div>
+                </div>
+                <div>
+                  <Designs {...choices} />
+                  <div className="cr-selection-info">
+                    <span>
+                      {selection.template === 'sample' && selection.design === 'original'
+                        ? language === 'kk'
+                          ? c(
+                              'PDF-тегі мәтін мен орналасу сақталады.',
+                              'Сохраняются исходный текст и расположение в PDF.',
+                              'Original Kazakh wording and layout.',
+                            )
+                          : c(
+                              'Бастапқы үлгінің орысша аудармасы.',
+                              'Перевод исходного заявления на русский язык.',
+                              'Russian translation of the original.',
+                            )
+                        : c(
+                            'Дизайнды өзгерткенде деректер сақталады.',
+                            'Данные сохраняются при смене дизайна.',
+                            'Change the design without losing your entries.',
+                          )}
+                    </span>
+                    {fullButton}
                   </div>
                 </div>
                 <fieldset>
@@ -401,32 +493,71 @@ export default function CreditRequest() {
                     </label>
                   </div>
                 </fieldset>
-                <details className="cr-note">
-                  <summary>
-                    <PenLine />
-                    {c('Қосымша мәлімет', 'Дополнительные сведения', 'Additional details')}
-                    <ChevronDown />
-                  </summary>
-                  <label>
-                    {c(
-                      'Қаласаңыз, есептегі қатені және дұрыс деректі жазыңыз.',
-                      'Если нужно, укажите ошибку в отчёте и верные данные.',
-                      'Optionally describe the discrepancy and the correct information.',
-                    )}
-                    <textarea
-                      {...bind('note')}
-                      maxLength={limits.note}
-                      rows={3}
-                      lang={language}
-                      placeholder={
-                        language === 'kk'
-                          ? 'Есепте … күн көрсетілген. Мендегі құжат бойынша …'
-                          : 'В отчёте указано … дней. По моим документам …'
-                      }
-                    />
-                    {hint('note')}
-                  </label>
-                </details>
+                {selection.template === 'correction' && (
+                  <fieldset className="cr-dispute">
+                    <legend>
+                      <CalendarDays />
+                      {c('Кешігу мерзімі', 'Срок просрочки', 'Overdue period')}
+                    </legend>
+                    <label>
+                      {c('Кредиттік есеп күні', 'Дата кредитного отчёта', 'Credit report date')}
+                      <input {...bind('reportDate')} type="date" max={data.date} required />
+                      {hint('reportDate')}
+                    </label>
+                    <div className="cr-pair">
+                      <label>
+                        {c('Есептегі күн саны', 'Дней в отчёте', 'Days in the report')}
+                        <input
+                          {...bind('reported')}
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder={c('Мысалы, 20', 'Например, 20', 'For example, 20')}
+                          required
+                        />
+                        {hint('reported')}
+                      </label>
+                      <label>
+                        {c('Құжат бойынша күн саны', 'Дней по вашим данным', 'Days in your records')}
+                        <input
+                          {...bind('expected')}
+                          inputMode="numeric"
+                          maxLength={6}
+                          placeholder={c('Мысалы, 730', 'Например, 730', 'For example, 730')}
+                          required
+                        />
+                        {hint('expected')}
+                      </label>
+                    </div>
+                  </fieldset>
+                )}
+                {selection.template !== 'sample' && (
+                  <details className="cr-note">
+                    <summary>
+                      <PenLine />
+                      {c('Қосымша мәлімет', 'Дополнительные сведения', 'Additional details')}
+                      <ChevronDown />
+                    </summary>
+                    <label>
+                      {c(
+                        'Қаласаңыз, есептегі қатені және дұрыс деректі жазыңыз.',
+                        'Если нужно, укажите ошибку в отчёте и верные данные.',
+                        'Optionally describe the discrepancy and the correct information.',
+                      )}
+                      <textarea
+                        {...bind('note')}
+                        maxLength={limits.note}
+                        rows={3}
+                        lang={language}
+                        placeholder={
+                          language === 'kk'
+                            ? 'Есепте … күн көрсетілген. Мендегі құжат бойынша …'
+                            : 'В отчёте указано … дней. По моим документам …'
+                        }
+                      />
+                      {hint('note')}
+                    </label>
+                  </details>
+                )}
                 {alert}
                 <button className="cr-primary" type="submit" disabled={!fonts}>
                   {c('Қол қоюға өту', 'Перейти к подписи', 'Continue to signature')}
@@ -466,7 +597,14 @@ export default function CreditRequest() {
                       'Your handwritten signature is placed in the PDF as an image. No digital certificate is used.',
                     )}
                   </p>
-                  <DownloadLink data={data} language={language} signature={signature} fonts={fonts} c={c} />
+                  <DownloadLink
+                    selection={selection}
+                    data={data}
+                    language={language}
+                    signature={signature}
+                    fonts={fonts}
+                    c={c}
+                  />
                   <p>
                     {c(
                       'Жүктелген өтінішті ұйымға өзіңіз жіберіңіз.',
@@ -489,11 +627,36 @@ export default function CreditRequest() {
           <section className="cr-panel cr-preview">
             <div className="cr-toolbar">
               <h2>{preview}</h2>
-              {fullButton}
+              <div className="cr-page-tools">
+                {sheets.length > 1 && (
+                  <div className="cr-pages">
+                    <button
+                      type="button"
+                      disabled={visiblePage === 0}
+                      onClick={() => setPage(visiblePage - 1)}
+                      aria-label={c('Алдыңғы бет', 'Предыдущая страница', 'Previous page')}
+                    >
+                      <ChevronLeft />
+                    </button>
+                    <span aria-live="polite">
+                      {visiblePage + 1} / {sheets.length}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={visiblePage >= sheets.length - 1}
+                      onClick={() => setPage(visiblePage + 1)}
+                      aria-label={c('Келесі бет', 'Следующая страница', 'Next page')}
+                    >
+                      <ChevronRight />
+                    </button>
+                  </div>
+                )}
+                {fullButton}
+              </div>
             </div>
             <div className="cr-desk">
               {fonts ? (
-                <Paper sheets={sheets} signature={signature} />
+                <Paper sheets={sheets.slice(visiblePage, visiblePage + 1)} signature={signature} />
               ) : (
                 <div role="status">{alert || '…'}</div>
               )}

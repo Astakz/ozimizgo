@@ -7,6 +7,9 @@ export type Details = {
   email: string;
   date: string;
   note: string;
+  reportDate?: string;
+  reported?: string;
+  expected?: string;
 };
 export const limits = { company: 160, contract: 80, name: 120, email: 160, note: 360 };
 export const fields = ['company', 'contract', 'name', 'iin', 'email', 'date', 'note'] as const;
@@ -22,7 +25,8 @@ export const displayDate = (date: string) => date.split('-').reverse().join('.')
 export const clean = (v: string) => v.trim().replace(/\s+/gu, ' ').normalize('NFC');
 export function validField(key: keyof Details, raw: string) {
   const value = clean(raw);
-  if (key === 'date') {
+  if (key === 'reported' || key === 'expected') return /^\d{1,5}$/.test(raw);
+  if (key === 'date' || key === 'reportDate') {
     const ms = Date.parse(value + 'T00:00:00Z');
     return (
       /^\d{4}-\d{2}-\d{2}$/.test(value) &&
@@ -81,21 +85,130 @@ const copy = {
   },
 };
 
-export function letter(details: Details, language: LetterLanguage) {
+export const templates = ['sample', 'history', 'correction'] as const;
+export const designs = ['original', 'classic', 'modern'] as const;
+export type Template = (typeof templates)[number];
+export type Design = (typeof designs)[number];
+export type Selection = { template: Template; design: Design };
+export const defaults: Selection = { template: 'sample', design: 'original' };
+export const legacy: Selection = { template: 'history', design: 'classic' };
+export const disputes = ['reportDate', 'reported', 'expected'] as const;
+export type Field = (typeof fields)[number] | (typeof disputes)[number];
+
+export function requiredFields(template: Template): readonly Field[] {
+  if (template === 'sample') return fields.filter((key) => key !== 'note');
+  if (template === 'correction') return [...fields, ...disputes];
+  return fields;
+}
+
+// This version preserves the wording and punctuation of the two-page Kazakh form.
+const sample = {
+  kk: {
+    opening:
+      'Мен, жоғарыда көрсетілген деректердің иесі, Сіздермен жасалған кредит шарты бойынша өзіме қатысты толық және нақты ақпарат берулеріңізді сұраймын. Атап айтқанда:',
+    requests: [
+      'Кредит шарты бойынша соңғы нақты төлем жасалған күнді көрсету;',
+      'Кредит бойынша төлемдердің толық тарихын (дата және сома бойынша);',
+      'Кредит шартына пролонгация (мерзімді ұзарту) жүргізілгенін растайтын мәліметтер;',
+      'Егер кредиттік бюроға берілген ақпаратта қате болса, оны түзетіп, барлық кредиттік бюроларға жаңартылған мәлімет жіберуді;',
+      'Егер пролонгация келісімімсіз жүргізілген болса, оны нақтылау;',
+      'Кредит шартының барлық өзгерістері туралы ақпарат (қашан, қандай негізде және кімнің келісімімен);',
+      'Соңғы төлем туралы ақпаратты ресми түрде беруіңізді сұраймын.',
+      'Өткізіп алған күндердің саны (Количество дней просрочки)',
+    ],
+    reminder:
+      'Қазақстан Республикасының қолданыстағы заңнамасына сәйкес, қарыз алушы өзіне қатысты қаржылық ақпаратты алуға құқылы екендігін ескертемін.',
+    reply: 'Осы өтінішке 15 (он бес) жұмыс күні ішінде жазбаша жауап берулеріңізді сұраймын.',
+    end: 'Егер жауап берілмеген немесе толық емес жауап ұсынылған жағдайда, ҚР Қаржы нарығын реттеу және дамыту агенттігіне шағымдануға мәжбүр болатынымды хабарлаймын.',
+    address: 'электрондық поштаға жіберіңіз',
+  },
+  ru: {
+    opening:
+      'Я, владелец указанных выше данных, прошу предоставить мне полную и точную информацию о заключённом с вами кредитном договоре. В частности, прошу:',
+    requests: [
+      'Указать дату последнего фактического платежа по кредитному договору;',
+      'Предоставить полную историю платежей по кредиту с указанием дат и сумм;',
+      'Предоставить сведения, подтверждающие пролонгацию (продление срока) кредитного договора;',
+      'При наличии ошибки в сведениях, переданных в кредитное бюро, исправить её и направить обновлённые данные во все кредитные бюро;',
+      'Уточнить, проводилась ли пролонгация без моего согласия;',
+      'Сообщить обо всех изменениях кредитного договора, указав, когда, на каком основании и с чьего согласия они внесены;',
+      'Предоставить официальную информацию о последнем платеже.',
+      'Указать количество дней просрочки.',
+    ],
+    reminder:
+      'Напоминаю, что в соответствии с действующим законодательством Республики Казахстан заёмщик имеет право получать финансовую информацию, касающуюся его самого.',
+    reply: 'Прошу предоставить письменный ответ на данное заявление в течение 15 (пятнадцати) рабочих дней.',
+    end: 'В случае непредоставления ответа или предоставления неполного ответа мне придётся обратиться с жалобой в Агентство Республики Казахстан по регулированию и развитию финансового рынка.',
+    address: 'Направьте ответ на электронную почту',
+  },
+};
+function correction(data: Details, language: LetterLanguage) {
+  const date = displayDate(data.reportDate || '') || '__.__.____';
+  const reported = data.reported || '___';
+  const expected = data.expected || '___';
+  return language === 'kk'
+    ? {
+        title: 'ӨТІНІШ',
+        opening:
+          date +
+          ' күнгі кредиттік есепте жоғарыда көрсетілген шарт бойынша төлемді кешіктіру мерзімі ' +
+          reported +
+          ' күн деп көрсетілген. Мендегі құжаттар бойынша осы күнге дейінгі мерзім ' +
+          expected +
+          ' күнді құрайды. Осы айырмашылықты тексеруіңізді сұраймын.',
+        requests: [
+          'Есепте көрсетілген кешігу мерзімін төлем кестесімен және нақты төлемдер тарихымен салыстырыңыз. Кешігу басталған күнді және күндер саны қалай есептелгенін көрсетіңіз.',
+          'Есепке ішінара төлемдер немесе шарт мерзімін ұзарту әсер етсе, тиісті күндер мен сомаларды көрсетіп, негіз болған құжаттардың көшірмелерін беріңіз.',
+          'Кредиттік бюроларға осы шарт бойынша қандай мәлімет қашан берілгенін хабарлаңыз.',
+          'Қате расталса, оны түзетіп, жаңартылған ақпаратты бастапқы мәліметті алған барлық кредиттік бюроға жолдаңыз. Түзетілген мәліметтің жіберілген күнін хабарлаңыз.',
+          'Мәлімет өзгеріссіз қалса, оның себебін түсіндіріп, есепті растайтын құжаттарды беріңіз.',
+        ],
+      }
+    : {
+        title: 'ЗАЯВЛЕНИЕ',
+        opening:
+          'В кредитном отчёте от ' +
+          date +
+          ' по указанному выше договору отражено следующее количество дней просрочки: ' +
+          reported +
+          '. По имеющимся у меня документам количество дней просрочки на ту же дату составляет ' +
+          expected +
+          '. Прошу проверить это расхождение.',
+        requests: [
+          'Сверьте данные отчёта с графиком и историей фактических платежей. Укажите дату начала просрочки и приведите расчёт количества дней.',
+          'Если на расчёт повлияли частичные платежи или продление срока договора, укажите соответствующие даты и суммы и предоставьте копии подтверждающих документов.',
+          'Укажите, какие сведения по этому договору и когда передавались в кредитные бюро.',
+          'При подтверждении ошибки исправьте её и направьте обновлённые сведения во все кредитные бюро, получившие исходные данные. Сообщите дату передачи исправленных сведений.',
+          'Если сведения останутся без изменений, объясните причину и приложите документы, подтверждающие расчёт.',
+        ],
+      };
+}
+
+export function letter(details: Details, language: LetterLanguage, template: Template = 'history') {
   const text = copy[language];
   const blank = '______________';
-  const value = (key: keyof Details) => clean(details[key]) || blank;
+  const value = (key: (typeof fields)[number]) => clean(details[key]) || blank;
+  const sampleText = sample[language];
+  const original = template === 'sample';
+  const labels =
+    original && language === 'kk'
+      ? ['Кімге', 'Кімнен', 'ИИН', 'Эл. Почта', 'Кредит Келісім-шарт нөмірі №']
+      : text.header;
+  const body = template === 'correction' ? correction(details, language) : original ? sampleText : text;
   return {
     title: text.title,
     header: (['company', 'name', 'iin', 'email', 'contract'] as const).map(
-      (key, i) => text.header[i] + ': ' + value(key),
+      (key, i) => labels[i] + (original && language === 'kk' && key === 'iin' ? ' ' : ': ') + value(key),
     ),
-    opening: text.opening,
-    requests: text.requests,
-    note: clean(details.note) ? text.note + ': ' + clean(details.note) : '',
-    reply: text.reply(value('email')),
-    end: text.end,
-    date: text.date + ': ' + (displayDate(details.date) || blank),
+    opening: body.opening,
+    requests: body.requests,
+    reminder: original ? sampleText.reminder : '',
+    note: !original && clean(details.note) ? text.note + ': ' + clean(details.note) : '',
+    reply: original ? sampleText.reply : text.reply(value('email')),
+    address: original ? sampleText.address + ': ' + value('email') : '',
+    end: original ? sampleText.end : text.end,
+    date:
+      text.date + ': ' + (displayDate(details.date) || blank) + (original && language === 'kk' ? ' ж.' : ''),
     signature: text.signature + ':',
   };
 }
