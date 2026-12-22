@@ -16,9 +16,12 @@ import {
   ShieldCheck,
   HeartHandshake,
   FilePenLine,
+  Route,
 } from 'lucide-react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
+import { Chooser } from '@/components/alimony/Chooser';
+import type { Suggestion } from '@/components/alimony/selection';
 import { Guide } from '@/components/alimony/Guide';
 import { People, Facts } from '@/components/alimony/Fields';
 import { Preview } from '@/components/alimony/Preview';
@@ -36,7 +39,7 @@ import {
 } from '@/components/alimony/model';
 import './Alimony.css';
 
-type Step = 'choose' | 'people' | 'facts' | 'preview' | 'blank';
+type Step = 'choose' | 'assist' | 'people' | 'facts' | 'preview' | 'blank';
 const icons = { order: FileCheck2, claim: Scale, change: SlidersHorizontal, paternity: UsersRound };
 
 export default function Alimony() {
@@ -60,9 +63,14 @@ export default function Alimony() {
     setStep(next);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
-  function start(key: Kind, blank = false) {
+  function start(key: Kind, blank = false, suggestion?: Suggestion) {
     pick(key);
-    if (!drafts[key]) setDrafts({ ...drafts, [key]: initial(key) });
+    if (!blank && !drafts[key]) {
+      const next = initial(key);
+      if (suggestion?.payment) next.payment = suggestion.payment;
+      if (suggestion?.cancelled) next.reasons = ['cancelled'];
+      setDrafts({ ...drafts, [key]: next });
+    }
     go(blank ? 'blank' : 'people');
   }
   function update(patch: Partial<Draft>) {
@@ -117,7 +125,14 @@ export default function Alimony() {
             ))}
           </div>
         </div>
-        {step === 'choose' ? (
+        {step === 'assist' ? (
+          <Chooser
+            t={t}
+            hasDraft={(k) => !!drafts[k]}
+            close={() => go('choose')}
+            onStart={(s) => start(s.kind, false, s)}
+          />
+        ) : step === 'choose' ? (
           <>
             <section className="al-hero">
               <div>
@@ -128,7 +143,13 @@ export default function Alimony() {
                     'Подготовьте обращение в суд, чтобы взыскать алименты на ребёнка или изменить размер выплат.',
                   )}
                 </p>
-                {help}
+                <div className="al-help-actions">
+                  <button type="button" className="al-link" onClick={() => go('assist')}>
+                    <Route size={18} />
+                    {t('Үлгіні бірге таңдайық', 'Подобрать шаблон')}
+                  </button>
+                  {help}
+                </div>
               </div>
               <div className="al-art" aria-hidden="true">
                 <div>
