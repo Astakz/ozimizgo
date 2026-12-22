@@ -1,3 +1,4 @@
+import { checkNarrative, emptyDetails, type CaseDetails } from './narrative';
 import { clean, todayAlmaty, validField } from '../creditRequest/letter';
 
 export type Language = 'kk' | 'ru';
@@ -54,7 +55,7 @@ export function makeCase() {
   };
 }
 export type Case = ReturnType<typeof makeCase>;
-export type Draft = {
+export type Draft = CaseDetails & {
   kind: Kind;
   court: string;
   date: string;
@@ -81,6 +82,7 @@ export type Draft = {
 };
 export function initial(kind: Kind): Draft {
   return {
+    ...emptyDetails(),
     kind,
     court: '',
     date: todayAlmaty(),
@@ -221,10 +223,8 @@ export function validate(data: Draft, t: Copy, stage: 'people' | 'facts') {
         'Балаларға қалай көмек көрсетілетінін таңдаңыз.',
         'Выберите, как предоставляется помощь детям.',
       );
-    if ((kind !== 'order' || data.support === 'other') && !clean(data.facts))
-      return t('Істің мән-жайын жазыңыз.', 'Опишите обстоятельства дела.');
-    if (kind !== 'order' && !clean(data.evidence))
-      return t('Дәлелдеріңізді көрсетіңіз.', 'Укажите доказательства.');
+    const issue = checkNarrative(data, t);
+    if (issue) return issue;
     if (
       ['claim', 'paternity'].includes(kind) &&
       data.payment !== 'share' &&

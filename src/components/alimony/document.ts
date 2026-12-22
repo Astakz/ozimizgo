@@ -1,3 +1,4 @@
+import { narrative } from './narrative';
 import { clean, displayDate } from '../creditRequest/letter';
 import {
   documents,
@@ -291,6 +292,8 @@ export function buildDocument(input: Draft, language: Language, blank = false) {
       ),
     );
   }
+  const auto = narrative(d, t);
+  if (auto.facts) body.push(auto.facts);
   if (clean(d.facts) || blank)
     body.push(
       blank
@@ -301,6 +304,8 @@ export function buildDocument(input: Draft, language: Language, blank = false) {
             line
         : clean(d.facts),
     );
+  if (auto.calc.text) body.push(auto.calc.text);
+  if (auto.proof) body.push(auto.proof);
   if (clean(d.evidence) || blank)
     body.push(t('Дәлелдемелер', 'Доказательства') + ' — ' + (clean(d.evidence) || line));
   if (clean(d.extra)) requests.push(clean(d.extra));
