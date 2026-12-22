@@ -9,3 +9,6 @@ verify_jwt = true
 [functions.sign-request]
 verify_jwt = false
 
+[functions.site-appearance]
+# Anonymous visitors can read a fixed set of public settings. Writes require getUser and admin role.
+verify_jwt = false
