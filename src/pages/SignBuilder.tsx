@@ -1,3 +1,4 @@
+import { useServiceError } from '@/components/admin/useServiceError';
 import { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
@@ -51,6 +52,7 @@ function keepOnPage(field: SignField, page: PageInfo): SignField {
 }
 
 export default function SignBuilder() {
+  const serviceError = useServiceError();
   const { user } = useAuth();
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -174,7 +176,8 @@ export default function SignBuilder() {
       setShareOpen(true);
     } catch (error) {
       const message = error && typeof error === 'object' && 'message' in error ? String(error.message) : '';
-      toast.error(message || 'Не удалось создать ссылку');
+      if (message === 'service_exhausted' || message === 'service_access') serviceError(message.slice(8));
+      else toast.error(message || 'Не удалось создать ссылку');
     } finally { setLoading(false); }
   };
 

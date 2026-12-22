@@ -1,3 +1,7 @@
+import { useAccess } from '@/components/admin/context';
+import { showService } from '@/components/admin/services';
+import { useCopy,formatDate } from '@/components/admin/control';
+import { useServiceAction } from '@/components/admin/useServiceAction';
 import { useEffect, useState, useRef } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
@@ -39,8 +43,13 @@ function isImageFile(file: File): boolean {
 }
 
 const Index = () => {
+  const authorize = useServiceAction('objection');
   const { t } = useTranslation();
   const { user } = useAuth();
+  const word=useCopy();
+  const rules=useAccess()?.access.services;
+  const rule=rules?.objection;
+  const links=shortcuts.filter(({to})=>showService(to,rules));
   const [isProcessing, setIsProcessing] = useState(false);
   const [parsedDocument, setParsedDocument] = useState<ParsedDocument | null>(null);
   const [currentData, setCurrentData] = useState<NotarialData | null>(null);
@@ -100,7 +109,7 @@ const Index = () => {
   };
 
   const handleGenerate = async () => {
-    if (currentData) {
+    if (!rule && currentData && await authorize()) {
       const objection = generateObjectionDocumentText(currentData);
       setObjectionText(objection);
 
@@ -140,6 +149,26 @@ const Index = () => {
     }
   };
 
+  // The objection form shares the home route with every other service.
+  // Keep navigation available when just that form is disabled.
+  if(rule) return <div className="home">
+    <Header/>
+    <main className="layout-width home-main">
+      <section className="home-shortcuts surface mx-auto w-full max-w-2xl">
+        <h1 className="font-bold text-xl p-3">{t('index.shortcuts')}</h1>
+        {rule.mode!=='hidden'&&<div role="status" className="mx-3 my-2 rounded-xl bg-muted p-4 text-sm">
+          <b>{t('header.title')}</b>
+          <p>{rule.until?word('Үзіліс аяқталады','Пауза до','Paused until')+' '+formatDate(rule.until):word('Қызмет өшірілген','Сервис отключён','Service disabled')}</p>
+          {rule.reason && <p>{rule.reason}</p>}
+        </div>}
+        {links.map(({to,icon:Icon,title,detail})=><Link to={to} key={to}>
+          <span className="shortcut-icon"><Icon size={22}/></span>
+          <span><strong>{t(title)}</strong><small>{t(detail)}</small></span><ChevronRight size={18}/>
+        </Link>)}
+        <Link to="/history">{word('Тарих','История','History')}</Link>
+      </section>
+    </main><Footer/>
+  </div>;
   return (
     <div className="home">
       <Header />
@@ -190,16 +219,16 @@ const Index = () => {
 
           {!parsedDocument && (
             <aside className="home-aside">
-              <nav className="home-shortcuts surface" aria-labelledby="shortcut-title">
+              {links.length>0 && <nav className="home-shortcuts surface" aria-labelledby="shortcut-title">
                 <h2 id="shortcut-title">{t('index.shortcuts')}</h2>
-                {shortcuts.map(({ to, icon: Icon, title, detail }) => (
+                {links.map(({ to, icon: Icon, title, detail }) => (
                   <Link to={to} key={to}>
                     <span className="shortcut-icon"><Icon size={22} strokeWidth={1.8} aria-hidden="true" /></span>
                     <span><strong>{t(title)}</strong><small>{t(detail)}</small></span>
                     <ChevronRight className="shortcut-chevron" size={18} aria-hidden="true" />
                   </Link>
                 ))}
-              </nav>
+              </nav>}
               <section className="home-privacy">
                 <ShieldCheck size={24} strokeWidth={1.8} aria-hidden="true" />
                 <div>

@@ -1,33 +1,13 @@
 import { useState, useEffect } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  CirclePause,
-  FilePenLine,
-  Files,
-  FileSearch,
-  Landmark,
-  Power,
-  Settings2,
-  Signature,
-  Sparkles,
-  SlidersHorizontal,
-  Check,
-  Clock3,
-} from 'lucide-react';
+import { CirclePause, EyeOff, Power, Settings2, SlidersHorizontal, Check, Clock3 } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { serviceIcons } from './serviceIcons';
 import { useAccess } from './context';
 import { services, type ServiceItem, type Rules, type Rule } from './services';
 import { operations, useCopy, fromAlmaty, inputTime, formatDate, type Account } from './control';
 
-const icons = {
-  objection: FilePenLine,
-  documents: Files,
-  signing: Signature,
-  ai: Sparkles,
-  debtors: FileSearch,
-  bankruptcy: Landmark,
-};
 type Policy = { rules: Rules; global: Rules; now: string };
 type Mode = Rule['mode'] | 'on';
 
@@ -36,6 +16,7 @@ function useModes() {
   return {
     on: t('Қосулы', 'Включено', 'Enabled'),
     paused: t('Уақытша тоқтатылды', 'На паузе', 'Paused'),
+    hidden: t('Жасырылған', 'Скрыто', 'Hidden'),
     off: t('Өшірулі', 'Отключено', 'Disabled'),
   };
 }
@@ -45,6 +26,10 @@ export function ServiceControls({ user }: { user?: Account }) {
   const modes = useModes();
   const { access, refresh } = useAccess() ?? {};
   const ready = !!access?.ops;
+  const available =
+    !ready || access?.serviceQuotas
+      ? services
+      : services.filter((s) => s.key !== 'alimony' && s.key !== 'credit');
   const [selected, setSelected] = useState<ServiceItem>();
   const { data, isError, refetch } = useQuery({
     queryKey: ['oz-admin', 'rules', user?.id ?? null],
@@ -86,7 +71,7 @@ export function ServiceControls({ user }: { user?: Account }) {
         </div>
         {data && (
           <span className="oz-tag">
-            {services.filter((s) => !(data.rules[s.key] || data.global[s.key])).length} / 6{' '}
+            {available.filter((s) => !(data.rules[s.key] || data.global[s.key])).length} / {available.length}{' '}
             {t('қосулы', 'включено', 'enabled')}
           </span>
         )}
@@ -106,11 +91,11 @@ export function ServiceControls({ user }: { user?: Account }) {
         </div>
       ) : null}
       <div className="oz-service-list">
-        {services.map((s) => {
-          const Icon = icons[s.key];
+        {available.map((s) => {
+          const Icon = serviceIcons[s.key];
           const shared = data?.global[s.key];
           const rule = data?.rules[s.key];
-          const mode = shared?.mode ?? rule?.mode ?? 'on';
+          const mode = rule?.mode === 'hidden' ? 'hidden' : (shared?.mode ?? rule?.mode ?? 'on');
           const title = t(s.labels[0], s.labels[1], s.labels[2]);
           return (
             <div className="oz-service" key={s.key}>
@@ -121,7 +106,12 @@ export function ServiceControls({ user }: { user?: Account }) {
                 <b>{title}</b>
                 {data && (
                   <div className="oz-wrap">
-                    <span className={'oz-tag ' + (mode === 'on' ? 'green' : mode === 'off' ? 'red' : 'gold')}>
+                    <span
+                      className={
+                        'oz-tag ' +
+                        (mode === 'on' ? 'green' : mode === 'off' || mode === 'hidden' ? 'red' : 'gold')
+                      }
+                    >
                       {modes[mode]}
                     </span>
                     {!shared && rule?.until && <small>{formatDate(rule.until)}</small>}
@@ -173,6 +163,7 @@ function RuleDialog({
 }) {
   const t = useCopy();
   const qc = useQueryClient();
+  const canHide = !!useAccess()?.access.serviceQuotas;
   const rule = policy.rules[item.key];
   const [mode, setMode] = useState<Mode>(rule?.mode ?? 'on');
   const [reason, setReason] = useState(rule?.reason ?? '');
@@ -185,6 +176,7 @@ function RuleDialog({
     ['on', Power, t('Қосу', 'Включить', 'Enable')],
     ['paused', CirclePause, t('Үзіліс', 'Пауза', 'Pause')],
     ['off', Power, t('Өшіру', 'Отключить', 'Disable')],
+    ['hidden', EyeOff, t('Жасыру', 'Скрыть', 'Hide')],
   ] as const;
   const save = useMutation({
     mutationFn: () =>
@@ -230,20 +222,31 @@ function RuleDialog({
             if (!invalid && !save.isPending) save.mutate();
           }}
         >
-          <div className="oz-modes">
-            {actions.map(([value, Icon, label]) => (
-              <button
-                key={value}
-                type="button"
-                aria-pressed={value === mode}
-                data-mode={value}
-                onClick={() => setMode(value)}
-              >
-                <Icon />
-                {label}
-              </button>
-            ))}
+          <div className={canHide ? 'oz-modes oz-four' : 'oz-modes'}>
+            {actions
+              .filter(([key]) => key !== 'hidden' || canHide)
+              .map(([value, Icon, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={value === mode}
+                  data-mode={value}
+                  onClick={() => setMode(value)}
+                >
+                  <Icon />
+                  {label}
+                </button>
+              ))}
           </div>
+          {mode === 'hidden' && (
+            <p className="oz-note">
+              {t(
+                'Қызмет мәзірден жоғалады. Тікелей сілтемемен де ашылмайды. Құжаттар сақталады.',
+                'Сервис исчезнет из меню и не откроется по прямой ссылке. Документы сохранятся.',
+                'Remove from menus and block direct links. Existing files are kept.',
+              )}
+            </p>
+          )}
           {mode === 'paused' && (
             <>
               <label>
@@ -279,9 +282,9 @@ function RuleDialog({
           {mode === 'off' && (
             <p>
               {t(
-                'Қызметті әкімші қайта қосқанша қолдану мүмкін болмайды.',
-                'Сервис будет недоступен, пока администратор не включит его вручную.',
-                'Unavailable until an admin enables it again.',
+                'Қызмет мәзірде қалады. Әкімші қайта қосқанша ашылмайды.',
+                'Сервис останется в меню, но не откроется до включения администратором.',
+                'Visible in menus and unavailable until an admin enables it again.',
               )}
             </p>
           )}
@@ -309,7 +312,7 @@ function RuleDialog({
               {t('Бас тарту', 'Отмена', 'Cancel')}
             </button>
             <button
-              className={'oz-button ' + (mode === 'off' ? 'danger' : 'primary')}
+              className={'oz-button ' + (mode === 'off' || mode === 'hidden' ? 'danger' : 'primary')}
               disabled={invalid || save.isPending}
             >
               <Check />

@@ -1,3 +1,5 @@
+import { useServiceAction } from '@/components/admin/useServiceAction';
+import { useAccess } from '@/components/admin/context';
 import { useState, useRef, useEffect, lazy, Suspense } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
@@ -28,10 +30,22 @@ const Studio = lazy(() => import('@/components/studio/Studio').then(m => ({ defa
 
 export default function Documents() {
   const navigate = useNavigate();
+  const authorize=useServiceAction('documents');
+  const showSigning=useAccess()?.access.services?.signing?.mode!=='hidden';
   const location = useLocation();
   const { i18n } = useTranslation();
   const l = editorLabels(i18n.language);
-  const [editing, setEditing] = useState<EditorDraft | null>(() => location.state?.editorDraft || null);
+  const [editing, setEditing] = useState<EditorDraft | null>(null);
+  const incoming=useRef(location.state?.editorDraft as EditorDraft|undefined);
+  const openDraft=async(draft:EditorDraft)=>{
+    if(await authorize()){setEditorNotice(undefined);setEditing(draft)}
+  };
+  useEffect(()=>{
+    if(!incoming.current)return;
+    const draft=incoming.current;
+    incoming.current=undefined;
+    void openDraft(draft);
+  },[openDraft]);
   const [editorNotice, setEditorNotice] = useState<string>();
   const [source, setSource] = useState<Source | null>(null);
   const w = workspaceLabels(i18n.language);
@@ -69,6 +83,7 @@ export default function Documents() {
       const { openSource } = await import('@/components/studio/load');
       const opened = await openSource(input);
       if (!opened.sheets.length) { opened.release?.(); throw Error('EMPTY'); }
+      if (!preserveOriginal && !(await authorize())) { opened.release?.(); return; }
       if (!preserveOriginal) { setOriginalFile(f); setSigs([]); }
       else setSigs(sigs.map(sig => {
         const old = pages[sig.pageNum - 1], next = opened.sheets[sig.pageNum - 1];
@@ -157,20 +172,20 @@ export default function Documents() {
       <main className="flex-1 flex flex-col min-w-0">
         {source ? (
           <Suspense fallback={<Loader2 className="m-auto animate-spin" />}>
-            <Studio source={source} original={originalFile || source.file} language={i18n.language}
+            <Studio showSigning={showSigning} source={source} original={originalFile || source.file} language={i18n.language}
               startPage={currentPage} onBack={reset} initialSignatures={sigs}
               onSend={(edited) => navigate('/sign-builder', { state: { preparedFile: edited } })} />
           </Suspense>
         ) : editing ? (
-          <DocumentEditor key={editing.id} draft={editing} notice={editorNotice} onClose={() => { setEditing(null); setEditorNotice(undefined); }} onPdf={(prepared, send) => {
+          <DocumentEditor showSigning={showSigning} key={editing.id} draft={editing} notice={editorNotice} onClose={() => { setEditing(null); setEditorNotice(undefined); }} onPdf={(prepared, send) => {
             if (send) navigate('/sign-builder', { state: { preparedFile: prepared } });
             else { setEditing(null); setOriginalFile(prepared); void preview(prepared); }
           }} />
         ) : !file ? (
-          <><UploadPanel onCreate={() => setEditing({
+          <><UploadPanel onCreate={() => void openDraft({
             version: 1, id: crypto.randomUUID(), name: w.untitled,
             html: '<section data-editor-page="true"><p></p></section>', updatedAt: new Date().toISOString(),
-          })} onFile={handleFile} loading={loading} onSendToOther={() => navigate('/sign-builder')} /><EditableDrafts onOpen={draft => { setEditorNotice(undefined); setEditing(draft); }} /></>
+          })} onFile={handleFile} loading={loading} onSendToOther={showSigning?() => navigate('/sign-builder'):undefined} /><EditableDrafts onOpen={openDraft} /></>
         ) : (
           <div className="flex-1 flex flex-col min-h-0">
             {/* Toolbar */}
@@ -216,7 +231,7 @@ export default function Documents() {
                     <DropdownMenuItem onClick={() => download('jpg')}><ImageIcon className="w-4 h-4 mr-2" />JPG (current page)</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                <Button size="sm" variant="outline" onClick={async () => {
+                {showSigning && <Button size="sm" variant="outline" onClick={async () => {
                   if (!file) return;
                   if (!sigs.length && /\.pdf$/i.test(file.name)) navigate('/sign-builder', { state: { preparedFile: file } });
                   else {
@@ -226,7 +241,7 @@ export default function Documents() {
                   }
                 }} className="shrink-0 gap-1" title={l.send} disabled={saving}>
                   <Send className="w-4 h-4" /> Send to signer
-                </Button>
+                </Button>}
               </div>
             </div>
 
@@ -285,7 +300,7 @@ export default function Documents() {
   );
 }
 
-function UploadPanel({ onFile, loading, onSendToOther, onCreate }: { onCreate: () => void; onFile: (f: File) => void; loading: boolean; onSendToOther: () => void }) {
+function UploadPanel({ onFile, loading, onSendToOther, onCreate }: { onCreate: () => void; onFile: (f: File) => void; loading: boolean; onSendToOther?: () => void }) {
   const { t, i18n } = useTranslation();
   const s = studioLabels(i18n.language);
   const [drag, setDrag] = useState(false);
@@ -307,7 +322,7 @@ function UploadPanel({ onFile, loading, onSendToOther, onCreate }: { onCreate: (
         </label>
         <div className="oz-other">
           <Button variant="ghost" onClick={onCreate} disabled={loading}><FilePlus2/>{workspaceLabels(i18n.language).create}</Button>
-          <Button variant="ghost" onClick={onSendToOther} disabled={loading}><Send/>{t('documents.action.sendToSigner')}</Button>
+          {onSendToOther && <Button variant="ghost" onClick={onSendToOther} disabled={loading}><Send/>{t('documents.action.sendToSigner')}</Button>}
         </div>
       </div>
       <p className="oz-local"><ShieldCheck size={16}/>{s.private}</p>

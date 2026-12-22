@@ -3,22 +3,17 @@ import { useQuery } from '@tanstack/react-query';
 import { useAuth } from '@/hooks/useAuth';
 import { priorUsage } from '@/components/admin/priorUsage';
 import { useTranslation } from 'react-i18next';
-import { Infinity as InfinityIcon } from 'lucide-react';
 import { Header } from '@/components/Header';
 import '@/components/legal/chat.css';
 import { Badge } from '@/components/ui/badge';
 import { formatDate, keys, reached, useCopy, useNames } from '@/components/admin/control';
 
-import { locale } from '@/components/legal/labels';
 import { LawyerChat } from '@/components/LawyerChat';
 
 const DEFAULT_DAILY_LIMIT = 5;
 
 const AILawyer = () => {
-  const { t, i18n } = useTranslation();
-  const { t: label } = locale(
-    i18n.language.startsWith('kk') ? 'kk' : i18n.language.startsWith('en') ? 'en' : 'ru',
-  );
+  const { t } = useTranslation();
   const { access, refresh } = useAccess()!;
   const { user } = useAuth();
   const legacy = !access.limits;
@@ -36,12 +31,11 @@ const AILawyer = () => {
   const cap = legacy ? usage.data?.daily : access.limits?.daily;
   const unlimited = cap === null;
   const dailyLimit = cap ?? DEFAULT_DAILY_LIMIT;
-  const unlimitedUntil = legacy ? usage.data?.until : access.unlimited_until;
   const nextDay = legacy ? usage.data?.next : access.next_day;
   const exhausted = keys.filter((k) => reached(access, k));
   if (legacy && cap != null && usedToday >= cap) exhausted.push('daily');
 
-  const usageBadge = (
+  const usageBadge = unlimited ? null : (
     <div className='lc-usage'>
       {legacy && !usage.data
         ? (
@@ -53,25 +47,11 @@ const AILawyer = () => {
             )
             : <Badge variant='secondary'>…</Badge>
         )
-        : unlimited
-        ? (
-          <Badge
-            variant='secondary'
-            className='gap-1 bg-emerald-500/15 text-emerald-600 border-emerald-500/30'
-          >
-            <InfinityIcon className='h-3.5 w-3.5' /> {label('unlimited')}
-          </Badge>
-        )
         : (
           <Badge variant={dailyLimit - usedToday > 0 ? 'secondary' : 'destructive'}>
             {t('aiLawyer.usage', { used: usedToday, limit: dailyLimit })}
           </Badge>
         )}
-      {unlimited && unlimitedUntil && (
-        <Badge variant='outline' className='text-xs'>
-          {formatDate(unlimitedUntil)}
-        </Badge>
-      )}
     </div>
   );
   return (

@@ -22,3 +22,19 @@ test('presence uses server time and a strict 90 second cutoff', () => {
   assert.equal(recentlyActive('2026-12-21T07:58:30Z', now), false);
   assert.equal(recentlyActive(undefined, now), false);
 });
+
+test('8 distinct services and hidden shortcuts cover deep links', async () => {
+  const { showService } = await import('../src/components/admin/services.ts');
+  assert.equal(new Set(services.map((s) => s.key)).size, 8);
+  assert.equal(serviceRoute('/alimony', true)?.key, 'alimony');
+  assert.equal(serviceRoute('/credit-request', true)?.key, 'credit');
+  for (const s of services) {
+    assert.equal(showService(s.path, { [s.key]: { mode: 'hidden' } }), false);
+    for (const mode of ['paused', 'off'] as const)
+      assert.equal(showService(s.path, { [s.key]: { mode } }), true);
+  }
+  for (const path of ['/sign-builder', '/sign-requests', '/sign/fixture'])
+    assert.equal(showService(path, { signing: { mode: 'hidden' } }), false);
+  assert.equal(showService('/bankruptcy/upload', { bankruptcy: { mode: 'hidden' } }), false);
+  assert.equal(showService('/history', { objection: { mode: 'hidden' } }), true);
+});

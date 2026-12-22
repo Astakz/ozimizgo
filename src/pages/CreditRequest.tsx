@@ -1,3 +1,4 @@
+import { useServiceAction } from '@/components/admin/useServiceAction';
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -174,6 +175,7 @@ function DownloadLink({
 }
 
 export default function CreditRequest() {
+  const authorize = useServiceAction('credit');
   const { t, i18n } = useTranslation();
   const c: Copy = (kk, ru, en) =>
     i18n.language.startsWith('kk') ? kk : i18n.language.startsWith('en') ? en : ru;
@@ -267,7 +269,7 @@ export default function CreditRequest() {
       top.current?.scrollIntoView({ block: 'start' });
     });
   }
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     setInvalid(true);
     const key = fields.find((k) => errors[k]);
@@ -276,7 +278,7 @@ export default function CreditRequest() {
       const details = target?.closest('details');
       if (details) details.open = true;
       target?.focus();
-    } else if (fonts) changeStep(true);
+    } else if (fonts && await authorize()) changeStep(true);
   }
   function bind(key: keyof Details) {
     return {
