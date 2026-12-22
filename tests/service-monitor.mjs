@@ -46,6 +46,36 @@ insert into public.user_roles values ('${admin}','admin'); insert into public.do
   await db.query(legacyConsultation, [admin]);
   await db.exec(fs.readFileSync('drizzle/migrations/0002_service_monitor.sql', 'utf8'));
   await db.exec(fs.readFileSync('drizzle/migrations/0003_service_quotas.sql', 'utf8'));
+  await db.exec(fs.readFileSync('drizzle/migrations/0004_site_appearance.sql', 'utf8'));
+  const look = () => sql('select public.oz_appearance() as value');
+  const applyLook = (v, settings) =>
+    sql('select public.oz_apply_appearance($1,$2) as value', [v,JSON.stringify(settings)]);
+  const initial = { design:'original',season:'none',effect:'none',density:2,holiday:false,music:false,sounds:false };
+  const snow = {...initial,effect:'snow'};
+  await db.exec('set role anon');
+  assert.deepEqual(await look(),{revision:0, settings:initial});
+  await assert.rejects(applyLook(0,snow),{code:'42501'});
+  await db.exec('reset role');
+  await change(member);
+  await db.exec('set role authenticated');
+  await assert.rejects(applyLook(0,snow),{code:'42501'});
+  await assert.rejects(db.exec('update oz_ctl.appearance set revision=5'),{code:'42501'});
+  await change(admin);
+  for(const invalid of [null,{}, {...snow, design:'other'}, {...snow, season:null}, {...snow, music:true},
+    {...snow,css:'unsafe'}, {...snow,density:0}, {...snow,sounds:'true'}, {...snow,effect:'fog'}, {...snow,holiday:true}])
+    await assert.rejects(applyLook(0,invalid),{code:'22023'});
+  assert.deepEqual(await applyLook(0,snow),{revision:1,settings:snow});
+  await assert.rejects(applyLook(0,initial),{code:'40001'});
+  await change(member);
+  assert.deepEqual(await look(),{revision:1,settings:snow});
+  await change(admin);
+  const festive={...snow,design:'liquid',season:'winter',holiday:true,music:true};
+  assert.deepEqual(await applyLook(1,festive),{revision:2,settings:festive});
+  await db.exec('reset role; set role anon');
+  assert.deepEqual(await look(),{revision:2,settings:festive});
+  await db.exec('reset role');
+  assert.deepEqual(await applyLook(2,initial),{revision:3,settings:initial});
+  console.log('Appearance: defaults, permissions, validation, revisions, public reads and reset passed');
   const ops = (action, uid = null, data = {}) =>
     sql('select public.oz_ops($1,$2,$3) as value', [action, uid, JSON.stringify(data)]);
   const changeService = (feature, mode, uid = null, until = null) =>

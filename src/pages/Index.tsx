@@ -1,3 +1,5 @@
+import { useAppearance, useStyle } from '@/appearance/context';
+import { Greeting, Music, SceneArt } from '@/appearance/Effects';
 import { useAccess } from '@/components/admin/context';
 import { showService } from '@/components/admin/services';
 import { useCopy,formatDate } from '@/components/admin/control';
@@ -61,6 +63,8 @@ const Index = () => {
   const upload = useRef<HTMLElement>(null);
   const review = useRef<HTMLElement>(null);
   const result = useRef<HTMLElement>(null);
+  const look = useAppearance();
+  const { quiet } = useStyle();
   const step = objectionText ? 2 : parsedDocument ? 1 : 0;
 
   useEffect(() => {
@@ -174,8 +178,9 @@ const Index = () => {
       <Header />
       <main className="layout-width home-main" data-step={step} data-reviewing={!!parsedDocument || undefined}>
         <div className="home-hero">
-          <div className="home-hero__art" aria-hidden="true" />
+          {step === 0 ? <SceneArt settings={look} quiet={quiet}/> : <div className="home-hero__art" aria-hidden="true" />}
           <div className="home-hero__text">
+            {step === 0 && <Greeting settings={look}/>}
             <h1>{t('header.title')}</h1>
             {!parsedDocument && (
               <p>
@@ -183,6 +188,7 @@ const Index = () => {
                 <span className="mobile-intro">{t('index.shortIntro')}</span>
               </p>
             )}
+            {step === 0 && <Music settings={look}/>}
           </div>
         </div>
 

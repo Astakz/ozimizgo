@@ -1,3 +1,5 @@
+import { Decorations } from '@/appearance/Effects';
+import { useAppearance } from '@/appearance/context';
 import { useState, type DragEvent } from 'react';
 import { AlertCircle, CheckCircle2, CloudUpload, Loader2, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -13,6 +15,7 @@ const extensions = '.pdf,.jpg,.jpeg,.png';
 const accepted = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
 
 export function PDFUploader({ onFileSelect, isProcessing, isProcessed, error }: PDFUploaderProps) {
+  const settings = useAppearance();
   const { t } = useTranslation();
   const [isDragging, setIsDragging] = useState(false);
   const [fileName, setFileName] = useState('');
@@ -60,6 +63,7 @@ export function PDFUploader({ onFileSelect, isProcessing, isProcessed, error }: 
       }}
       onDrop={drop}
     >
+      {!compact && <Decorations settings={settings}/> }
       <span className="home-upload__icon" aria-hidden="true">
         {!compact && !message ? (
           <img src="/folder.svg" alt="" width="116" height="93" />

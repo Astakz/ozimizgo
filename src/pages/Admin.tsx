@@ -1,7 +1,8 @@
 import { UsersPanel, SitePanel } from '@/components/admin/Panels';
 import { useCopy } from '@/components/admin/control';
 import { InvitationPanel, type InviteCode } from '@/components/admin/InvitationPanel';
-import { Settings2 } from 'lucide-react';
+import { AppearancePanel } from '@/appearance/AppearancePanel';
+import { Settings2, Palette } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
@@ -154,13 +155,15 @@ const Admin = () => {
       </header>
 
       <main className="container mx-auto px-4 py-8 max-w-7xl">
-        <Tabs defaultValue="users" className="space-y-6">
-          <TabsList className="oz-admin-tabs grid h-auto w-full grid-cols-2 gap-1 md:grid-cols-4">
+        <Tabs defaultValue={window.location.hash === '#appearance' ? 'appearance' : 'users'} className="space-y-6">
+          <TabsList className="oz-admin-tabs grid h-auto w-full grid-cols-2 gap-1 md:grid-cols-5">
             <TabsTrigger value="codes" className="gap-2"><Key className="w-4 h-4" /> {word('Шақырулар','Приглашения','Invitations')}</TabsTrigger>
             <TabsTrigger value="users" className="gap-2"><Users className="w-4 h-4" /> {t('admin.users')}</TabsTrigger>
             <TabsTrigger value="documents" className="gap-2"><FileStack className="w-4 h-4" /> {t('admin.documents')}</TabsTrigger>
             <TabsTrigger value="site" className="gap-2"><Settings2 className="w-4 h-4"/>{word('Сайтты басқару','Управление сайтом','Site controls')}</TabsTrigger>
+            <TabsTrigger value="appearance" className="gap-2 col-span-2 md:col-span-1"><Palette className="w-4 h-4"/>{word('Безендіру','Оформление','Appearance')}</TabsTrigger>
           </TabsList>
+          <TabsContent value="appearance"><AppearancePanel/></TabsContent>
           <TabsContent value="users"><UsersPanel onDelete={setDeleteTarget}/></TabsContent>
           <TabsContent value="site"><SitePanel/></TabsContent>
 

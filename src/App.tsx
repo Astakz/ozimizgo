@@ -1,3 +1,4 @@
+import { AppearanceProvider } from './appearance/AppearanceProvider';
 import { recoveryPath } from './recovery/entry';
 import {lazy, Suspense, type ReactNode} from 'react';
 import { Toaster } from "@/components/ui/toaster";
@@ -37,7 +38,7 @@ function SessionBoundary({ children }: { children: ReactNode }) {
   if (pathname === recoveryPath) {
     return <Suspense fallback={<div className="p-10 text-center" role="status">OzimizGO…</div>}><ResetPassword /></Suspense>;
   }
-  return <AuthProvider><AccessGate>{children}</AccessGate></AuthProvider>;
+  return <AuthProvider><AccessGate><AppearanceProvider>{children}</AppearanceProvider></AccessGate></AuthProvider>;
 }
 
 const App = () => (

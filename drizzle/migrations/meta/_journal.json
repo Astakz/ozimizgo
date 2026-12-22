@@ -29,6 +29,13 @@
       "when": 1797964800000,
       "tag": "0003_service_quotas",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798051200000,
+      "tag": "0004_site_appearance",
+      "breakpoints": true
     }
   ]
 }

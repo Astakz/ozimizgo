@@ -1,3 +1,4 @@
+import { QuietButton } from '@/appearance/QuietButton';
 import { useAccess } from './admin/context';
 import { showService } from './admin/services';
 import { useLayoutEffect } from 'react';
@@ -60,6 +61,7 @@ export function Header() {
             <div className="site-controls">
               <LanguageSwitcher />
               <ThemeToggle />
+              <QuietButton />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button type="button" className="account-trigger" aria-label={t('nav.account')}
