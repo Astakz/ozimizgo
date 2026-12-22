@@ -1,0 +1,53 @@
+.oz-login-alert {
+  --block-ink: #a11335;
+  --block-text: #71424f;
+  display: flex;
+  align-items: flex-start;
+  gap: 13px;
+  padding: 15px 14px;
+  border: 1px solid #f7bcc9;
+  border-radius: 16px;
+  background: radial-gradient(ellipse at left top, #ffe1e8, transparent 70%), #fff5f6;
+  color: var(--block-text);
+  font: 400 13px/1.5 'Ozimiz Access', system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.dark .oz-login-alert {
+  --block-ink: #ff99a9;
+  --block-text: #e5c6cf;
+  background: radial-gradient(ellipse at left top, #491929, transparent 70%), #25131b;
+  border-color: #853248;
+}
+.oz-login-alert strong {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--block-ink);
+  font-size: 15px;
+  line-height: 1.35;
+  text-wrap: balance;
+}
+.oz-login-alert button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  color: var(--block-ink);
+  min-height: 34px;
+  margin: 5px 0 -6px;
+  border-radius: 5px;
+  text-align: left;
+}
+.oz-login-alert button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.oz-login-alert button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.oz-login-alert svg { flex: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .oz-login-alert { animation: oz-login-notice .28s ease-out; }
+}
+@keyframes oz-login-notice {
+  from { opacity: 0; transform: translateY(-5px); }
+}
+@media (max-width: 399px) {
+  .oz-login-alert { gap: 9px; padding: 13px 11px; }
+  .oz-login-alert .oz-seal { width: 37px; }
+  .oz-login-alert strong { font-size: 14px; }
+}

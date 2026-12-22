@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -17,7 +17,7 @@ import { reportNavigation, getAccess, useCopy, formatDate, type Access } from '.
 import { AccessContext } from './context';
 import { displayReason, screenCopy, type ScreenLanguage } from './accessCopy';
 import { AccessSignOut } from './AccessSignOut';
-import { PermanentShield, StatusIcon } from './StatusIcon';
+import { StatusIcon } from './StatusIcon';
 import { services, serviceRoute, pageDuration } from './services';
 import './controls.css';
 let reported = false;
@@ -63,12 +63,11 @@ export function StopScreen({ data }: { data: Access }) {
   const { i18n } = useTranslation();
   const language: ScreenLanguage = i18n.language.startsWith('kk') ? 'kk' : 'ru';
   const blocked = data.state === 'blocked';
-  const permanent = blocked && !data.until;
   const copy = screenCopy[language];
   const status = blocked ? copy.blocked : copy.maintenance;
   const reason = displayReason(data.reason, blocked, language);
   return (
-    <main className={'oz-stopped ' + (permanent ? 'permanent' : blocked ? 'locked' : 'maintenance')} lang={language}>
+    <main className={'oz-stopped ' + (blocked ? 'locked' : 'maintenance')} lang={language}>
       <article aria-labelledby="oz-status-title">
         <header>
           <div className="oz-wordmark">
@@ -91,8 +90,8 @@ export function StopScreen({ data }: { data: Access }) {
             ))}
           </div>
         </header>
-        {permanent ? <PermanentShield /> : <StatusIcon blocked={blocked} />}
-        <h1 id="oz-status-title">{permanent ? copy.blocked.permanentTitle : status.title}</h1>
+        <StatusIcon blocked={blocked} />
+        <h1 id="oz-status-title">{status.title}</h1>
         <p className="oz-status-summary">{data.until ? status.timed : status.manual}</p>
         <dl>
           <div>
@@ -155,7 +154,7 @@ export function StopScreen({ data }: { data: Access }) {
 
 export function AccessGate({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
   const t = useCopy();
   const { data, refetch, isError } = useQuery({
     queryKey: ['oz-access', user?.id || 'guest'],
@@ -220,6 +219,14 @@ export function AccessGate({ children }: { children: ReactNode }) {
       </div>
     );
   if (data.state === 'maintenance' && !user && pathname === '/admin') return <Login />;
+  // Covers restored sessions and administrators blocking an already open tab.
+  // Never render a protected route while the local session is being removed.
+  if (user && data.state === 'blocked' && data.until == null) {
+    if (pathname !== '/login' || !state?.permanentBlock) {
+      return <Navigate to="/login" replace state={{ permanentBlock: true }} />;
+    }
+    return <Login endBlockedSession />;
+  }
   if (data.state !== 'ok') return <StopScreen key={data.state} data={data} />;
   const item = serviceRoute(pathname, !!user);
   const rule = item && data.services?.[item.key];

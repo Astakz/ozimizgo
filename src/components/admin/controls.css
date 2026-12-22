@@ -1027,52 +1027,21 @@
   color: var(--status-label);
   background: var(--status-soft);
 }
-.oz-stopped:not(.permanent) .oz-exit button:hover:not(:disabled) {
+.oz-stopped .oz-exit button:hover:not(:disabled) {
   background: rgb(var(--status-rgb) / .1);
   border-color: rgb(var(--status-rgb) / .42);
 }
 .oz-stopped .oz-exit button:disabled { opacity: .65; cursor: wait; }
 .oz-stopped .oz-exit button:focus-visible { outline: 2px solid var(--status-ink); outline-offset: 3px; }
 
-.oz-stopped.permanent {
-  --status-rgb: 230 54 88;
-  --status-ink: #af1744;
-  background:
-    radial-gradient(ellipse at 50% 15%, rgb(var(--status-rgb) / .14), transparent 55%),
-    var(--status-bg);
-}
-.dark .oz-stopped.permanent {
-  --status-ink: #ff8c99;
-  --status-bg: #0b0911;
-  --status-card: #17141f;
-}
-.oz-stopped.permanent::before {
-  background: repeating-radial-gradient(circle at center, transparent 0 59px, rgb(var(--status-rgb) / .09) 60px, transparent 61px 92px);
-}
-.oz-stopped.permanent article {
-  border-color: rgb(var(--status-rgb) / .27);
-  background: radial-gradient(ellipse 60% 39% at 50% 20%, rgb(var(--status-rgb) / .13), transparent), var(--status-card);
-}
-.oz-stopped.permanent dl {
-  border: 1px solid var(--status-line);
-  border-radius: 17px;
-  background: var(--status-soft);
-  padding: 5px 17px;
-}
-.oz-stopped.permanent dl > div { padding: 12px 0; }
-.oz-stopped.permanent dl > div + div { border-top: 1px solid var(--status-line); }
-.oz-stopped.permanent .oz-exit button {
-  background: var(--status-label);
-  color: var(--status-card);
-}
-.oz-stopped.permanent .oz-exit button:hover:not(:disabled) { opacity: .9; }
 .oz-seal {
   position: relative;
   display: grid;
   place-items: center;
-  width: clamp(124px, 19vh, 165px);
+  --status-rgb: 230 54 88;
+  width: 50px;
   aspect-ratio: 1;
-  margin: 14px auto;
+  flex: none;
 }
 .oz-seal::before, .oz-seal::after {
   content: '';
@@ -1087,10 +1056,10 @@
   border-color: rgb(var(--status-rgb) / .42);
 }
 .oz-seal svg {
-  width: 73%;
+  width: 90%;
   height: auto;
   z-index: 1;
-  filter: drop-shadow(0 10px 13px #b3214938);
+  filter: drop-shadow(0 3px 5px #b3214938);
 }
 .oz-block-form .oz-footer { flex-wrap: wrap; }
 .oz-block-mode {
@@ -1154,7 +1123,6 @@
 @keyframes oz-stamp { from { transform: scale(.65); opacity: 0; } 70% { transform: scale(1.07); } }
 @keyframes oz-appear { from { transform: translateY(-4px); opacity: 0; } }
 @media (max-width: 460px) {
-  .oz-stopped.permanent dl { padding-inline: 12px; }
   .oz-stopped .oz-clock small { font-size: 11px; }
   .oz-stopped footer { font-size: 12px; }
   .oz-stopped header { gap: 8px 4px; }
