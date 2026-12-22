@@ -73,7 +73,7 @@ function measure(font: Font, text: string, size: number) {
   for (const char of text) units += font.glyphForCodePoint(char.codePointAt(0)!).advanceWidth;
   return (units * size) / font.unitsPerEm;
 }
-function wrap(text: string, max: number, size: number, font: Font, first = max) {
+export function wrap(text: string, max: number, size: number, font: Font, first = max) {
   const lines: string[] = [];
   let line = '';
   const fits = (s: string) => measure(font, s, size) <= (lines.length ? max : first);
@@ -101,7 +101,7 @@ function wrap(text: string, max: number, size: number, font: Font, first = max) 
   return lines;
 }
 
-function typesetter(fonts: Fonts) {
+export function typesetter(fonts: Fonts) {
   function faceFor(text: string, face: FaceName): FaceName {
     return (face === 'heading' || face === 'sans') && !supports(text, fonts[face].metrics) ? 'regular' : face;
   }

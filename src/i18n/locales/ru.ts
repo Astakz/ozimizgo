@@ -40,6 +40,8 @@ export const ru = {
     'debtors.restore': 'Вернуть обычный вид',
     'debtors.reload': 'Перезагрузить реестр',
     'debtors.slow': 'Портал загружается дольше обычного. Если форма не появится, обновите реестр.',
+    'nav.alimony': 'Алименты',
+    'index.alimonyHint': 'Подготовить заявление или иск в суд',
     'nav.creditRequest': 'Заявление по кредиту',
     'index.creditRequestHint': 'Запросить историю платежей и срок просрочки',
     'index.bankruptcyHint': 'Проверить условия и получить PDF',

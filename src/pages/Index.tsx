@@ -11,7 +11,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { ParsedDocument, NotarialData } from '@/types/notarial';
 import { Link } from 'react-router-dom';
-import { Check, ChevronRight, Landmark, FileText, FilePenLine, FileSearch, ShieldCheck, Signature, Sparkles } from 'lucide-react';
+import { HeartHandshake, Check, ChevronRight, Landmark, FileText, FilePenLine, FileSearch, ShieldCheck, Signature, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import './Index.css';
@@ -21,6 +21,7 @@ const shortcuts = [
   { to: '/sign-builder', icon: Signature, title: 'documents.action.sendToSigner', detail: 'index.signHint' },
   { to: '/ai-lawyer', icon: Sparkles, title: 'nav.aiLawyer', detail: 'index.askHint' },
   { to: '/debtors', icon: FileSearch, title: 'nav.debtors', detail: 'index.debtorsHint' },
+  { to: '/alimony', icon: HeartHandshake, title: 'nav.alimony', detail: 'index.alimonyHint' },
   { to: '/credit-request', icon: FileText, title: 'nav.creditRequest', detail: 'index.creditRequestHint' },
   { to: '/bankruptcy', icon: Landmark, title: 'nav.bankruptcy', detail: 'index.bankruptcyHint' },
 ];

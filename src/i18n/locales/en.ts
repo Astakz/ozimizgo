@@ -40,6 +40,8 @@ export const en = {
     'debtors.restore': 'Restore normal view',
     'debtors.reload': 'Reload register',
     'debtors.slow': 'The portal is taking longer than usual. Reload the register if the form does not appear.',
+    'nav.alimony': 'Child support',
+    'index.alimonyHint': 'Prepare a court application or claim',
     'nav.creditRequest': 'Loan information request',
     'index.creditRequestHint': 'Request payment history and days overdue',
     'index.bankruptcyHint': 'Check eligibility and create a PDF',

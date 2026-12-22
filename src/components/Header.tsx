@@ -1,6 +1,6 @@
 import { useLayoutEffect } from 'react';
 import {
-  ChevronDown, Files, FileSearch, FileText, Landmark, History, House, LogOut, PenLine, Settings, Sparkles, UserRound,
+  HeartHandshake, ChevronDown, Files, FileSearch, FileText, Landmark, History, House, LogOut, PenLine, Settings, Sparkles, UserRound,
 } from 'lucide-react';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -59,7 +59,7 @@ export function Header() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button type="button" className="account-trigger" aria-label={t('nav.account')}
-                    data-active={pathname === '/profile' || pathname === '/debtors' || pathname === '/credit-request' || undefined}>
+                    data-active={pathname === '/profile' || pathname === '/debtors' || pathname === '/alimony' || pathname === '/credit-request' || undefined}>
                     <UserRound aria-hidden="true" size={18} />
                     <ChevronDown aria-hidden="true" size={14} />
                   </button>
@@ -68,6 +68,11 @@ export function Header() {
                   <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
                     <Link to="/debtors" aria-current={pathname === '/debtors' ? 'page' : undefined}>
                       <FileSearch size={17} aria-hidden="true" />{t('nav.debtors')}
+                    </Link>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
+                    <Link to="/alimony" aria-current={pathname === '/alimony' ? 'page' : undefined}>
+                      <HeartHandshake size={17} aria-hidden="true" />{t('nav.alimony')}
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
