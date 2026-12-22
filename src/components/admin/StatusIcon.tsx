@@ -51,3 +51,41 @@ export function StatusIcon({ blocked }: { blocked: boolean }) {
     </div>
   );
 }
+
+export function PermanentShield() {
+  const id = useId();
+  const shield = 'M80 14 Q110 29 134 32 V72 C134 108 117 129 80 148 C43 129 26 108 26 72 V32 Q50 29 80 14Z';
+  return (
+    <div className="oz-seal" aria-hidden="true">
+      <svg viewBox="0 0 160 160" width="160" height="160" fill="none">
+        <defs>
+          <linearGradient id={id + 'rim'} x1="0" y1="0" x2=".85" y2="1">
+            <stop stopColor="#fff0ea" />
+            <stop offset=".26" stopColor="#ffb99c" />
+            <stop offset=".5" stopColor="#ff674d" />
+            <stop offset=".76" stopColor="#ffbec6" />
+            <stop offset="1" stopColor="#c13660" />
+          </linearGradient>
+          <linearGradient id={id + 'enamel'} x1=".12" y1="0" x2=".72" y2="1">
+            <stop stopColor="#fe9774" />
+            <stop offset=".36" stopColor="#ea4356" />
+            <stop offset=".74" stopColor="#bc1c51" />
+            <stop offset="1" stopColor="#702448" />
+          </linearGradient>
+          <clipPath id={id + 'shape'}><path d={shield} /></clipPath>
+        </defs>
+        <path d={shield} transform="translate(0 3)" fill="#751f39" />
+        <path d={shield} fill={'url(#' + id + 'enamel)'} stroke={'url(#' + id + 'rim)'} strokeWidth="4" />
+        <g clipPath={'url(#' + id + 'shape)'}>
+          <path d="M80 12V148H140V10Z" fill="#580a37" opacity=".18" />
+          <path className="oz-glint" d="M-92 155L-15 6H14L-63 155Z" fill="white" opacity=".19" />
+        </g>
+        <path d={shield} transform="translate(10 10) scale(.875)" stroke="#ffded7" strokeOpacity=".48" strokeWidth="1.5" />
+        <g stroke="white" strokeWidth="7.5" strokeLinecap="round" className="oz-ban-mark">
+          <circle cx="80" cy="77" r="28" />
+          <path d="M60 57L100 97" />
+        </g>
+      </svg>
+    </div>
+  );
+}
