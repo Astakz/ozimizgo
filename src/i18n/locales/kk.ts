@@ -40,6 +40,8 @@ export const kk = {
     'debtors.restore': 'Қалыпты көрініске оралу',
     'debtors.reload': 'Тізілімді қайта жүктеу',
     'debtors.slow': 'Портал баяу жүктеліп жатыр. Іздеу өрісі шықпаса, тізілімді қайта жүктеңіз.',
+    'nav.alimony': 'Алимент',
+    'index.alimonyHint': 'Сотқа арыз немесе талап қою дайындау',
     'nav.creditRequest': 'Кредит бойынша өтініш',
     'index.creditRequestHint': 'Төлем тарихы мен кешігу мерзімін сұрату',
     'index.bankruptcyHint': 'Сәйкестікті тексеру және PDF есеп',

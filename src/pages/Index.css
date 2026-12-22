@@ -346,6 +346,11 @@
   color: #057692;
 }
 
+.home-shortcuts a[href="/alimony"] .shortcut-icon {
+  background: #fce7ef;
+  color: #bd366c;
+}
+
 .home-shortcuts a[href="/credit-request"] .shortcut-icon {
   background: #e9edff;
   color: #4454c7;

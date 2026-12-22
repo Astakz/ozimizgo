@@ -8,7 +8,7 @@ const colors = ['#164bc0', '#141822', '#153969'];
 const widths = [1.8, 3, 4.6];
 const width = 360, height = 176;
 type Stroke = { points: Point[]; stylus: boolean };
-type Props = { onSignatureChange: (png: string | null) => void };
+type Props = { language?: string; onSignatureChange: (png: string | null) => void };
 
 function outline(stroke: Stroke, size: number, color: string) {
   return strokeToPathString(stroke.points, { size, color, simulatePressure: !stroke.stylus });
@@ -30,9 +30,9 @@ function renderInk(paths: string[], color: string, bounds: DOMRect) {
   return canvas.toDataURL('image/png');
 }
 
-export function ObjectionSignaturePad({ onSignatureChange }: Props) {
+export function ObjectionSignaturePad({ onSignatureChange, language }: Props) {
   const { i18n } = useTranslation();
-  const label = signLabels(i18n.language);
+  const label = signLabels(language ?? i18n.language);
   const [color, setColor] = useState(colors[0]);
   const [size, setSize] = useState(widths[1]);
   const [strokes, setStrokes] = useState<Stroke[]>([]);
