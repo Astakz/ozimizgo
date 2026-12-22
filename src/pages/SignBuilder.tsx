@@ -1,4 +1,4 @@
-import { useServiceError } from '@/components/admin/useServiceError';
+import { useServiceError } from '@/components/admin/useServiceAction';
 import { useState, useRef, useEffect } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
