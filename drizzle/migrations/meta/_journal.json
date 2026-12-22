@@ -22,6 +22,13 @@
       "when": 1797829800000,
       "tag": "0002_service_monitor",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797964800000,
+      "tag": "0003_service_quotas",
+      "breakpoints": true
     }
   ]
 }
