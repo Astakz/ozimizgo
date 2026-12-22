@@ -206,7 +206,7 @@ test('a transient connection failure can be retried and provider rejections keep
   }
 });
 
-test('native recovery client uses the dedicated session with mocked transport only', async () => {
+test('native recovery client uses the dedicated session with mocked transport only', { timeout: 5000 }, async () => {
   const base = 'https://unit-test.invalid';
   const account = { id: 'test-account', email: 'test@example.invalid' };
   const calls: string[] = [];
@@ -255,7 +255,18 @@ test('native recovery client uses the dedicated session with mocked transport on
   assert.ok(link);
   const flow = recoveryFlow(client.auth, link);
   assert.equal(await flow.open(), 'ready');
+  // save() queues local sign-out. Observe its actual completion before checking
+  // storage, independent of whether the SDK serializes getSession() calls.
+  const signedOut = new Promise<void>((resolve) => {
+    const { data } = client.auth.onAuthStateChange(event => {
+      if (event === 'SIGNED_OUT') {
+        data.subscription.unsubscribe();
+        resolve();
+      }
+    });
+  });
   assert.equal(await flow.save(account.email, password, password), 'saved');
+  await signedOut;
   assert.equal((await client.auth.getSession()).data.session, null);
   assert.deepEqual(calls, [
     'POST /auth/v1/recover',
