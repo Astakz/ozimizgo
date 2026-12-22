@@ -1,0 +1,323 @@
+.oz-admin.oq-dialog {
+  --oq-pad: 24px;
+  width: min(700px, 96vw);
+  max-width: none;
+  max-height: 94dvh;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 23px;
+  border: 1px solid var(--oz-line);
+  background: linear-gradient(120deg, hsl(var(--primary) / 0.047), transparent 45%), var(--oz-pane);
+  box-shadow: 0 30px 100px #03091942;
+}
+.dark .oq-dialog {
+  --oz-pane: #10141d;
+  --oz-line: #ffffff1b;
+  --oz-muted: #a4afc4;
+  --oz-accent: #85abff;
+}
+.oq-dialog form {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.oq-heading,
+.oq-service,
+.oq-actions,
+.oq-actions small,
+.oq-advanced,
+.oq-input,
+.oq-extra > div {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+.oq-heading {
+  gap: 14px;
+  padding: 20px 48px 16px var(--oq-pad);
+  border-bottom: 1px solid var(--oz-line);
+}
+.oq-heading div,
+.oq-service div {
+  min-width: 0;
+}
+.oq-heading h2 {
+  font-size: 21px;
+  outline: none;
+}
+.oq-heading p {
+  font-size: 13px;
+  margin-top: 3px;
+  color: var(--oz-muted);
+  overflow-wrap: anywhere;
+}
+.oq-heading i,
+.oq-service i {
+  display: grid;
+  place-items: center;
+  background: var(--oz-tint);
+  color: var(--oz-accent);
+  width: 36px;
+  height: 36px;
+  border-radius: 11px;
+  flex: none;
+}
+.oq-heading i {
+  background: hsl(var(--primary));
+  color: white;
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+}
+.oq-heading i svg {
+  width: 22px;
+  height: 22px;
+  color: white;
+}
+.oq-scroll {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  min-height: 0;
+  padding: 0 var(--oq-pad);
+  scrollbar-width: thin;
+}
+.oq-hint {
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--oz-muted);
+  padding: 13px 0;
+}
+.oq-columns,
+.oq-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px 126px;
+  align-items: center;
+  gap: 12px;
+}
+.oq-columns {
+  font-size: 12px;
+  color: var(--oz-muted);
+  font-weight: 650;
+  text-align: center;
+  background: hsl(var(--foreground) / 0.047);
+  padding: 7px 0;
+  border-radius: 8px;
+}
+.oq-columns span:first-child {
+  text-align: left;
+  padding-left: 12px;
+}
+.oq-row {
+  border-bottom: 1px solid var(--oz-line);
+  min-height: 56px;
+  padding: 8px 0;
+}
+.oq-service {
+  gap: 12px;
+}
+.oq-service b,
+.oq-service small {
+  line-height: 1.32;
+  display: block;
+}
+.oq-service small {
+  margin-top: 2px;
+  font-size: 11.5px;
+}
+.oq-service strong {
+  color: #c78219;
+}
+.oq-row:is([data-feature='signing'], [data-feature='debtors']) i {
+  background: #14bd9318;
+  color: #0cac85;
+}
+.oq-row:is([data-feature='ai'], [data-feature='bankruptcy']) i {
+  background: #9669ed18;
+  color: #a175f2;
+}
+.oq-row[data-feature='alimony'] i {
+  background: #ed658817;
+  color: #ee6788;
+}
+.oq-row[data-feature='credit'] i {
+  background: #d3831018;
+  color: #d5922f;
+}
+.oq-used {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--oz-muted);
+  font-weight: 600;
+  font-size: 13px;
+}
+.oq-used[data-full='true'] {
+  color: #e35a6a;
+}
+.oq-input {
+  border: 1px solid var(--oz-line);
+  border-radius: 10px;
+  background: hsl(var(--foreground) / 0.02);
+  width: 100%;
+  height: 36px;
+}
+.oq-input[data-set='true'] {
+  border-color: hsl(var(--primary) / 0.45);
+  background: hsl(var(--primary) / 0.07);
+}
+.oq-input[data-dirty='true'] {
+  border-color: var(--oz-accent);
+}
+.oq-input:focus-within {
+  box-shadow: 0 0 0 2px hsl(var(--primary) / 0.26);
+}
+.oz-admin .oq-input input[type='text'] {
+  background: none;
+  padding: 0 2px 0 8px;
+  border: none;
+  font-size: 14px;
+  font-weight: 650;
+  text-align: center;
+  outline: none;
+  font-variant-numeric: tabular-nums;
+}
+.oq-input button {
+  color: var(--oz-muted);
+  display: grid;
+  place-items: center;
+  flex: none;
+  height: 32px;
+  width: 32px;
+  border-radius: 8px;
+}
+.oq-input button:hover {
+  color: var(--oz-accent);
+  background: var(--oz-tint);
+}
+.oq-advanced {
+  gap: 6px;
+  color: var(--oz-accent);
+  font-size: 13px;
+  font-weight: 650;
+  min-height: 42px;
+}
+.oq-advanced[aria-expanded='true'] svg {
+  transform: rotate(180deg);
+}
+.oq-extra {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 18px;
+  padding-bottom: 14px;
+}
+.oq-extra > div {
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.oq-extra .oq-input {
+  width: 110px;
+  flex: none;
+}
+.oq-alert {
+  font-size: 13px;
+  font-weight: 600;
+  color: #e85565;
+  padding: 10px var(--oq-pad);
+}
+.oq-actions {
+  gap: 10px;
+  border-top: 1px solid var(--oz-line);
+  padding: 14px var(--oq-pad);
+  background: hsl(var(--foreground) / 0.018);
+}
+.oq-actions small {
+  margin-right: auto;
+  gap: 6px;
+}
+.oq-actions .oz-button:not(.primary) {
+  background: transparent;
+}
+@media (max-width: 620px) {
+  .oz-admin.oq-dialog {
+    --oq-pad: 14px;
+    border-radius: 18px;
+    width: 97vw;
+    max-height: 96dvh;
+  }
+  .oq-heading {
+    padding-top: 14px;
+    padding-bottom: 13px;
+    gap: 9px;
+  }
+  .oq-heading i {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  .oq-heading h2 {
+    font-size: 17px;
+  }
+  .oq-heading p {
+    font-size: 11px;
+  }
+  .oq-hint {
+    font-size: 12px;
+    padding: 10px 0;
+  }
+  .oq-columns,
+  .oq-row {
+    grid-template-columns: minmax(0, 1fr) 48px 81px;
+    gap: 5px;
+  }
+  .oq-columns {
+    font-size: 11px;
+  }
+  .oq-service {
+    gap: 7px;
+  }
+  .oq-service i {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+  .oq-service b {
+    font-size: 12.5px;
+  }
+  .oq-service small {
+    font-size: 10.5px;
+  }
+  .oz-admin .oq-input input[type='text'] {
+    font-size: 16px;
+    padding: 0 1px;
+  }
+  .oq-actions {
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    padding-block: 10px;
+    gap: 7px;
+  }
+  .oq-actions small {
+    font-size: 11px;
+  }
+  .oq-extra {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .oq-actions .oz-button {
+    font-size: 12px;
+    padding-inline: 11px;
+  }
+}
+@media (max-width: 460px) {
+  .oq-actions small {
+    width: 100%;
+    justify-content: center;
+  }
+  .oq-actions button {
+    flex: auto;
+  }
+  .oq-service i {
+    display: none;
+  }
+}

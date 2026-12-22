@@ -289,3 +289,20 @@
     padding: 9px;
   }
 }
+
+.oz-modes.oz-four {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.oz-modes.oz-four button {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+.oz-service:nth-child(7) i {
+  color: #cc871b;
+  background: #d7951517;
+}
+.oz-service:nth-child(8) i {
+  color: #9765e8;
+  background: #9765e816;
+}

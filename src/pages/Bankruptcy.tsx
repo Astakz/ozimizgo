@@ -1,3 +1,4 @@
+import { useServiceAction } from '@/components/admin/useServiceAction';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -196,6 +197,7 @@ function Results({ s, downloads }: { s: Summary; downloads: ReactNode }) {
 }
 
 function Workspace({ author }: { author: string }) {
+  const authorize = useServiceAction('bankruptcy');
   const { i18n } = useTranslation();
   const lang: Lang = i18n.language.startsWith('kk') ? 'kk' : i18n.language.startsWith('en') ? 'en' : 'ru';
   // Only the untouched demonstration uses translated example fields. Once edited,
@@ -248,7 +250,7 @@ function Workspace({ author }: { author: string }) {
     'Укажите сумму в тенге, до двух цифр после запятой.',
     'Enter tenge with up to two decimal places.',
   );
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (step === 3) return;
     if (step === 0 && !validIinLength(data.iin)) {
@@ -353,6 +355,7 @@ function Workspace({ author }: { author: string }) {
         );
       }
     }
+    if (step === 2 && !(await authorize())) return;
     go(step + 1);
   }
   async function deliver(language: Lang, share = false) {

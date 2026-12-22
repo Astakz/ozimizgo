@@ -24,11 +24,21 @@ export const services = [
     path: '/debtors',
     labels: ['Борышкерлер тізілімі', 'Реестр должников', 'Debtor registry'],
   },
-  { key: 'bankruptcy', path: '/bankruptcy', labels: ['Банкроттық', 'Банкротство', 'Bankruptcy'] },
+  { key: 'alimony', path: '/alimony', labels: ['Алимент', 'Алименты', 'Child support'] },
+  {
+    key: 'credit',
+    path: '/credit-request',
+    labels: ['Несие бойынша өтініш', 'Заявление по кредиту', 'Credit application'],
+  },
+  {
+    key: 'bankruptcy',
+    path: '/bankruptcy',
+    labels: ['Банкроттықты талдау', 'Анализ банкротства', 'Bankruptcy analysis'],
+  },
 ] as const;
 
 export type ServiceItem = (typeof services)[number];
-export type Rule = { mode: 'paused' | 'off'; until?: string; reason?: string };
+export type Rule = { mode: 'paused' | 'off' | 'hidden'; until?: string; reason?: string };
 export type Rules = Partial<Record<ServiceItem['key'], Rule>>;
 
 export function serviceRoute(pathname: string, signedIn: boolean) {
@@ -56,4 +66,11 @@ export function pageDuration() {
     | undefined;
   const ms = Math.round(navigation?.duration || 0);
   return ms > 0 && ms <= 180000 ? ms : null;
+}
+
+export type ServiceKey = ServiceItem['key'];
+
+export function showService(path: string, rules?: Rules) {
+  const service = serviceRoute(path, true);
+  return !service || rules?.[service.key]?.mode !== 'hidden';
 }

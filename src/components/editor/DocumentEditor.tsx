@@ -56,7 +56,7 @@ function moveBlock(editor: Editor, direction: -1 | 1) {
   editor.view.dispatch(tr.scrollIntoView());
   editor.commands.focus();
 }
-export function DocumentEditor({ draft, notice, onClose, onPdf }: { draft: EditorDraft; notice?: string; onClose: () => void; onPdf: (file: File, send: boolean) => void }) {
+export function DocumentEditor({ showSigning=true, draft, notice, onClose, onPdf }: { showSigning?: boolean; draft: EditorDraft; notice?: string; onClose: () => void; onPdf: (file: File, send: boolean) => void }) {
   const { user } = useAuth();
   const { i18n } = useTranslation();
   const l = editorLabels(i18n.language);
@@ -140,7 +140,7 @@ export function DocumentEditor({ draft, notice, onClose, onPdf }: { draft: Edito
         {tool(l.save, Save, () => { void persist(); })}
         <DropdownMenu><DropdownMenuTrigger asChild><Button variant="secondary" size="sm" disabled={busy}><Download />{l.save}</Button></DropdownMenuTrigger><DropdownMenuContent><DropdownMenuItem onClick={() => void prepare('pdf')}>{l.pdf}</DropdownMenuItem><DropdownMenuItem onClick={() => void prepare('docx')}>{l.docx}</DropdownMenuItem></DropdownMenuContent></DropdownMenu>
         <Button size="sm" variant="outline" disabled={busy} onClick={() => void prepare('pdf', 'sign')} title={l.sign}><PenLine /><span className="hidden sm:inline">{l.sign}</span></Button>
-        <Button size="sm" disabled={busy} onClick={() => void prepare('pdf', 'send')} title={l.send}>{busy ? <Loader2 className="animate-spin" /> : <Send />}<span className="hidden sm:inline">{l.send}</span></Button>
+        {showSigning && <Button size="sm" disabled={busy} onClick={() => void prepare('pdf', 'send')} title={l.send}>{busy ? <Loader2 className="animate-spin" /> : <Send />}<span className="hidden sm:inline">{l.send}</span></Button>}
       </div>
       <div className="oz-edit-row oz-draft-tools" role="group" aria-label={w.styling}>
         {tool(l.undo, Undo2, () => editor.chain().focus().undo().run(), false, !editor.can().undo())}{tool(l.redo, Redo2, () => editor.chain().focus().redo().run(), false, !editor.can().redo())}

@@ -23,6 +23,7 @@ interface Props {
   startPage: number;
   onBack: () => void;
   initialSignatures?: PlacedSig[];
+  showSigning?: boolean;
   onSend: (file: File) => void;
 }
 
@@ -48,7 +49,7 @@ function fieldMetrics(line: Line, before?: Line) {
     m.fontBoundingBoxAscent ? (m.fontBoundingBoxAscent - m.fontBoundingBoxDescent) / 2 + line.size * .61 : line.size * .95 };
 }
 
-export function Studio({ source, original, language, startPage, onBack, onSend, initialSignatures = [] }: Props) {
+export function Studio({ showSigning=true, source, original, language, startPage, onBack, onSend, initialSignatures = [] }: Props) {
   const { sheets, file } = source;
   const t = studioLabels(language), l = editorLabels(language), w = workspaceLabels(language);
   const [page, setPage] = useState(clamp(startPage, 1, sheets.length));
@@ -313,7 +314,7 @@ export function Studio({ source, original, language, startPage, onBack, onSend, 
       <div className="oz-title"><strong>{original.name}</strong><small>{count ? t.change+' · '+count : ink.original}{dirty ? ' • ' + l.unsaved : ''}</small></div>
       <button title={compare ? t.return : t.compare} aria-pressed={compare} disabled={!!busy} onClick={switchCompare}><Eye/><span>{compare ? t.return : w.original}</span></button>
       <button className="oz-sign-action" title={l.sign} disabled={!!busy} onClick={startSigning}><PenLine/><span>{ink.sign}</span></button>
-      <button aria-label={l.send} title={l.send} disabled={!!busy} onClick={() => void save('send')}><Send/><span>{l.send}</span></button>
+      {showSigning && <button aria-label={l.send} title={l.send} disabled={!!busy} onClick={() => void save('send')}><Send/><span>{l.send}</span></button>}
       <button className="oz-accent" aria-label={t.save} aria-expanded={menu} title={t.save} disabled={!!busy} onClick={() => setMenu(!menu)}><Download/><span>{t.save}</span><ChevronDown/></button>
       {menu && <><div className="oz-dismiss" onClick={() => setMenu(false)}/><div className="oz-download">
         <button onClick={() => void save('pdf')}><Download/>{signatures.length ? ink.signed : t.pdf}</button>

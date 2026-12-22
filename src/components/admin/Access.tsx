@@ -230,7 +230,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
   if (data.state !== 'ok') return <StopScreen key={data.state} data={data} />;
   const item = serviceRoute(pathname, !!user);
   const rule = item && data.services?.[item.key];
-  if (rule)
+  if (rule && item.key !== 'objection')
     return (
       <main className="min-h-screen grid place-items-center p-4 bg-muted/30">
         <section className="oz-admin oz-card w-full max-w-lg text-center">
@@ -245,7 +245,7 @@ export function AccessGate({ children }: { children: ReactNode }) {
             )}
           </div>
           <div>
-            <small>{t(item.labels[0], item.labels[1], item.labels[2])}</small>
+            {rule.mode !== 'hidden' && <small>{t(item.labels[0], item.labels[1], item.labels[2])}</small>}
             <h1 className="text-xl font-bold mt-1">
               {rule.until
                 ? t('Қызмет уақытша тоқтатылды', 'Сервис временно приостановлен', 'Service paused')

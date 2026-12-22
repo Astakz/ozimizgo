@@ -1,3 +1,4 @@
+import { useServiceAction } from '@/components/admin/useServiceAction';
 import { useState, useEffect, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -43,6 +44,7 @@ type Step = 'choose' | 'assist' | 'people' | 'facts' | 'preview' | 'blank';
 const icons = { order: FileCheck2, claim: Scale, change: SlidersHorizontal, paternity: UsersRound };
 
 export default function Alimony() {
+  const authorize = useServiceAction('alimony');
   const { i18n } = useTranslation();
   const siteLang = i18n.language.startsWith('kk') ? 'kk' : 'ru';
   const [lang, setLang] = useState<Language>(siteLang);
@@ -63,7 +65,8 @@ export default function Alimony() {
     setStep(next);
     window.scrollTo({ top: 0, behavior: 'instant' });
   }
-  function start(key: Kind, blank = false, suggestion?: Suggestion) {
+  async function start(key: Kind, blank = false, suggestion?: Suggestion) {
+    if (blank && !(await authorize())) return;
     pick(key);
     if (!blank && !drafts[key]) {
       const next = initial(key);
@@ -77,7 +80,7 @@ export default function Alimony() {
     setError('');
     setDrafts({ ...drafts, [kind]: { ...d, ...patch } });
   }
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault();
     if (!isForm) return;
     const issue = validate(d, t, step);
@@ -85,6 +88,7 @@ export default function Alimony() {
       setError(issue);
       return;
     }
+    if (step === 'facts' && !(await authorize())) return;
     go(step === 'people' ? 'facts' : 'preview');
   }
   const help = (

@@ -13,8 +13,6 @@ import {
   CircleGauge,
   Copy,
   LockKeyhole,
-  Plus,
-  Minus,
   RefreshCw,
   Search,
   Settings2,
@@ -29,6 +27,8 @@ import { toast } from 'sonner';
 import { LoginHistory, Monitor, PresenceLabel } from './Monitoring';
 import { useMonitor } from './useMonitor';
 import { RecoveryPanel } from './RecoveryPanel';
+import { QuotaDialog } from './QuotaDialog';
+import { services } from './services';
 import { ServiceControls } from './ServiceControls';
 import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/types';
@@ -49,13 +49,10 @@ import {
   type Action,
   type Dimension,
   type Directory,
-  type Limits,
   type Profile,
   type Service,
 } from './control';
-import { storeLimits } from './quotaCheck';
-import { useAccess } from './context';
-import { priorUsage, savePriorLimit, priorLimit, syncDaily } from './priorUsage';
+import { priorUsage, savePriorLimit, priorLimit } from './priorUsage';
 import { Countdown } from './Access';
 import { blockDays, blockDuration } from './blockDuration';
 import { blockReasons } from './accessCopy';
@@ -201,8 +198,8 @@ function Meter({
       <div className="oz-between">
         <span>{compact && k === 'total' ? 'AI' : names[k]}</span>
         <b>
-          {k === 'tokens' && u.unknown_tokens > 0 && used === 0 ? '—' : num(used)} /{' '}
-          {limit === null ? '∞' : num(limit)}
+          {k === 'tokens' && u.unknown_tokens > 0 && used === 0 ? '—' : num(used)}
+          {limit !== null && ' / ' + num(limit)}
         </b>
       </div>
       {limit !== null && (
@@ -218,7 +215,7 @@ function Meter({
       )}
       <small>
         {limit === null
-          ? t('Шектеусіз', 'Без ограничений', 'Unlimited')
+          ? null
           : pct + '% · ' + t('Қалды', 'Осталось', 'Left') + ' ' + num(Math.max(0, limit - used))}
       </small>
     </div>
@@ -430,7 +427,7 @@ function StoredLimit({
       </label>
       <label className="oz-inline">
         <input type="checkbox" checked={unlimited} onChange={(e) => setUnlimited(e.target.checked)} />
-        {t('Шектеусіз', 'Безлимит', 'Unlimited')}
+        {t('Алып тастау', 'Снять', 'Remove')}
       </label>
       {unlimited && (
         <label>
@@ -730,7 +727,8 @@ export function UsersPanel({ onDelete }: { onDelete: Delete }) {
               <div className="oz-wrap">
                 {current && (
                   <span className="oz-tag green oz-online">
-                    <i />{t('Онлайн', 'Онлайн', 'Online')} · {num(current.online)}
+                    <i />
+                    {t('Онлайн', 'Онлайн', 'Online')} · {num(current.online)}
                   </span>
                 )}
                 <small>Asia/Almaty</small>
@@ -752,7 +750,7 @@ export function UsersPanel({ onDelete }: { onDelete: Delete }) {
                     <th>{t('Сұраныстар', 'Запросы', 'Requests')}</th>
                     <th>{t('Токендер', 'Токены', 'Tokens')}</th>
                     <th>{t('Күйі', 'Статус', 'Status')}</th>
-                    <th>AI</th>
+                    <th>{t('Әрекеттер', 'Действия', 'Actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -798,7 +796,7 @@ export function UsersPanel({ onDelete }: { onDelete: Delete }) {
                         <div className="oz-wrap">
                           <button className="oz-button" onClick={() => setEditing(u)}>
                             <Settings2 />
-                            {t('Лимит', 'Лимит', 'Limits')}
+                            {t('Баптау', 'Настроить', 'Configure')}
                           </button>
                           <button className="oz-button" onClick={() => setId(u.id)}>
                             {t('Ашу', 'Открыть', 'Open')}
@@ -812,183 +810,10 @@ export function UsersPanel({ onDelete }: { onDelete: Delete }) {
             )}
             <Pager page={page} set={setPage} more={!!data && (page + 1) * 20 < data.count} />
           </section>
-          {editing && <LimitsDialog user={editing} close={() => setEditing(undefined)} />}
+          {editing && <QuotaDialog key={editing.id} user={editing} close={() => setEditing(undefined)} />}
         </>
       )}
     </div>
-  );
-}
-
-function LimitsDialog({ user: u, close }: { user: Account; close: () => void }) {
-  const t = useCopy();
-  const names = useNames();
-  const [initial] = useState(() => ({
-    id: u.id,
-    limits: { ...u.limits },
-    unlimited_until: u.unlimited_until,
-  }));
-  const [values, set] = useState<Limits>({ ...u.limits });
-  const [previous, remember] = useState<Partial<Limits>>({});
-  const modern = useAccess()?.access.ops === true;
-  const qc = useQueryClient();
-  const save = useMutation({
-    mutationFn: (draft: Limits) =>
-      storeLimits(u.id, draft, {
-        initial,
-        read: async () => (await admin<Profile>('profile', u.id)).user,
-        write: () => admin<{ ok: boolean }>('limits', u.id, draft),
-        syncDaily: modern ? undefined : (daily) => syncDaily(u.id, daily),
-      }),
-    onSuccess: () => {
-      toast.success(t('Лимиттер сақталды', 'Лимиты сохранены', 'Limits saved'));
-      close();
-    },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: ['oz-admin'] });
-      void qc.invalidateQueries({ queryKey: ['oz-access'] });
-    },
-  });
-  function change(k: Dimension, n: number | null) {
-    set((old) => ({ ...old, [k]: n }));
-  }
-  return (
-    <Modal
-      title={t('AI лимиттерін өзгерту', 'Изменить лимиты ИИ', 'Edit AI limits')}
-      subtitle={u.email}
-      close={() => {
-        if (!save.isPending) close();
-      }}
-    >
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!save.isPending) save.mutate(values);
-        }}
-      >
-        <p className="oz-note">
-          {t(
-            '0 қызметті тоқтатады. ∞ шектеуді алып тастайды. Есеп сақталады.',
-            '0 отключает функцию. ∞ снимает ограничение. Расход сохраняется.',
-            'Zero disables access. ∞ removes the cap. Usage is preserved.',
-          )}
-        </p>
-        {u.unlimited_until && (
-          <p className="oz-note">
-            {t(
-              'Сақтағанда уақытша шектеусіз режим ауысады',
-              'Сохранение заменит временный безлимит',
-              'Saving replaces temporary unlimited access',
-            )}{' '}
-            · {formatDate(u.unlimited_until)}
-          </p>
-        )}
-        {!modern && (
-          <p className="oz-note">
-            {t(
-              'Күндік лимит бұрынғы AI қызметімен де синхрондалады. Сервер жаңарғанша токендер толық есептелмейді.',
-              'Суточный лимит также сохраняется для прежней версии ИИ. До обновления сервера учёт токенов неполный.',
-              'The daily cap is also saved for the previous AI service. Token counts remain incomplete until the server update.',
-            )}
-          </p>
-        )}
-        <div className="oz-edit-grid">
-          {keys.map((k) => {
-            const v = values[k],
-              unlimited = v === null;
-            return (
-              <fieldset key={k} disabled={save.isPending}>
-                <legend>{names[k]}</legend>
-                <div className="oz-number">
-                  <button
-                    type="button"
-                    disabled={unlimited || v === 0}
-                    aria-label={'− ' + names[k]}
-                    onClick={() => change(k, v - 1)}
-                  >
-                    <Minus />
-                  </button>
-                  {unlimited ? (
-                    <b>∞</b>
-                  ) : (
-                    <input
-                      aria-label={names[k]}
-                      type="number"
-                      inputMode="numeric"
-                      min={0}
-                      max={999999999999}
-                      step={1}
-                      required
-                      value={Number.isNaN(v) ? '' : v}
-                      onChange={(e) => change(k, e.target.valueAsNumber)}
-                    />
-                  )}
-                  <button
-                    type="button"
-                    disabled={unlimited || v >= 999999999999}
-                    aria-label={'+ ' + names[k]}
-                    onClick={() => change(k, (v || 0) + 1)}
-                  >
-                    <Plus />
-                  </button>
-                </div>
-                <div className="oz-between">
-                  <button type="button" className="oz-link" onClick={() => change(k, 0)}>
-                    {t('Нөлге', 'Обнулить', 'Set zero')}
-                  </button>
-                  <label>
-                    <input
-                      type="checkbox"
-                      checked={unlimited}
-                      onChange={() => {
-                        if (!unlimited) remember((old) => ({ ...old, [k]: v }));
-                        change(k, unlimited ? (previous[k] ?? u.limits[k] ?? 0) : null);
-                      }}
-                    />
-                    {t('Шектеусіз', 'Безлимит', 'Unlimited')}
-                  </label>
-                </div>
-              </fieldset>
-            );
-          })}
-        </div>
-        {save.isError && (
-          <p role="alert" className="text-destructive">
-            {save.error.message === 'daily-unsynced'
-              ? t(
-                  'Лимиттер сақталды, бірақ бұрынғы AI қызметіндегі күндік лимит расталмады. Қайта сақтап көріңіз.',
-                  'Лимиты сохранены, но суточный лимит прежнего сервиса не подтверждён. Повторите сохранение.',
-                  'Limits saved, but the old daily cap could not be verified. Retry saving.',
-                )
-              : save.error.message === 'changed'
-                ? t(
-                    'Лимиттер басқа терезеде өзгертілді. Қайта ашып, мәндерді тексеріңіз.',
-                    'Лимиты изменены в другом окне. Откройте настройки заново.',
-                    'Limits changed in another window. Reopen the settings.',
-                  )
-                : save.error.message === 'daily-range'
-                  ? t(
-                      'Күндік лимит 2 147 483 647-ден аспауы керек.',
-                      'Суточный лимит не может превышать 2 147 483 647.',
-                      'Daily cap cannot exceed 2,147,483,647.',
-                    )
-                  : t(
-                      'Сервер лимиттерді растамады. Профильді қайта ашыңыз.',
-                      'Сервер не подтвердил лимиты. Откройте профиль ещё раз.',
-                      'Limits not confirmed. Reopen the profile.',
-                    )}
-          </p>
-        )}
-        <div className="oz-footer">
-          <button type="button" className="oz-button" onClick={close} disabled={save.isPending}>
-            {t('Бас тарту', 'Отмена', 'Cancel')}
-          </button>
-          <button className="oz-button primary" disabled={save.isPending}>
-            <Check />
-            {t('Сақтау', 'Сохранить', 'Save')}
-          </button>
-        </div>
-      </form>
-    </Modal>
   );
 }
 
@@ -997,15 +822,13 @@ function BlockDialog({ user: u, close }: { user: Account; close: () => void }) {
   const save = useAction(close);
   const reasons = blockReasons.map(({ kk, ru, en }) => t(kk, ru, en));
   const current = u.blocked && u.reason?.trim();
-  let initialReason = current
-    ? blockReasons.findIndex((r) => Object.values(r).includes(current))
-    : 0;
+  let initialReason = current ? blockReasons.findIndex((r) => Object.values(r).includes(current)) : 0;
   if (current && initialReason < 0) initialReason = reasons.push(current) - 1;
   const [days, setDays] = useState('1');
   // A timed block can be replaced directly, without briefly restoring access.
   const [permanent, setPermanent] = useState(Boolean(u.blocked && u.blocked_until));
   const [reasonIndex, setReasonIndex] = useState(initialReason);
-  const [note, setNote] = useState(u.blocked ? u.note ?? '' : '');
+  const [note, setNote] = useState(u.blocked ? (u.note ?? '') : '');
   const [when, time] = useState('');
   const choice = permanent ? 'forever' : days;
   const until = choice === 'custom' ? fromAlmaty(when) : null;
@@ -1029,7 +852,11 @@ function BlockDialog({ user: u, close }: { user: Account; close: () => void }) {
           });
         }}
       >
-        <div className="oz-block-mode" role="group" aria-label={t('Бұғаттау түрі', 'Тип блокировки', 'Block type')}>
+        <div
+          className="oz-block-mode"
+          role="group"
+          aria-label={t('Бұғаттау түрі', 'Тип блокировки', 'Block type')}
+        >
           <button type="button" aria-pressed={!permanent} onClick={() => setPermanent(false)}>
             <Clock3 /> {t('Уақытша', 'Временно', 'Temporary')}
           </button>
@@ -1041,7 +868,9 @@ function BlockDialog({ user: u, close }: { user: Account; close: () => void }) {
           {t('Бұғаттау себебі', 'Причина', 'Reason')}
           <select value={reasonIndex} onChange={(e) => setReasonIndex(Number(e.target.value))}>
             {reasons.map((r, i) => (
-              <option key={i} value={i}>{r}</option>
+              <option key={i} value={i}>
+                {r}
+              </option>
             ))}
           </select>
         </label>
@@ -1065,7 +894,9 @@ function BlockDialog({ user: u, close }: { user: Account; close: () => void }) {
               <select value={days} onChange={(e) => setDays(e.target.value)}>
                 {blockDays.map((n) => (
                   <option key={n} value={n}>
-                    {n === 1 ? t('24 сағат', '24 часа', '24 hours') : n + ' ' + t('күн', n === 3 ? 'дня' : 'дней', 'days')}
+                    {n === 1
+                      ? t('24 сағат', '24 часа', '24 hours')
+                      : n + ' ' + t('күн', n === 3 ? 'дня' : 'дней', 'days')}
                   </option>
                 ))}
                 <option value="custom">
@@ -1113,6 +944,7 @@ function History({ items, page, set }: { items: Action[]; page: number; set: (n:
   const t = useCopy();
   const names = useNames();
   const verbs: Record<string, string> = {
+    service_quotas: t('Қызмет баптаулары өзгерді', 'Настройки сервисов изменены', 'Service settings updated'),
     limits: t('Лимит өзгерді', 'Лимиты изменены', 'Limits changed'),
     block: t('Бұғатталды', 'Блокировка', 'Blocked'),
     unblock: t('Бұғаттан шығарылды', 'Разблокировка', 'Unblocked'),
@@ -1144,7 +976,27 @@ function History({ items, page, set }: { items: Action[]; page: number; set: (n:
             </p>
           )}
           {d.until && <p>→ {formatDate(d.until)}</p>}
-          {action === 'limits' && <p>{keys.map((k) => names[k] + ' ' + (d[k] ?? '∞')).join(' · ')}</p>}
+          {action === 'limits' && (
+            <p>
+              {keys
+                .filter((k) => d[k] != null)
+                .map((k) => names[k] + ' ' + d[k])
+                .join(' · ')}
+            </p>
+          )}
+          {action === 'service_quotas' && (
+            <p>
+              {services
+                .filter((s) => s.key in d)
+                .map(
+                  (s) =>
+                    t(s.labels[0], s.labels[1], s.labels[2]) +
+                    ' · ' +
+                    (d[s.key] ?? t('алынды', 'снято', 'cleared')),
+                )
+                .join(' · ')}
+            </p>
+          )}
           <small>{actor ? 'Admin · ' + actor : t('Жүйе', 'Система', 'System')}</small>
         </div>
       ))}
@@ -1230,7 +1082,7 @@ function Details({ id, back, onDelete }: { id: string; back: () => void; onDelet
             <b>{formatDate(u.last_seen)}</b>
           </p>
           <p>
-            {t('Лимит өзгерді', 'Лимиты изменены', 'Limits updated')}
+            {t('AI баптаулары', 'Настройки ИИ', 'AI settings')}
             <b>{formatDate(u.changed)}</b>
           </p>
         </div>
@@ -1245,7 +1097,7 @@ function Details({ id, back, onDelete }: { id: string; back: () => void; onDelet
         <div className="oz-wrap">
           <button className="oz-button primary" onClick={() => setModal('limits')}>
             <Settings2 />
-            {t('Лимиттер', 'Изменить лимиты', 'Edit limits')}
+            {t('Қызметтер', 'Настроить сервисы', 'Configure services')}
           </button>
           {!u.admin &&
             (u.blocked ? (
@@ -1291,7 +1143,7 @@ function Details({ id, back, onDelete }: { id: string; back: () => void; onDelet
       <LoginHistory user={u} />
       <ServiceControls user={u} />
       <section className="oz-card">
-        <h2>{t('AI лимиттері', 'Лимиты ИИ', 'AI limits')}</h2>
+        <h2>{t('AI статистикасы', 'Статистика ИИ', 'AI usage')}</h2>
         <div className="oz-usage">
           {keys.map((k) => (
             <Meter key={k} user={u} dimension={k} />
@@ -1379,7 +1231,7 @@ function Details({ id, back, onDelete }: { id: string; back: () => void; onDelet
         <h2>{t('Әрекеттер тарихы', 'История действий', 'Action history')}</h2>
         <History items={data.history} page={historyPage} set={setHistory} />
       </section>
-      {modal === 'limits' && <LimitsDialog user={u} close={close} />}
+      {modal === 'limits' && <QuotaDialog key={u.id} user={u} close={close} />}
       {modal === 'block' && <BlockDialog user={u} close={close} />}
       {modal === 'reset' && (
         <Modal title={t('Есепті жаңарту', 'Сбросить расход', 'Reset usage')} subtitle={u.email} close={close}>

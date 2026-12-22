@@ -68,6 +68,7 @@ export type Service = {
 export type Access = Partial<Usage> & {
   services?: import('./services').Rules;
   ops?: boolean;
+  serviceQuotas?: boolean;
   state: 'blocked' | 'maintenance' | 'ok';
   reason?: string;
   note?: string;
@@ -130,13 +131,18 @@ export const reached = (a: Partial<Usage>, key: Dimension) =>
 
 // The generated Supabase definitions are kept untouched. Only this adapter calls the new RPCs.
 type RPC = (
-  name: 'oz_access' | 'oz_admin' | 'oz_ops' | 'oz_navigation',
+  name: 'oz_access' | 'oz_admin' | 'oz_ops' | 'oz_navigation' | 'oz_use_service',
   args: Record<string, unknown>,
 ) => PromiseLike<{
   data: unknown;
   error: { code: string; message: string } | null;
 }>;
 const rpc = supabase.rpc.bind(supabase) as unknown as RPC;
+export async function consume(feature: Exclude<import('./services').ServiceKey, 'ai' | 'signing'>) {
+  const { data, error } = await rpc('oz_use_service', { p_feature: feature });
+  if (error) throw Error('usage');
+  if (data !== 'ok') throw Error(data === 'exhausted' ? 'exhausted' : data === 'access' ? 'access' : 'usage');
+}
 export function reportNavigation(ms: number) {
   return Promise.resolve(rpc('oz_navigation', { p_ms: ms }));
 }

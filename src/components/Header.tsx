@@ -1,3 +1,5 @@
+import { useAccess } from './admin/context';
+import { showService } from './admin/services';
 import { useLayoutEffect } from 'react';
 import {
   HeartHandshake, ChevronDown, Files, FileSearch, FileText, Landmark, History, House, LogOut, PenLine, Settings, Sparkles, UserRound,
@@ -25,6 +27,8 @@ export function Header() {
   const { user, isAdmin, signOut } = useAuth();
   const { pathname, hash } = useLocation();
   const navigationType = useNavigationType();
+  const rules = useAccess()?.access.services;
+  const visible = (to: string) => showService(to,rules);
 
   useLayoutEffect(() => {
     if (navigationType === 'PUSH' && !hash) window.scrollTo(0, 0);
@@ -42,7 +46,7 @@ export function Header() {
         {user && (
           <>
             <nav aria-label={t('nav.menu')} className="site-nav">
-              {navigation.map(({ to, label, icon: Icon }) => (
+              {navigation.filter(({to}) => to === '/' || visible(to)).map(({ to, label, icon: Icon }) => (
                 <Link
                   key={to}
                   to={to}
@@ -65,24 +69,24 @@ export function Header() {
                   </button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" sideOffset={10} className="w-52 rounded-xl p-1.5">
-                  <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
+                  {visible('/debtors') && (<DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
                     <Link to="/debtors" aria-current={pathname === '/debtors' ? 'page' : undefined}>
                       <FileSearch size={17} aria-hidden="true" />{t('nav.debtors')}
                     </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
+                  </DropdownMenuItem>)}
+                  {visible('/alimony') && (<DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
                     <Link to="/alimony" aria-current={pathname === '/alimony' ? 'page' : undefined}>
                       <HeartHandshake size={17} aria-hidden="true" />{t('nav.alimony')}
                     </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
+                  </DropdownMenuItem>)}
+                  {visible('/credit-request') && (<DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
                     <Link to="/credit-request" aria-current={pathname === '/credit-request' ? 'page' : undefined}>
                       <FileText size={17} aria-hidden="true" />{t('nav.creditRequest')}
                     </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
+                  </DropdownMenuItem>)}
+                  {visible('/bankruptcy') && (<DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
                     <Link to="/bankruptcy"><Landmark size={17} />{t('nav.bankruptcy')}</Link>
-                  </DropdownMenuItem>
+                  </DropdownMenuItem>)}
                   <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
                     <Link to="/profile" aria-current={pathname === '/profile' ? 'page' : undefined}>
                       <UserRound size={17} />{t('nav.profile')}

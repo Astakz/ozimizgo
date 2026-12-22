@@ -1,5 +1,6 @@
+import { useServiceAction } from '@/components/admin/useServiceAction';
 import { useEffect, useState, type CSSProperties } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, ArrowRight, BookOpen, CircleHelp, Contrast, Globe2, IdCard, Landmark,
   LockKeyhole, Maximize2, Minimize2, Minus, Plus, RotateCw, Search, ShieldCheck, UserRound,
@@ -30,9 +31,8 @@ function Instructions() {
   );
 }
 
-function RegistryHome() {
+function RegistryHome({open}:{open:()=>Promise<void>}) {
   const { t } = useTranslation();
-  const { search } = useLocation();
   return (
     <div className="registry-page">
       <Header />
@@ -52,9 +52,9 @@ function RegistryHome() {
         </div>
         <h1>{t('nav.debtors')}</h1>
         <p className="registry-lead">{t('debtors.intro')}</p>
-        <Link className="registry-start" to={{ search, hash: '#check' }} state={{ fromRegistry: true }}>
+        <button type="button" className="registry-start" onClick={open}>
           {t('index.debtorsHint')}<ArrowRight size={20} aria-hidden="true" />
-        </Link>
+        </button>
         <p className="registry-private"><ShieldCheck size={17} aria-hidden="true" />{t('debtors.notice')}</p>
 
         <section className="registry-faq" aria-label={t('debtors.help')}>
@@ -186,6 +186,15 @@ function RegistryReader() {
 }
 
 export default function Debtors() {
-  const { hash } = useLocation();
-  return hash === '#check' ? <RegistryReader /> : <RegistryHome />;
+  const authorize = useServiceAction('debtors');
+  const {hash,search}=useLocation();
+  const navigate=useNavigate();
+  const [opened,setOpened]=useState(false);
+  const open=async()=>{
+    if(!await authorize())return;
+    setOpened(true);
+    navigate({search,hash:'#check'},{state:{fromRegistry:true}});
+  };
+  useEffect(()=>{if(hash!=='#check')setOpened(false)},[hash]);
+  return hash==='#check' && opened ? <RegistryReader /> : <RegistryHome open={open} />;
 }
