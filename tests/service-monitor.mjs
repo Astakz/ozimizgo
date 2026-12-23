@@ -49,35 +49,53 @@ insert into public.user_roles values ('${admin}','admin'); insert into public.do
   await db.exec(fs.readFileSync('drizzle/migrations/0004_site_appearance.sql', 'utf8'));
   const look = () => sql('select public.oz_appearance() as value');
   const applyLook = (v, settings) =>
-    sql('select public.oz_apply_appearance($1,$2) as value', [v,JSON.stringify(settings)]);
-  const initial = { design:'original',season:'none',effect:'none',density:2,holiday:false,music:false,sounds:false };
-  const snow = {...initial,effect:'snow'};
+    sql('select public.oz_apply_appearance($1,$2) as value', [v, JSON.stringify(settings)]);
+  const initial = {
+    design: 'original',
+    season: 'none',
+    effect: 'none',
+    density: 2,
+    holiday: false,
+    music: false,
+    sounds: false,
+  };
+  const snow = { ...initial, effect: 'snow' };
   await db.exec('set role anon');
-  assert.deepEqual(await look(),{revision:0, settings:initial});
-  await assert.rejects(applyLook(0,snow),{code:'42501'});
+  assert.deepEqual(await look(), { revision: 0, settings: initial });
+  await assert.rejects(applyLook(0, snow), { code: '42501' });
   await db.exec('reset role');
   await change(member);
   await db.exec('set role authenticated');
-  await assert.rejects(applyLook(0,snow),{code:'42501'});
-  await assert.rejects(db.exec('update oz_ctl.appearance set revision=5'),{code:'42501'});
+  await assert.rejects(applyLook(0, snow), { code: '42501' });
+  await assert.rejects(db.exec('update oz_ctl.appearance set revision=5'), { code: '42501' });
   await change(admin);
-  for(const invalid of [null,{}, {...snow, design:'other'}, {...snow, season:null}, {...snow, music:true},
-    {...snow,css:'unsafe'}, {...snow,density:0}, {...snow,sounds:'true'}, {...snow,effect:'fog'}, {...snow,holiday:true}])
-    await assert.rejects(applyLook(0,invalid),{code:'22023'});
-  assert.deepEqual(await applyLook(0,snow),{revision:1,settings:snow});
-  await assert.rejects(applyLook(0,initial),{code:'40001'});
+  for (const invalid of [
+    null,
+    {},
+    { ...snow, design: 'other' },
+    { ...snow, season: null },
+    { ...snow, music: true },
+    { ...snow, css: 'unsafe' },
+    { ...snow, density: 0 },
+    { ...snow, sounds: 'true' },
+    { ...snow, effect: 'fog' },
+    { ...snow, holiday: true },
+  ])
+    await assert.rejects(applyLook(0, invalid), { code: '22023' });
+  assert.deepEqual(await applyLook(0, snow), { revision: 1, settings: snow });
+  await assert.rejects(applyLook(0, initial), { code: '40001' });
   await change(member);
-  assert.deepEqual(await look(),{revision:1,settings:snow});
+  assert.deepEqual(await look(), { revision: 1, settings: snow });
   await change(admin);
-  const festive={...snow,design:'liquid',season:'winter',holiday:true,music:true};
-  assert.deepEqual(await applyLook(1,festive),{revision:2,settings:festive});
+  const festive = { ...snow, design: 'liquid', season: 'winter', holiday: true, music: true };
+  assert.deepEqual(await applyLook(1, festive), { revision: 2, settings: festive });
   // A later migration replay must not reset the administrator's selection.
   await db.exec('reset role');
   await db.exec(fs.readFileSync('drizzle/migrations/0004_site_appearance.sql', 'utf8'));
   await db.exec('set role anon');
-  assert.deepEqual(await look(),{revision:2,settings:festive});
+  assert.deepEqual(await look(), { revision: 2, settings: festive });
   await db.exec('reset role');
-  assert.deepEqual(await applyLook(2,initial),{revision:3,settings:initial});
+  assert.deepEqual(await applyLook(2, initial), { revision: 3, settings: initial });
   console.log('Appearance: defaults, permissions, validation, revisions, public reads and reset passed');
   const ops = (action, uid = null, data = {}) =>
     sql('select public.oz_ops($1,$2,$3) as value', [action, uid, JSON.stringify(data)]);
@@ -253,12 +271,46 @@ insert into public.user_roles values ('${admin}','admin'); insert into public.do
   await access();
   await change(admin);
   assert.equal((await ops('logins', member)).times.length, 3);
+  // A wrong target, a stale tab and a failed cap change cannot affect other users.
+  const other = member.slice(0, -1) + '3';
+  await db.query("insert into auth.users(id,email) values($1,'other@demo.test')", [other]);
+  await db.exec('set role authenticated');
+  const edit = { scope: 'account', feature: 'credit', mode: 'hidden', expected: null };
+  await assert.rejects(ops('set', null, edit), /scope_mismatch/);
+  await assert.rejects(ops('set', other, { ...edit, scope: 'site' }), /scope_mismatch/);
+  const apply = await ops('set', other, edit);
+  assert.equal(apply.rules.credit.mode, 'hidden');
+  await assert.rejects(ops('set', other, { ...edit, mode: 'on' }), /rule_conflict/);
+  await change(other);
+  assert.equal(await take('credit'), 'access');
+  assert.equal(await take('documents'), 'ok');
+  await change(member);
+  assert.equal(await take('documents'), 'access');
+  assert.equal((await access()).services.credit, undefined);
+  await change(admin);
+  const saved = await get();
+  await assert.rejects(save(saved, { alimony: 3, credit: -1 }), /Invalid daily cap/);
+  assert.deepEqual((await get()).caps, saved.caps);
+  await db.exec('reset role');
+  await db.exec(fs.readFileSync('drizzle/migrations/0002_service_monitor.sql', 'utf8'));
+  await db.exec(fs.readFileSync('drizzle/migrations/0003_service_quotas.sql', 'utf8'));
+  await db.exec('set role authenticated');
+  assert.deepEqual((await get()).caps, saved.caps);
+  assert.equal((await ops('rules', other)).rules.credit.mode, 'hidden');
+  await ops('set', other, { ...edit, mode: 'on', expected: apply.rules.credit });
+  await change(other);
+  assert.equal(await take('credit'), 'ok');
+  await change(admin);
+  await db.exec('reset role');
+  console.log(
+    'OK account isolation, no accidental site change, re-enable, stale editor, rollback and replay',
+  );
   await rpc('pause', { reason: 'updating' });
   await change(member);
   assert.equal((await access()).state, 'maintenance');
   await change(admin);
   await rpc('resume');
-  assert.equal(await sql('select count(*)::int as value from oz_ctl.service_events'), 40);
+  assert.equal(await sql('select count(*)::int as value from oz_ctl.service_events'), 42);
   console.log(
     'OK permissions, distinct active accounts, login history, timing, DB pressure, 8 services, guest, expiry, audit, RLS, AI and signing',
   );

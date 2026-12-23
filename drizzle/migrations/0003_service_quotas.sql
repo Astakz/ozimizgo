@@ -11,7 +11,7 @@ alter table oz_ctl.service_rules
     (mode='paused' and until_at is not null and isfinite(until_at)));
 --> statement-breakpoint
 -- AI continues to use oz_ctl.accounts + oz_ai. The other seven counters have no default cap.
-create table oz_ctl.service_daily (
+create table if not exists oz_ctl.service_daily (
   uid uuid references auth.users(id) on delete cascade,
   feature text check (feature in ('objection','documents','signing','debtors','alimony','credit','bankruptcy')),
   cap bigint check (cap between 0 and 999999999999),
@@ -24,7 +24,7 @@ alter table oz_ctl.service_daily enable row level security;
 --> statement-breakpoint
 revoke all on oz_ctl.service_daily from public,authenticated,anon;
 --> statement-breakpoint
-create function oz_ctl.quota_snapshot(who uuid) returns jsonb
+create or replace function oz_ctl.quota_snapshot(who uuid) returns jsonb
 language sql stable security definer set search_path='' as $$
  select jsonb_build_object('id',s.id,'ai',s.limits,'until',s.unlimited_until,
    'caps',coalesce(d.caps,'{}') || jsonb_build_object('ai',s.limits->'daily'),
@@ -38,7 +38,7 @@ language sql stable security definer set search_path='' as $$
 $$;
 --> statement-breakpoint
 -- The comparison, writes, and audit share one transaction. Stale dialogs cannot undo newer settings.
-create function oz_ctl.set_quotas(who uuid, payload jsonb) returns jsonb
+create or replace function oz_ctl.set_quotas(who uuid, payload jsonb) returns jsonb
 language plpgsql security definer set search_path='' as $$
 declare snapshot jsonb; changes jsonb:=payload->'changes'; k text; v jsonb;
 begin
@@ -78,13 +78,15 @@ end $$;
 revoke all on function oz_ctl.quota_snapshot(uuid),oz_ctl.set_quotas(uuid,jsonb) from public,anon,authenticated;
 --> statement-breakpoint
 -- Serialize usage and admin changes on the same account lock. Never read the user's clock.
-create function oz_ctl.use_service(who uuid, k text) returns text
+create or replace function oz_ctl.use_service(who uuid, k text) returns text
 language plpgsql security definer set search_path='' as $$
 declare d oz_ctl.service_daily; n bigint;
 begin
- if who is null or not oz_ctl.allowed(who) or not oz_ctl.enabled(who,k) then return 'access'; end if;
+ if who is null or not oz_ctl.allowed(who) then return 'access'; end if;
  if oz_ctl.staff(who) then return 'ok'; end if;
+ insert into oz_ctl.accounts(uid) values(who) on conflict do nothing;
  perform 1 from oz_ctl.accounts where uid=who for update;
+ if not oz_ctl.allowed(who) or not oz_ctl.enabled(who,k) then return 'access'; end if;
  select * into d from oz_ctl.service_daily where uid=who and feature=k for update;
  if d.cap is null then return 'ok'; end if;
  n:=case when d.day_start=oz_ctl.day_start() then d.spent else 0 end;
@@ -95,7 +97,7 @@ end $$;
 --> statement-breakpoint
 revoke all on function oz_ctl.use_service(uuid,text) from public,anon,authenticated;
 --> statement-breakpoint
-create function public.oz_use_service(p_feature text) returns text
+create or replace function public.oz_use_service(p_feature text) returns text
 language plpgsql security definer set search_path='' as $$
 begin
  if p_feature is null or p_feature not in ('objection','documents','debtors','alimony','credit','bankruptcy')
@@ -108,7 +110,7 @@ revoke all on function public.oz_use_service(text) from public,anon;
 grant execute on function public.oz_use_service(text) to authenticated;
 --> statement-breakpoint
 -- An INSERT that rolls back does not spend a link. Opening a signed file or a guest link is free.
-create function oz_ctl.count_signature_link() returns trigger language plpgsql security definer set search_path='' as $$
+create or replace function oz_ctl.count_signature_link() returns trigger language plpgsql security definer set search_path='' as $$
 declare result text;
 begin
  if auth.uid() is distinct from new.owner_id then raise exception 'Invalid owner' using errcode='42501'; end if;
@@ -119,7 +121,7 @@ end $$;
 --> statement-breakpoint
 revoke all on function oz_ctl.count_signature_link() from public,anon,authenticated;
 --> statement-breakpoint
-create trigger oz_signature_link after insert on public.signature_requests
+create or replace trigger oz_signature_link after insert on public.signature_requests
  for each row execute function oz_ctl.count_signature_link();
 --> statement-breakpoint
 create or replace function public.oz_ops(p_action text, p_user uuid default null, p_data jsonb default '{}')
@@ -166,6 +168,15 @@ begin
    if k is null or k not in ('objection','documents','signing','ai','debtors','alimony','credit','bankruptcy')
       or m is null or m not in ('on','paused','off','hidden') or char_length(comment_text)>240
       then raise exception 'Invalid service rule'; end if;
+   -- Scope and the state seen when opening the dialog are checked under a write lock.
+   -- Older panels omit both fields and still use the same target and staff checks.
+   if p_data ? 'scope' and (p_data->>'scope') is distinct from
+      (case when p_user is null then 'site' else 'account' end)
+      then raise exception 'scope_mismatch'; end if;
+   lock table oz_ctl.service_rules in share row exclusive mode;
+   if p_data ? 'expected' and p_data->'expected' is distinct from
+      coalesce(oz_ctl.rules(p_user)->k, 'null'::jsonb)
+      then raise exception 'rule_conflict'; end if;
    if m='paused' then
      deadline:=(p_data->>'until')::timestamptz;
      if deadline is null or not isfinite(deadline) or deadline<=now() then raise exception 'Invalid end time'; end if;

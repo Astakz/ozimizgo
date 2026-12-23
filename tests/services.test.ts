@@ -38,3 +38,19 @@ test('8 distinct services and hidden shortcuts cover deep links', async () => {
   assert.equal(showService('/bankruptcy/upload', { bankruptcy: { mode: 'hidden' } }), false);
   assert.equal(showService('/history', { objection: { mode: 'hidden' } }), true);
 });
+
+test('account visibility, site-wide pauses and stale rules are represented consistently', async () => {
+  const { activeRule, sameRule } = await import('../src/components/admin/services.ts');
+  const off = { mode: 'off' } as const;
+  const hidden = { mode: 'hidden' } as const;
+  const pause = { mode: 'paused', until: '2030-01-01T00:00:00Z' } as const;
+  assert.equal(activeRule(hidden, pause), hidden);
+  assert.equal(activeRule(off, pause), pause);
+  assert.equal(activeRule(pause, hidden), hidden);
+  assert.equal(activeRule(off), off);
+  assert.equal(activeRule(), undefined);
+  assert.equal(sameRule(off, { ...off, reason: '' }), true);
+  assert.equal(sameRule(off, { ...off, reason: 'test' }), false);
+  assert.equal(sameRule(pause, { ...pause, until: '2030-03-01T00:00:00Z' }), false);
+  assert.equal(sameRule(undefined, hidden), false);
+});

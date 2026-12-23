@@ -19,7 +19,8 @@ import {
   type Limits,
 } from './control';
 import { serviceIcons } from './serviceIcons';
-import { services, type ServiceKey, type Rules } from './services';
+import { ServiceControls } from './ServiceControls';
+import { activeRule, services, type ServiceKey, type Rules } from './services';
 import './quotas.css';
 
 type Caps = Partial<Record<ServiceKey, number | null>>;
@@ -52,6 +53,7 @@ export function QuotaDialog({ user, close }: Props) {
   const t = useCopy();
   const qc = useQueryClient();
   const [pending, setPending] = useState(false);
+  const [showAccess, setShowAccess] = useState(false);
   const [failed, setFailed] = useState('');
   const [draft, setDraft] = useState<Partial<Record<Field, string>>>({});
   const [advanced, expand] = useState(false);
@@ -167,7 +169,7 @@ export function QuotaDialog({ user, close }: Props) {
           type="text"
           pattern="[0-9]*"
           maxLength={12}
-          placeholder="—"
+          placeholder="∞"
           value={value}
           onChange={(e) => update(f, e.target.value)}
           onFocus={(e) => e.target.select()}
@@ -199,6 +201,7 @@ export function QuotaDialog({ user, close }: Props) {
     >
       <DialogContent
         className="oz-admin oq-dialog"
+        data-tabs={full}
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           document.getElementById('oq-head')?.focus();
@@ -217,7 +220,40 @@ export function QuotaDialog({ user, close }: Props) {
             </DialogDescription>
           </div>
         </div>
-        {!data || isError ? (
+        {full && (
+          <div
+            className="os-toggle oq-toggle"
+            role="group"
+            aria-label={t('Баптаулар', 'Настройки', 'Settings')}
+          >
+            <button disabled={pending} aria-pressed={!showAccess} onClick={() => setShowAccess(false)}>
+              {t('Күндік лимиттер', 'Дневные лимиты', 'Daily limits')}
+              {edits.length > 0 && ' · ' + edits.length}
+            </button>
+            <button disabled={pending} aria-pressed={showAccess} onClick={() => setShowAccess(true)}>
+              {t('Қолжетімділік', 'Доступ к сервисам', 'Service access')}
+            </button>
+          </div>
+        )}
+        {showAccess && full ? (
+          <div className="oq-scroll oq-rules">
+            {edits.length > 0 && (
+              <p className="oz-note">
+                {t(
+                  'Лимит өзгерістері әлі сақталған жоқ.',
+                  'Изменения лимитов ещё не сохранены.',
+                  'Changes to limits are not saved yet.',
+                )}
+              </p>
+            )}
+            <ServiceControls user={user} embedded />
+            <div className="oz-footer">
+              <button className="oz-button" onClick={() => setShowAccess(false)}>
+                {t('Лимиттерге оралу', 'Вернуться к лимитам', 'Back to limits')}
+              </button>
+            </div>
+          </div>
+        ) : !data || isError ? (
           <div className="oz-empty">
             {isError ? (
               <button className="oz-button" onClick={() => void refetch()}>
@@ -237,8 +273,8 @@ export function QuotaDialog({ user, close }: Props) {
             <div className="oq-scroll">
               <p className="oq-hint">
                 {t(
-                  'Сан енгізіңіз. Бос қалдырсаңыз, қызмет әдеттегідей жұмыс істейді. 0 — қолжетімсіз.',
-                  'Введите число или оставьте поле пустым для обычного доступа. 0 отключает действие.',
+                  'Күніне рұқсат етілген әрекет санын енгізіңіз. Бос өріс — күндік лимит жоқ. 0 — әрекетке тыйым салынады.',
+                  'Укажите число действий в день. Пустое поле — без дневного лимита. 0 запрещает действие.',
                   'Enter a number or leave the field empty for normal access. Zero stops the action.',
                 )}
               </p>
@@ -262,7 +298,7 @@ export function QuotaDialog({ user, close }: Props) {
                   const Icon = serviceIcons[s.key],
                     label = t(s.labels[0], s.labels[1], s.labels[2]),
                     u = units[s.key];
-                  const rule = data.global[s.key] ?? data.rules[s.key],
+                  const rule = activeRule(data.rules[s.key], data.global[s.key]),
                     f = fieldFor(s.key),
                     n = number(f),
                     used = data.used[s.key] ?? 0;
@@ -277,7 +313,7 @@ export function QuotaDialog({ user, close }: Props) {
                           <small>
                             {rule ? (
                               <strong>
-                                {data.global[s.key]
+                                {rule === data.global[s.key]
                                   ? t('Сайт бойынша', 'Весь сайт', 'Site-wide') + ' · '
                                   : ''}
                                 {mode[rule.mode]}
@@ -289,7 +325,12 @@ export function QuotaDialog({ user, close }: Props) {
                         </div>
                       </div>
                       <span className="oq-used" data-full={n !== null && used >= n} aria-label={active}>
-                        {n === null ? '' : num(used)}
+                        {n === null && !used ? '—' : num(used)}
+                        {n !== null && n > 0 && (
+                          <span className="oq-track" aria-hidden="true">
+                            <span style={{ width: Math.min(100, (used * 100) / n) + '%' }} />
+                          </span>
+                        )}
                       </span>
                       {full || s.key === 'ai' ? (
                         input(f, label)

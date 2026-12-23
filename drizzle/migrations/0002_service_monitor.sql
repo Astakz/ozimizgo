@@ -1,5 +1,5 @@
 -- Extend the existing private admin schema. No sessions, credentials or document contents are copied.
-create table oz_ctl.service_rules (
+create table if not exists oz_ctl.service_rules (
   target uuid references auth.users(id) on delete cascade,
   feature text not null check (feature in ('objection','documents','signing','ai','debtors','bankruptcy')),
   mode text not null check (mode in ('paused','off')),
@@ -10,18 +10,18 @@ create table oz_ctl.service_rules (
          (mode='paused' and until_at is not null and isfinite(until_at)))
 );
 --> statement-breakpoint
-create table oz_ctl.service_events (
+create table if not exists oz_ctl.service_events (
   id bigint generated always as identity primary key,
   actor uuid not null, target uuid, at timestamptz not null default now(),
   feature text not null, mode text not null, until_at timestamptz, reason text
 );
 --> statement-breakpoint
-create table oz_ctl.login_times (
+create table if not exists oz_ctl.login_times (
   uid uuid references auth.users(id) on delete cascade,
   at timestamptz not null, primary key(uid,at)
 );
 --> statement-breakpoint
-create table oz_ctl.navigation_times (
+create table if not exists oz_ctl.navigation_times (
   uid uuid primary key references auth.users(id) on delete cascade,
   at timestamptz not null default now(), ms integer not null check (ms between 1 and 180000)
 );
@@ -37,14 +37,11 @@ alter table oz_ctl.navigation_times enable row level security;
 revoke all on oz_ctl.service_rules,oz_ctl.service_events,oz_ctl.login_times,oz_ctl.navigation_times
   from public,anon,authenticated;
 --> statement-breakpoint
-create index oz_recent_heartbeat on oz_ctl.accounts(last_seen) where last_seen is not null;
+create index if not exists oz_recent_heartbeat on oz_ctl.accounts(last_seen) where last_seen is not null;
 --> statement-breakpoint
--- Existing sessions supply only recoverable sign-in dates, not refresh or heartbeat events.
-insert into oz_ctl.login_times(uid,at)
- select s.user_id,s.created_at from auth.sessions s join auth.users u on u.id=s.user_id
- where u.deleted_at is null and s.created_at is not null on conflict do nothing;
---> statement-breakpoint
-create function oz_ctl.rules(who uuid) returns jsonb
+-- Do not import sign-in history in bulk when enabling service controls.
+-- The existing access snapshot records sign-in times for the current account only.
+create or replace function oz_ctl.rules(who uuid) returns jsonb
 language sql stable security definer set search_path='' as $$
  select coalesce(jsonb_object_agg(feature,jsonb_build_object(
    'mode',mode,'until',until_at,'reason',reason)), '{}'::jsonb)
@@ -52,7 +49,7 @@ language sql stable security definer set search_path='' as $$
  where target is not distinct from who and (until_at is null or until_at>now())
 $$;
 --> statement-breakpoint
-create function oz_ctl.enabled(who uuid, feature_key text) returns boolean
+create or replace function oz_ctl.enabled(who uuid, feature_key text) returns boolean
 language sql stable security definer set search_path='' as $$
  select oz_ctl.staff(who) or not exists(
    select from oz_ctl.service_rules r where r.feature=feature_key and (r.target is null or r.target=who)
@@ -61,7 +58,7 @@ $$;
 --> statement-breakpoint
 revoke all on function oz_ctl.rules(uuid),oz_ctl.enabled(uuid,text) from public,anon,authenticated;
 --> statement-breakpoint
-create function public.oz_feature(feature_key text) returns boolean
+create or replace function public.oz_feature(feature_key text) returns boolean
 language sql stable security definer set search_path='' as $$
  select oz_ctl.allowed(auth.uid()) and oz_ctl.enabled(auth.uid(),feature_key)
 $$;
@@ -70,7 +67,7 @@ revoke all on function public.oz_feature(text) from public;
 --> statement-breakpoint
 grant execute on function public.oz_feature(text) to authenticated,anon;
 --> statement-breakpoint
-create function public.oz_signing_access(p_owner uuid) returns boolean
+create or replace function public.oz_signing_access(p_owner uuid) returns boolean
 language sql stable security definer set search_path='' as $$
  select p_owner is not null and oz_ctl.allowed(null) and oz_ctl.allowed(p_owner)
    and oz_ctl.enabled(null,'signing') and oz_ctl.enabled(p_owner,'signing')
@@ -81,19 +78,47 @@ revoke all on function public.oz_signing_access(uuid) from public,anon,authentic
 grant execute on function public.oz_signing_access(uuid) to service_role;
 --> statement-breakpoint
 -- Restrictive policies intersect the current owner checks, never grant access.
-create policy oz_signing_gate on public.signature_requests as restrictive for all to authenticated,anon
+do $gate$
+begin
+ if not exists (select from pg_catalog.pg_policy where polname='oz_signing_gate'
+   and polrelid='public.signature_requests'::regclass) then
+   create policy oz_signing_gate on public.signature_requests as restrictive for all to authenticated,anon
  using ((select public.oz_feature('signing'))) with check ((select public.oz_feature('signing')));
+ end if;
+end $gate$;
 --> statement-breakpoint
-create policy oz_signing_audit_gate on public.signature_audit as restrictive for all to authenticated,anon
+do $gate$
+begin
+ if not exists (select from pg_catalog.pg_policy where polname='oz_signing_audit_gate'
+   and polrelid='public.signature_audit'::regclass) then
+   create policy oz_signing_audit_gate on public.signature_audit as restrictive for all to authenticated,anon
  using ((select public.oz_feature('signing'))) with check ((select public.oz_feature('signing')));
+ end if;
+end $gate$;
 --> statement-breakpoint
-create policy oz_lawyer_gate on public.ai_consultations as restrictive for all to authenticated,anon
+do $gate$
+begin
+ if not exists (select from pg_catalog.pg_policy where polname='oz_lawyer_gate'
+   and polrelid='public.ai_consultations'::regclass) then
+   create policy oz_lawyer_gate on public.ai_consultations as restrictive for all to authenticated,anon
  using ((select public.oz_feature('ai'))) with check ((select public.oz_feature('ai')));
+ end if;
+end $gate$;
 --> statement-breakpoint
-create policy oz_objection_gate on public.documents as restrictive for insert to authenticated
+do $gate$
+begin
+ if not exists (select from pg_catalog.pg_policy where polname='oz_objection_gate'
+   and polrelid='public.documents'::regclass) then
+   create policy oz_objection_gate on public.documents as restrictive for insert to authenticated
  with check ((select public.oz_feature('objection')));
+ end if;
+end $gate$;
 --> statement-breakpoint
-create policy oz_files_gate on storage.objects as restrictive for all to authenticated
+do $gate$
+begin
+ if not exists (select from pg_catalog.pg_policy where polname='oz_files_gate'
+   and polrelid='storage.objects'::regclass) then
+   create policy oz_files_gate on storage.objects as restrictive for all to authenticated
  using (bucket_id<>'documents' or case split_part(name,'/',2)
      when 'editor' then (select public.oz_feature('documents'))
      when 'sign' then (select public.oz_feature('signing'))
@@ -102,9 +127,11 @@ create policy oz_files_gate on storage.objects as restrictive for all to authent
      when 'editor' then (select public.oz_feature('documents'))
      when 'sign' then (select public.oz_feature('signing'))
      else split_part(name,'/',3)<>'' or (select public.oz_feature('objection')) end);
+ end if;
+end $gate$;
 --> statement-breakpoint
 -- One sample per signed-in account, rate limited. No URLs, identifiers from the browser or user agent.
-create function public.oz_navigation(p_ms integer) returns void
+create or replace function public.oz_navigation(p_ms integer) returns void
 language plpgsql security definer set search_path='' as $$
 declare who uuid:=auth.uid();
 begin
@@ -118,7 +145,7 @@ revoke all on function public.oz_navigation(integer) from public,anon;
 --> statement-breakpoint
 grant execute on function public.oz_navigation(integer) to authenticated;
 --> statement-breakpoint
-create function public.oz_ops(p_action text, p_user uuid default null, p_data jsonb default '{}')
+create or replace function public.oz_ops(p_action text, p_user uuid default null, p_data jsonb default '{}')
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
  actor uuid:=auth.uid(); k text:=p_data->>'feature'; m text:=p_data->>'mode';

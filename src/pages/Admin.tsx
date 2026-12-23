@@ -155,7 +155,7 @@ const Admin = () => {
       </header>
 
       <main className="container mx-auto px-4 py-8 max-w-7xl">
-        <Tabs defaultValue={window.location.hash === '#appearance' ? 'appearance' : 'users'} className="space-y-6">
+        <Tabs defaultValue={window.location.hash === '#appearance' ? 'appearance' : window.location.hash === '#services' ? 'site' : 'users'} className="space-y-6">
           <TabsList className="oz-admin-tabs grid h-auto w-full grid-cols-2 gap-1 md:grid-cols-5">
             <TabsTrigger value="codes" className="gap-2"><Key className="w-4 h-4" /> {word('Шақырулар','Приглашения','Invitations')}</TabsTrigger>
             <TabsTrigger value="users" className="gap-2"><Users className="w-4 h-4" /> {t('admin.users')}</TabsTrigger>

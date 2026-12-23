@@ -33,7 +33,10 @@ export function useServiceAction(key: Exclude<ServiceKey, 'ai' | 'signing'>) {
   const waiting = useRef(false);
   const report = useServiceError();
   return async () => {
-    if (!active) return true; // before the service migration
+    if (!active) {
+      report('usage');
+      return false;
+    }
     if (waiting.current) return false;
     waiting.current = true;
     try {

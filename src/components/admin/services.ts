@@ -74,3 +74,13 @@ export function showService(path: string, rules?: Rules) {
   const service = serviceRoute(path, true);
   return !service || rules?.[service.key]?.mode !== 'hidden';
 }
+
+// Match oz_access: a personal hide must stay hidden even during a site-wide pause.
+export function activeRule(personal?: Rule, site?: Rule) {
+  return personal?.mode === 'hidden' ? personal : (site ?? personal);
+}
+export function sameRule(a?: Rule, b?: Rule) {
+  return (
+    a?.mode === b?.mode && (a?.reason || '') === (b?.reason || '') && (a?.until || '') === (b?.until || '')
+  );
+}

@@ -30,6 +30,7 @@ import { RecoveryPanel } from './RecoveryPanel';
 import { QuotaDialog } from './QuotaDialog';
 import { services } from './services';
 import { ServiceControls } from './ServiceControls';
+import { ServiceScope } from './ServiceScope';
 import { supabase } from '@/integrations/supabase/client';
 import type { Tables } from '@/integrations/supabase/types';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
@@ -1292,8 +1293,8 @@ export function SitePanel() {
   if (!d || isError) return <Feedback details={error} error={isError} refresh={refetch} />;
   return (
     <div className="oz-admin oz-site">
+      <ServiceScope />
       <Monitor />
-      <ServiceControls />
       <section className="oz-card">
         <div className="oz-between">
           <h2>
