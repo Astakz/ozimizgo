@@ -1,5 +1,5 @@
 -- The public read contains visual settings only. No user or document data.
-create table oz_ctl.appearance (
+create table if not exists oz_ctl.appearance (
   singleton boolean primary key default true check (singleton),
   revision integer not null default 0,
   settings jsonb not null default '{"design":"original","season":"none","effect":"none","density":2,"holiday":false,"music":false,"sounds":false}',
@@ -7,13 +7,15 @@ create table oz_ctl.appearance (
   changed_by uuid
 );
 --> statement-breakpoint
+comment on table oz_ctl.appearance is 'OzimizGO / drizzle migration 0004_site_appearance';
+--> statement-breakpoint
 alter table oz_ctl.appearance enable row level security;
 --> statement-breakpoint
 revoke all on oz_ctl.appearance from public, anon, authenticated;
 --> statement-breakpoint
-insert into oz_ctl.appearance default values;
+insert into oz_ctl.appearance default values on conflict (singleton) do nothing;
 --> statement-breakpoint
-create function public.oz_appearance() returns jsonb language sql stable security definer
+create or replace function public.oz_appearance() returns jsonb language sql stable security definer
 set search_path='' as $$
   select jsonb_build_object('revision',revision,'settings',settings)
   from oz_ctl.appearance where singleton
@@ -23,7 +25,7 @@ revoke all on function public.oz_appearance() from public;
 --> statement-breakpoint
 grant execute on function public.oz_appearance() to anon, authenticated;
 --> statement-breakpoint
-create function public.oz_apply_appearance(p_revision integer, p_settings jsonb)
+create or replace function public.oz_apply_appearance(p_revision integer, p_settings jsonb)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare
   actor uuid := auth.uid();

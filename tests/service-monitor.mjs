@@ -71,7 +71,10 @@ insert into public.user_roles values ('${admin}','admin'); insert into public.do
   await change(admin);
   const festive={...snow,design:'liquid',season:'winter',holiday:true,music:true};
   assert.deepEqual(await applyLook(1,festive),{revision:2,settings:festive});
-  await db.exec('reset role; set role anon');
+  // A later migration replay must not reset the administrator's selection.
+  await db.exec('reset role');
+  await db.exec(fs.readFileSync('drizzle/migrations/0004_site_appearance.sql', 'utf8'));
+  await db.exec('set role anon');
   assert.deepEqual(await look(),{revision:2,settings:festive});
   await db.exec('reset role');
   assert.deepEqual(await applyLook(2,initial),{revision:3,settings:initial});
