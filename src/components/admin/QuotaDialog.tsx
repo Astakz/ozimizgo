@@ -43,7 +43,7 @@ const units = {
   documents: ['Құжатты ашу немесе жасау', 'Открытие или создание файла', 'File opened or created'],
   signing: ['Қол қою сілтемесін жасау', 'Создание ссылки на подпись', 'Signing link created'],
   ai: ['AI сұранысы', 'Запрос к ИИ', 'AI request'],
-  debtors: ['Тізілімді ашу', 'Открытие реестра', 'Registry session opened'],
+  debtors: ['Сұрау немесе порталды ашу', 'Запрос или открытие портала', 'Lookup or portal session'],
   alimony: ['Арызды немесе үлгіні ашу', 'Подготовка заявления или бланка', 'Application or blank prepared'],
   credit: ['Қол қоюға өту', 'Переход к подписи', 'Application ready to sign'],
   bankruptcy: ['Талдау нәтижесін алу', 'Получение результата анализа', 'Analysis completed'],
