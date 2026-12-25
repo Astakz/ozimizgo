@@ -205,6 +205,9 @@ function SigningRequest({ token }: { token: string }) {
       </header>
 
       <main className="container mx-auto px-3 sm:px-6 py-5 max-w-4xl space-y-4">
+        <p className="text-sm text-muted-foreground">
+          Подтверждая отправку, вы принимаете <a href="/terms#signing" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Пользовательское соглашение</a>. Изображение подписи не является ЭЦП.
+        </p>
         {pdf && Array.from({ length: pdf.numPages }, (_, index) => (
           <PagePreview
             key={index}

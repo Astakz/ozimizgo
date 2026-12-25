@@ -128,6 +128,9 @@ export default function Upload() {
                     setError(false);
                   }}
                 />
+                <a href={'/terms?lang=' + lang + '#data'} target='_blank' rel='noopener noreferrer' className='text-sm underline underline-offset-2'>
+                  {t('Пайдаланушы келісімі', 'Пользовательское соглашение', 'User Agreement')}
+                </a>
                 <label className='bk-confirm'>
                   <input
                     type='checkbox'

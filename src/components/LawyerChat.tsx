@@ -927,6 +927,7 @@ function Workspace(
             </div>
           )}
           <div className='lc-meta'>
+            {!active && !voice && <Link to='/terms#ai' target='_blank' rel='noopener noreferrer' className='underline underline-offset-2'>{translate('terms.link')}</Link>}
             {!active && !voice && <span>PDF · DOCX · XLSX · TXT · CSV · JPG · PNG · WEBP</span>}
             <button onClick={() => setPrivacy(true)}>
               <Info size={13} />
@@ -972,7 +973,7 @@ function Workspace(
           <p className='text-sm'>{t('limits')} · {say('8 файлға дейін', 'До 8 файлов', 'Up to 8 files')}</p>
           <p className='text-sm text-muted-foreground'>{t('savedNote')}</p>
           <p className='text-sm'>{t('disclaimer')}</p>
-          <Link to='/terms' className='text-sm text-primary underline'>{translate('terms.link')}</Link>
+          <Link to='/terms#ai' target='_blank' rel='noopener noreferrer' className='text-sm text-primary underline'>{translate('terms.link')}</Link>
         </DialogContent>
       </Dialog>
     </div>

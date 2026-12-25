@@ -285,6 +285,12 @@ function RegistrationForm({ invitation }: { invitation: string | null }) {
                   </div>
                 </fieldset>
                 {error && <p role="alert"><CircleAlert />{error}</p>}
+                <div className="text-sm leading-relaxed text-muted-foreground">
+                  {text('При регистрации вы принимаете', 'Тіркелу арқылы', 'By registering you accept the')}{' '}
+                  <a href="/terms" target="_blank" rel="noopener noreferrer" className="font-semibold underline underline-offset-2">
+                    {text('Пользовательское соглашение', 'пайдаланушы келісімін', 'User Agreement')}
+                  </a>{text('.', ' қабылдайсыз.', '.')}
+                </div>
                 <button className="oz-join" type="submit" disabled={busy}>
                   {busy ? <Loader2 className="animate-spin" /> : <>{t('register.submit')}<ArrowRight /></>}
                 </button>

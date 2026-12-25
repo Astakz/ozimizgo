@@ -1,0 +1,438 @@
+.oz-terms {
+  --blue: #1a53c0;
+  --body: #35445b;
+  --wash: #edf4ff;
+  --paper: #fff;
+  min-height: 100vh;
+  background: hsl(var(--background));
+  color: hsl(var(--foreground));
+  overflow-wrap: anywhere;
+}
+.dark .oz-terms {
+  --blue: #92bbff;
+  --body: #c9d2e0;
+  --wash: #15223b;
+  --paper: #0e1118;
+}
+.oz-terms :focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 3px;
+}
+.ot-wrap {
+  width: min(1140px, 92%);
+  margin-inline: auto;
+}
+.oz-terms > header {
+  background: var(--paper);
+  border-bottom: 1px solid hsl(var(--border));
+}
+.ot-bar,
+.ot-brand,
+.ot-languages,
+.ot-version,
+.ot-actions,
+.ot-actions > *,
+.ot-top,
+.ot-layout aside > div,
+.ot-layout summary,
+.ot-email,
+.ot-layout footer a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.ot-bar {
+  justify-content: space-between;
+  min-height: 70px;
+}
+.ot-brand {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  gap: 6px;
+}
+.ot-brand svg {
+  margin-right: 10px;
+  color: hsl(var(--muted-foreground));
+}
+.ot-brand span span {
+  color: var(--blue);
+}
+.ot-languages {
+  gap: 2px;
+  border-radius: 12px;
+  background: hsl(var(--muted));
+  padding: 4px;
+}
+.ot-languages button {
+  min-width: 45px;
+  height: 34px;
+  font-size: 12px;
+  border-radius: 9px;
+  font-weight: 700;
+}
+.ot-languages button[aria-pressed='true'] {
+  color: var(--blue);
+  background: var(--paper);
+  box-shadow: 0 2px 4px #12214512;
+}
+.ot-intro {
+  position: relative;
+  margin-block: 32px 26px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 24px;
+  padding: clamp(22px, 4vw, 48px);
+  background: radial-gradient(ellipse at 100% 15%, var(--wash), transparent 74%), var(--paper);
+  isolation: isolate;
+  overflow: hidden;
+}
+.ot-intro::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  width: 34%;
+  aspect-ratio: 1;
+  bottom: -36%;
+  right: -4%;
+  transform: rotate(-12deg);
+  background: url(/ozimiz.svg) center/contain no-repeat;
+  opacity: 0.075;
+  pointer-events: none;
+}
+.ot-version,
+.ot-top {
+  font-size: 14px;
+  font-weight: 650;
+  color: var(--blue);
+}
+.ot-intro h1 {
+  font-size: clamp(26px, 4vw, 45px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.17;
+  margin-block: 15px 12px;
+  text-wrap: balance;
+}
+.ot-intro p {
+  max-width: 660px;
+  color: var(--body);
+  line-height: 1.65;
+}
+.ot-actions {
+  flex-wrap: wrap;
+  margin-top: 22px;
+}
+.ot-actions > * {
+  font-size: 14px;
+  font-weight: 700;
+  padding: 10px 16px;
+  min-height: 44px;
+  border-radius: 11px;
+  color: var(--blue);
+  border: 1px solid hsl(var(--border));
+  background: var(--paper);
+}
+.ot-actions button {
+  background: #225cd0;
+  color: #fff;
+  border-color: #225cd0;
+}
+.ot-actions button:hover {
+  background: #194bb0;
+}
+.ot-actions a:hover,
+.ot-layout nav a:hover {
+  background: var(--wash);
+}
+.ot-layout {
+  display: grid;
+  grid-template-columns: 302px minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+.ot-layout :is(aside, article, details) {
+  background: var(--paper);
+  border: 1px solid hsl(var(--border));
+  border-radius: 20px;
+}
+.ot-layout aside {
+  padding: 16px 12px;
+  position: sticky;
+  top: 18px;
+  max-height: calc(100dvh - 36px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.ot-layout aside > div,
+.ot-layout summary {
+  font-weight: 750;
+  padding: 6px 12px 14px;
+}
+.ot-layout nav a {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  border-radius: 9px;
+  color: var(--body);
+  padding: 10px 12px;
+  line-height: 1.5;
+  font-size: 14px;
+  font-weight: 500;
+}
+.ot-layout nav a span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: hsl(var(--muted-foreground));
+}
+.ot-layout nav a[aria-current],
+.ot-layout nav a[aria-current] span {
+  color: var(--blue);
+  background: var(--wash);
+  font-weight: 750;
+}
+.ot-layout details {
+  display: none;
+}
+.ot-layout article {
+  padding-inline: clamp(18px, 3vw, 40px);
+}
+.ot-layout section,
+.ot-layout footer {
+  padding-block: 32px;
+  scroll-margin-top: 10px;
+}
+.ot-layout section {
+  border-bottom: 1px solid hsl(var(--border));
+}
+.ot-layout h2 {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: clamp(19px, 2vw, 22px);
+  font-weight: 750;
+  letter-spacing: -0.025em;
+  line-height: 1.36;
+  text-wrap: pretty;
+}
+.ot-layout h2 span {
+  padding: 6px 8px;
+  font-size: 14px;
+  background: var(--wash);
+  color: var(--blue);
+  border-radius: 9px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.ot-layout section p {
+  margin-top: 15px;
+  line-height: 1.78;
+  color: var(--body);
+  text-wrap: pretty;
+}
+.ot-layout section p span {
+  margin-right: 10px;
+  font-size: 0.88em;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--blue);
+}
+.ot-email {
+  width: fit-content;
+  margin-top: 18px;
+  border-radius: 12px;
+  background: var(--wash);
+  padding: 14px 16px;
+  color: var(--blue);
+  font-weight: 700;
+}
+.ot-email svg,
+.ot-layout footer svg {
+  flex-shrink: 0;
+}
+.ot-layout footer a {
+  width: fit-content;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--blue);
+  font-weight: 600;
+}
+.ot-top {
+  margin-left: auto;
+  width: fit-content;
+  padding: 24px 0 42px;
+}
+.ot-top:hover,
+.ot-layout footer a:hover,
+.ot-email:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 920px) {
+  .ot-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+  .ot-layout aside {
+    display: none;
+  }
+  .ot-layout details {
+    display: block;
+    padding: 6px;
+    border-radius: 14px;
+  }
+  .ot-layout summary {
+    padding: 10px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 15px;
+  }
+  .ot-layout summary::-webkit-details-marker {
+    display: none;
+  }
+  .ot-layout summary svg:last-child {
+    margin-left: auto;
+  }
+  .ot-layout details[open] summary svg:last-child {
+    transform: rotate(180deg);
+  }
+  .ot-intro {
+    margin-block: 18px 14px;
+    border-radius: 18px;
+  }
+}
+@media (max-width: 560px) {
+  .ot-wrap {
+    width: calc(100% - 24px);
+  }
+  .ot-bar {
+    min-height: 60px;
+  }
+  .ot-brand {
+    font-size: 18px;
+  }
+  .ot-brand svg {
+    display: none;
+  }
+  .ot-brand img {
+    width: 24px;
+  }
+  .ot-languages button {
+    min-width: 40px;
+  }
+  .ot-intro {
+    padding: 20px 16px;
+  }
+  .ot-version {
+    font-size: 12px;
+    gap: 6px;
+  }
+  .ot-intro::after {
+    display: none;
+  }
+  .ot-actions > * {
+    font-size: 13px;
+    padding-inline: 10px;
+    gap: 6px;
+  }
+  .ot-layout section,
+  .ot-layout footer {
+    padding-block: 22px;
+  }
+  .ot-layout section p,
+  .ot-intro p {
+    font-size: 15px;
+    line-height: 1.68;
+  }
+  .ot-email {
+    font-size: 14px;
+    padding: 12px 9px;
+    gap: 6px;
+  }
+}
+@media print {
+  .oz-terms,
+  .dark .oz-terms {
+    --blue: #153b73;
+    --paper: white;
+    --body: black;
+    --wash: white;
+    background: white;
+    color: black;
+    font:
+      11pt/1.45 Arial,
+      sans-serif;
+  }
+  .ot-wrap {
+    width: 100%;
+  }
+  .ot-bar {
+    min-height: 0;
+  }
+  .ot-brand {
+    font-size: 14pt;
+  }
+  .ot-brand svg,
+  .ot-languages,
+  .ot-actions,
+  .ot-layout aside,
+  .ot-layout details,
+  .ot-top,
+  .ot-intro::after,
+  .ot-layout footer svg {
+    display: none;
+  }
+  .ot-intro,
+  .ot-layout article {
+    padding: 0;
+    background: white;
+    border: none;
+  }
+  .ot-intro {
+    margin: 12pt 0;
+  }
+  .ot-intro h1 {
+    font-size: 20pt;
+    margin: 6pt 0;
+  }
+  .ot-intro p {
+    max-width: none;
+  }
+  .ot-layout {
+    display: block;
+  }
+  .ot-layout section {
+    padding-block: 10pt;
+    border-color: #ddd;
+  }
+  .ot-layout h2 {
+    font-size: 13pt;
+    display: block;
+    break-after: avoid;
+  }
+  .ot-layout h2 span {
+    padding: 0;
+    margin-right: 8pt;
+  }
+  .ot-layout section p {
+    margin-top: 6pt;
+    line-height: 1.45;
+    orphans: 3;
+    widows: 3;
+  }
+  .ot-layout footer {
+    padding: 12pt 0 0;
+    break-inside: avoid;
+  }
+  .ot-layout footer a {
+    margin-top: 4pt;
+    font-size: 10pt;
+    text-decoration: underline;
+  }
+  .ot-layout section#contact {
+    break-inside: avoid;
+  }
+  .ot-email {
+    margin: 8pt 0;
+    padding: 0;
+  }
+}

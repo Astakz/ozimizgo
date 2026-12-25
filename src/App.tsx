@@ -16,7 +16,6 @@ import Login from "./pages/Login";
 import Admin from "./pages/Admin";
 import History from "./pages/History";
 import Profile from "./pages/Profile";
-import Terms from "./pages/Terms";
 import AILawyer from "./pages/AILawyer";
 import SignBuilder from "./pages/SignBuilder";
 import SignRequests from "./pages/SignRequests";
@@ -31,10 +30,15 @@ const CreditRequest = lazy(() => import('./pages/CreditRequest'));
 const Debtors = lazy(() => import('./pages/Debtors'));
 const queryClient = new QueryClient();
 
+const Terms = lazy(() => import('./pages/Terms'));
 const ResetPassword = lazy(() => import('./pages/ResetPassword'));
 
 function SessionBoundary({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  // The public agreement must also be available to guests and users with restricted access.
+  if (pathname === '/terms' || pathname === '/terms/') {
+    return <Suspense fallback={<div className="p-10 text-center" role="status">OzimizGO…</div>}><Terms /></Suspense>;
+  }
   if (pathname === recoveryPath) {
     return <Suspense fallback={<div className="p-10 text-center" role="status">OzimizGO…</div>}><ResetPassword /></Suspense>;
   }
@@ -84,7 +88,6 @@ const App = () => (
             <Route path="/sign-requests" element={<ProtectedRoute><SignRequests /></ProtectedRoute>} />
             <Route path="/sign/:token" element={<SignPage />} />
             <Route path="/admin" element={<AdminRoute><Admin /></AdminRoute>} />
-            <Route path="/terms" element={<Terms />} />
             <Route path="*" element={<NotFound />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
