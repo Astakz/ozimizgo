@@ -8,7 +8,14 @@ const origins = new Set([
   'https://id-preview--aedc5aa0-1819-4dfd-b1a3-6bd39a2fd438.lovable.app',
 ]);
 const projectUrl = 'https://wlxwsmlrfikvebfwrcsg.supabase.co';
-const counts = await requestStats().catch(() => undefined);
+let statsStatus = 'unavailable';
+const counts = await requestStats().then(data => {
+  statsStatus = 'ready';
+  return data;
+}).catch(error => {
+  statsStatus = error.name === 'TimeoutError' ? 'timeout' : error.status ? 'http-' + error.status : 'unavailable';
+  return undefined;
+});
 const handler = registryHandler({ projectUrl, initialCounts: counts });
 
 const server = createServer(
@@ -23,7 +30,7 @@ const server = createServer(
       res.end(JSON.stringify(value));
     };
     if (req.url === '/health' && (req.method === 'GET' || req.method === 'HEAD')) {
-      return answer(200, { ok: true, version: 'sr14-1', statisticsAtStartup: counts?.asOf ?? null });
+      return answer(200, { ok: true, version: 'sr14-2', statsStatus, statisticsAtStartup: counts?.asOf ?? null });
     }
     if (req.url !== '/api/debtor-registry') return answer(404, { error: 'route' });
     const origin = req.headers.origin;
