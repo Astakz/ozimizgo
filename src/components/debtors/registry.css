@@ -240,3 +240,7 @@
 }
 .tk .statTime time{display:inline-block;margin-inline-start:.32em}
 @media(max-width:388px){.tk:lang(ru) .kind svg{display:none}}
+.tk .identifier{cursor:text}
+.tk .identifier input{caret-color:var(--ink);color:var(--ink);-webkit-text-fill-color:currentColor;min-width:0}
+.tk .tk-fallback .tools{gap:2px 18px;margin-top:6px}
+@media(min-width:761px) and (max-width:920px){.tk .identifier{padding-inline:9px;gap:5px}.tk .identifier input{letter-spacing:0}}

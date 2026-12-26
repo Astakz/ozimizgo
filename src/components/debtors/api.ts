@@ -1,4 +1,7 @@
 import { z } from 'zod';
+import { consume } from '@/components/admin/control';
+import { requestLookup } from '../../../supabase/functions/debtor-registry/tekser';
+import { validSearch } from '../../../supabase/functions/debtor-registry/contract';
 import { supabase } from '@/integrations/supabase/client';
 import type { Availability, Report, Search } from '../../../supabase/functions/debtor-registry/contract';
 
@@ -53,6 +56,7 @@ async function request(
     });
     if (response.status === 401 || response.status === 403) throw Error('access');
     if (response.status === 429) throw Error('exhausted');
+    if (response.status === 404) throw Error('missing');
     if (response.status === 504) throw Error('timeout');
     if (!response.ok) throw Error('unavailable');
     return await response.json();
@@ -65,9 +69,14 @@ async function request(
   }
 }
 export async function available(signal: AbortSignal) {
-  const data = await request({ action: 'availability' }, signal);
-  const mode = z.object({ ready: z.boolean(), sr14: z.boolean().optional() }).parse(data);
-  return mode.sr14 ? 'sr14' : mode.ready ? 'legacy' : 'portal';
+  try {
+    const data = await request({ action: 'availability' }, signal);
+    const mode = z.object({ ready: z.boolean(), sr14: z.boolean().optional() }).parse(data);
+    return mode.sr14 ? 'sr14' : mode.ready ? 'legacy' : 'browser';
+  } catch (e) {
+    if (e instanceof Error && e.message === 'missing') return 'browser';
+    throw e;
+  }
 }
 export async function lookup(body: Search, signal: AbortSignal): Promise<Report> {
   const data = await request(body, signal);
@@ -118,4 +127,22 @@ export async function statistics(signal: AbortSignal): Promise<Stats & { source:
   return summary.parse(await request({ action: 'statistics' }, signal)) as Stats & {
     source: 'live' | 'snapshot';
   };
+}
+
+// Used only when the hosted function is missing/unconfigured, after explicit confirmation.
+// The same server-side account and quota check as the official portal is mandatory.
+// No OzimizGO credentials, referrer, redirects or identifier in the URL.
+export async function browserLookup(body: Search, signal: AbortSignal): Promise<Lookup> {
+  if (!validSearch(body)) throw Error('invalid');
+  signal.throwIfAborted();
+  await consume('debtors');
+  signal.throwIfAborted();
+  return requestLookup(body.id, (url, opts) =>
+    fetch(url, {
+      ...opts,
+      mode: 'cors',
+      credentials: 'omit',
+      referrerPolicy: 'no-referrer',
+      redirect: 'error',
+    }), signal);
 }

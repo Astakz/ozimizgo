@@ -69,7 +69,7 @@ export const copy = {
     aboutText:
       'OzimizGO помогает проверить сведения в Едином реестре должников Казахстана. Поиск выполняется через услугу eGov, а сводные показатели поступают из АИС ОИП Министерства юстиции.',
     privacyText:
-      'При нажатии «Проверить» сервер OzimizGO передаёт введённый номер в eGov. Сервис не ведёт историю проверок и не записывает номер или результат в базу данных.',
+      'При нажатии «Проверить» номер передаётся в eGov через сервер OzimizGO или, с вашего подтверждения, напрямую из браузера. Сервис не ведёт историю проверок и не записывает номер или результат в базу данных.',
     privacyMore:
       'Используйте свои данные или те, на проверку которых у вас есть разрешение. При открытии формы АИС ОИП вы вводите номер на самом портале.',
     infoText:
@@ -200,7 +200,7 @@ export const copy = {
     aboutText:
       'OzimizGO Қазақстанның Борышкерлердің бірыңғай тізіліміндегі мәліметтерді тексеруге көмектеседі. Іздеу eGov арқылы орындалады. Жалпы статистика Әділет министрлігінің АІЖО ААЖ жүйесінен алынады.',
     privacyText:
-      '«Тексеру» түймесін басқанда OzimizGO сервері енгізілген нөмірді eGov жүйесіне жібереді. Сервис тексеру тарихын жүргізбейді, нөмір мен нәтижені дерекқорға жазбайды. ',
+      '«Тексеру» түймесін басқанда нөмір eGov жүйесіне OzimizGO сервері арқылы немесе растауыңызбен браузерден тікелей жіберіледі. Сервис тексеру тарихын жүргізбейді, нөмір мен нәтижені дерекқорға жазбайды. ',
     privacyMore:
       'Өзіңіздің немесе тексеруге рұқсатыңыз бар деректерді ғана пайдаланыңыз. АІЖО ААЖ нысанын ашқанда нөмірді порталдың өзіне енгізесіз.',
     infoText:
@@ -309,7 +309,7 @@ export const copy = {
     aboutText:
       'OzimizGO checks Kazakhstan’s debtors’ register through eGov. National figures come from the Ministry of Justice’s AIS OIP system.',
     privacyText:
-      'When you confirm a search, OzimizGO forwards the number to eGov. The number and the results are not saved in the database or your search history.',
+      'When you confirm a search, the number goes to eGov via OzimizGO or, with your confirmation, directly from your browser. The number and the results are not saved in the database or your search history.',
     privacyMore:
       'Use your own details or data you have permission to check. In the official AIS OIP form you enter the number directly on the portal.',
     infoText: 'For confirmation, contact AIS OIP or the enforcement officer.',

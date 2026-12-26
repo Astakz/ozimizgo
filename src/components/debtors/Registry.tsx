@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Building2,
+  Copy,
   IdCard,
   Landmark,
   LoaderCircle,
@@ -15,12 +16,13 @@ import { useCopy } from '@/components/admin/control';
 import { useServiceError } from '@/components/admin/useServiceAction';
 import { type Report, validSearch } from '../../../supabase/functions/debtor-registry/contract';
 import { copy } from './copy';
-import { available, check, lookup } from './api';
+import { available, browserLookup, check, lookup } from './api';
+import { parseIdentifier } from './identifier';
 import { type CheckState, InfoDialog, type ModalName, Result, Statistics } from './Details';
 import { Results } from './Results';
 import './registry.css';
 
-type Mode = 'loading' | 'sr14' | 'legacy' | 'portal' | 'blocked';
+type Mode = 'sr14' | 'legacy' | 'browser' | 'blocked' | 'exhausted';
 export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
   const { i18n } = useTranslation();
   const lang = i18n.language.startsWith('kk') ? 'kk' : i18n.language.startsWith('en') ? 'en' : 'ru';
@@ -31,7 +33,8 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
     [modal, setModal] = useState<ModalName>(null);
   const [state, setState] = useState<CheckState>(null), [legacy, setLegacy] = useState<Report | null>(null);
   const [error, setError] = useState<'invalid' | 'length' | 'repeated' | 'expired' | 'consent' | null>(null);
-  const [mode, setMode] = useState<Mode>('loading'), [refresh, setRefresh] = useState(0);
+  const [mode, setMode] = useState<Mode>('sr14');
+  const [copyStatus, setCopyStatus] = useState<'copied' | 'manual' | null>(null);
   const ac = useRef<AbortController | null>(null),
     input = useRef<HTMLInputElement>(null),
     opening = useRef(false);
@@ -52,21 +55,41 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
       'Confirm your permission to check.',
     )
     : '';
-  const portalOnly = mode === 'portal' || mode === 'blocked';
+  const restricted = mode === 'blocked' || mode === 'exhausted';
+  const canCopy = value.length === 12 && !finished && !pending && !restricted;
+  // Readiness is advisory. It must never lock the field or start a lookup.
+  const probe = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
+    probe.current = controller;
     available(controller.signal).then((v) => {
-      if (!controller.signal.aborted) setMode(v);
-    })
-      .catch((e) => {
-        if (!controller.signal.aborted) setMode(e?.message === 'access' ? 'blocked' : 'portal');
-      });
+      if (controller.signal.aborted) return;
+      if (v === 'browser') setConfirmed(false);
+      setMode(v);
+    }).catch((e) => {
+      if (controller.signal.aborted) return;
+      if (e?.message === 'access') setMode('blocked');
+      if (e?.message === 'exhausted') setMode('exhausted');
+      // A temporary status failure does not imply that the search itself is down.
+    });
     return () => controller.abort();
-  }, [refresh]);
+  }, []);
+  async function copyNumber() {
+    if (!canCopy) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      if (input.current?.value === value) setCopyStatus('copied');
+    } catch {
+      if (input.current?.value !== value) return;
+      input.current.select();
+      setCopyStatus('manual');
+    }
+  }
   function cancel() {
     ac.current?.abort();
     ac.current = null;
     setState(null);
+    setCopyStatus(null);
     setLegacy(null);
     setError(null);
   }
@@ -105,16 +128,16 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
   function edit(raw: string) {
     cancel();
     setConfirmed(false);
-    const clean = raw.replace(/[\s\-–—]/g, '');
-    if (!/^\d{0,12}$/.test(clean)) {
-      setValue('');
+    const clean = parseIdentifier(raw);
+    if (clean === null) {
+      // Preserve the previous digits on a typo or overlong paste. Never search a truncated number.
       setError('invalid');
       return;
     }
     setValue(clean);
   }
   async function showPortal() {
-    if (opening.current || mode === 'blocked') return;
+    if (opening.current || restricted) return;
     if (ac.current) cancel();
     setModal(null);
     opening.current = true;
@@ -126,26 +149,45 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
   }
   async function submit(e?: FormEvent) {
     e?.preventDefault();
-    if (ac.current || opening.current || mode === 'loading' || portalOnly || finished) return;
+    if (ac.current || opening.current || finished) return;
+    if (error === 'invalid') {
+      input.current?.focus();
+      return;
+    }
     const body = { action: 'search', kind: kind === 'iin' ? 'person' : 'company', id: value, confirmed };
     if (!validSearch(body)) {
       setError(value.length !== 12 ? 'length' : /^(\d)\1{11}$/.test(value) ? 'repeated' : 'consent');
       if (value.length !== 12) input.current?.focus();
       return;
     }
+    probe.current?.abort();
     const req = new AbortController();
     ac.current = req;
     input.current?.blur();
     setError(null);
     setState({ state: 'pending' });
     try {
-      if (mode === 'legacy') {
+      let route = mode;
+      if (restricted) {
+        route = await available(req.signal);
+        if (req.signal.aborted) return;
+        setMode(route);
+        if (route === 'browser') {
+          // Changing transport requires a fresh acknowledgement before sending the number.
+          setConfirmed(false);
+          setState(null);
+          return;
+        }
+      }
+      if (route === 'legacy') {
         const data = await lookup(body, req.signal);
         if (req.signal.aborted) return;
         setLegacy(data);
         setState(null);
       } else {
-        const data = await check(body, req.signal);
+        const data = route === 'browser'
+          ? await browserLookup(body, req.signal)
+          : await check(body, req.signal);
         if (req.signal.aborted) return;
         setState(data);
       }
@@ -156,8 +198,14 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
       const reason = e instanceof Error ? e.message : '';
       if (reason === 'access' || reason === 'exhausted') {
         reportError(reason);
-        setMode('blocked');
-        clear();
+        setMode(reason === 'exhausted' ? 'exhausted' : 'blocked');
+        setState(null);
+        setConfirmed(false);
+      } else if (reason === 'missing') {
+        // No identifier is replayed. The user must confirm and submit the alternative themselves.
+        setMode('browser');
+        setConfirmed(false);
+        setState(null);
       } else setState({ state: 'service' });
     } finally {
       if (ac.current === req) ac.current = null;
@@ -221,7 +269,12 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
               ))}
             </div>
             <div className='entry'>
-              <div className={'identifier' + (message && error !== 'expired' ? ' inputError' : '')}>
+              <div
+                className={'identifier' + (message && error !== 'expired' ? ' inputError' : '')}
+                onClick={(e) => {
+                  if (!(e.target as Element).closest('button')) input.current?.focus();
+                }}
+              >
                 <IdCard size={22} strokeWidth={1.8} />
                 <input
                   id='identifier'
@@ -232,16 +285,18 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
                   autoComplete='off'
                   autoCorrect='off'
                   spellCheck='false'
-                  readOnly={pending || finished}
-                  disabled={portalOnly}
+                  pattern='[0-9]{12}'
+                  onFocus={() => {
+                    if (finished) clear();
+                  }}
                   aria-label={t.placeholder[kind]}
                   aria-invalid={!!error && error !== 'expired'}
                   aria-describedby={message ? 'formMsg' : 'privacy'}
-                  value={finished ? '•••• •••• ' + value : value}
-                  placeholder={t.placeholder[kind]}
+                  value={finished ? '' : value}
+                  placeholder={finished ? '•••• •••• ' + value : t.placeholder[kind]}
                   onChange={(e) => edit(e.target.value)}
                 />
-                {value
+                {value && (value.length === 12 || finished || pending || !!error)
                   ? (
                     <button
                       type='button'
@@ -252,38 +307,21 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
                       <X size={17} />
                     </button>
                   )
-                  : <span className='length' aria-hidden='true'>0/12</span>}
-                {value && !finished && value.length < 12 && (
-                  <span className='length' aria-hidden='true'>{value.length}/12</span>
-                )}
+                  : <span className='length' aria-hidden='true'>{value.length}/12</span>}
               </div>
-              {portalOnly
-                ? (
-                  <button
-                    type='button'
-                    className='primary'
-                    disabled={mode === 'blocked'}
-                    onClick={showPortal}
-                  >
-                    <Landmark size={19} />
-                    {t.service}
-                  </button>
-                )
-                : (
-                  <button
-                    type={finished ? 'button' : 'submit'}
-                    onClick={finished ? reset : undefined}
-                    className='primary'
-                    disabled={pending || mode === 'loading'}
-                  >
-                    {pending || mode === 'loading'
-                      ? <LoaderCircle size={21} className='spin' />
-                      : <Search size={21} strokeWidth={2.3} />}
-                    {pending ? t.checking : finished ? t.newCheck : t.find}
-                  </button>
-                )}
+              <button
+                type={finished ? 'button' : 'submit'}
+                onClick={finished ? reset : undefined}
+                className='primary'
+                disabled={pending}
+              >
+                {pending
+                  ? <LoaderCircle size={21} className='spin' />
+                  : <Search size={21} strokeWidth={2.3} />}
+                {pending ? t.checking : finished ? t.newCheck : t.find}
+              </button>
             </div>
-            {value.length === 12 && !finished && !portalOnly && (
+            {value.length === 12 && !finished && (
               <label className='tk-consent'>
                 <input
                   type='checkbox'
@@ -294,11 +332,17 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
                     setError(null);
                   }}
                 />
-                {tr(
-                  'Өз деректерімді тексеремін немесе нөмірді eGov арқылы тексеруге рұқсатым бар.',
-                  'Проверяю свои данные или имею право проверить этот номер через eGov.',
-                  'I am checking my own data or have permission to check this number via eGov.',
-                )}
+                {mode === 'browser'
+                  ? tr(
+                    'Осы нөмірді тексеруге құқығым бар. Браузер оны тікелей eGov-қа жібереді.',
+                    'Имею право на проверку. Браузер отправит номер напрямую в eGov.',
+                    'I have permission to check this number. My browser will send it directly to eGov.',
+                  )
+                  : tr(
+                    'Өз деректерімді тексеремін немесе нөмірді eGov арқылы тексеруге рұқсатым бар.',
+                    'Проверяю свои данные или имею право проверить этот номер через eGov.',
+                    'I am checking my own data or have permission to check this number via eGov.',
+                  )}
               </label>
             )}
             {message && (
@@ -306,36 +350,58 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
                 {message}
               </p>
             )}
-            {portalOnly && (
-              <div className='tk-fallback' role='status'>
+            {restricted && (
+              <p className='tk-fallback' role='alert'>
+                {mode === 'exhausted'
+                  ? tr('Бүгінгі лимит аяқталды.', 'Дневной лимит исчерпан.', 'Daily quota reached.')
+                  : tr(
+                    'Қызметке қолжетімділік шектелген.',
+                    'Доступ к сервису ограничен.',
+                    'Access to this service is restricted.',
+                  )}
+              </p>
+            )}
+            {!pending && !finished && !restricted && (mode === 'browser' || state?.state === 'service') && (
+              <div className='tk-fallback'>
                 <p>
-                  {mode === 'blocked'
+                  {state?.state === 'service'
                     ? tr(
-                      'Қолжетімділік шектелген немесе бүгінгі лимит аяқталды.',
-                      'Доступ ограничен или дневной лимит исчерпан.',
-                      'Access is restricted or your daily limit has been reached.',
+                      'Нөмірді көшіріп, ресми нысанға қойыңыз.',
+                      'Скопируйте номер и вставьте в официальную форму.',
+                      'Copy the number and paste it into the official form.',
                     )
                     : tr(
-                      'Тікелей іздеу қолжетімсіз. Нөмірді АІЖО ААЖ порталында енгізіңіз.',
-                      'Прямой поиск недоступен. Введите номер на портале АИС ОИП.',
-                      'Direct search is unavailable. Enter your number on the AIS OIP portal.',
+                      'Сервер арқылы іздеу қолжетімсіз. Браузер арқылы тексеріңіз немесе ресми тізілімді ашыңыз.',
+                      'Поиск через сервер недоступен. Проверьте через браузер или откройте официальный реестр.',
+                      'Server lookup is unavailable. Try a browser check or open the official register.',
                     )}
                 </p>
-                <button
-                  type='button'
-                  className='textBtn'
-                  onClick={() => {
-                    setMode('loading');
-                    setRefresh((v) => v + 1);
-                  }}
-                >
-                  {t.retry}
-                </button>
+                <div className='tools'>
+                  {canCopy && (
+                    <button type='button' className='textBtn' onClick={copyNumber}>
+                      <Copy size={16} />
+                      {tr('Нөмірді көшіру', 'Скопировать номер', 'Copy number')}
+                    </button>
+                  )}
+                  <button type='button' className='textBtn' onClick={showPortal}>
+                    <Landmark size={17} />
+                    {t.openGov}
+                  </button>
+                </div>
+                {canCopy && copyStatus && (
+                  <span role='status'>
+                    {copyStatus === 'copied' ? tr('Көшірілді', 'Скопировано', 'Copied') : tr(
+                      'Белгіленген нөмірді қолмен көшіріңіз.',
+                      'Скопируйте выделенный номер вручную.',
+                      'Copy the selected number manually.',
+                    )}
+                  </span>
+                )}
               </div>
             )}
             <button id='privacy' type='button' className='privacy' onClick={() => setModal('privacy')}>
               <LockKeyhole size={15} />
-              {portalOnly ? t.privacy : t.consent}
+              {t.consent}
             </button>
           </form>
         </section>
@@ -349,7 +415,7 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
         <section id='questions' className='questions'>
           <div className='faqTitle'>
             <h2>{t.faqTitle}</h2>
-            {mode !== 'blocked' && (
+            {!restricted && (
               <button className='textBtn' onClick={showPortal}>
                 <Landmark size={18} />
                 {t.help}
@@ -371,7 +437,7 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
                 </h3>
                 <div id={'answer-' + i} hidden={expanded !== i}>
                   <p>{a}</p>
-                  {i === 4 && mode !== 'blocked' && (
+                  {i === 4 && !restricted && (
                     <button className='textBtn' onClick={showPortal}>{t.openGov}</button>
                   )}
                 </div>
