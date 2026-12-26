@@ -2,4 +2,3 @@
 !server.mjs
 !engine/
 !engine/*.ts
-!verify-once.mjs
