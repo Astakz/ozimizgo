@@ -163,10 +163,11 @@ export function Result(
   const [saving, setSaving] = useState(false), [pdfError, setPdfError] = useState(false);
   const currentReport = useRef(0);
   useEffect(() => {
+    const generation = currentReport.current;
     setPdfError(false);
     setSaving(false);
     return () => {
-      currentReport.current++;
+      currentReport.current = generation + 1;
     };
   }, [state]);
   const [slow, setSlow] = useState(false);
@@ -245,7 +246,7 @@ export function Result(
         </div>
         <div className='resultText'>
           <p className='smallText'>
-            {t[kind]} •••• {value.slice(-4)} ·   eGov{' '}
+            {t[kind]} •••• {value.slice(-4)} · eGov{' '}
             {result && ' · ' + displayDate(result.asOf, lang, true) + ' (UTC+5)'}
           </p>
           <h2 id='registry-title' aria-live='polite'>{title}</h2>

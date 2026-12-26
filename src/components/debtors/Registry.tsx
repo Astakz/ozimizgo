@@ -1,4 +1,4 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Building2,
@@ -67,18 +67,18 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
       setCopyStatus('manual');
     }
   }
-  function cancel() {
+  const cancel = useCallback(() => {
     ac.current?.abort();
     ac.current = null;
     setState(null);
     setCopyStatus(null);
     setError(null);
-  }
-  function clear() {
+  }, []);
+  const clear = useCallback(() => {
     cancel();
     setConfirmed(false);
     setValue('');
-  }
+  }, [cancel]);
   function reset() {
     clear();
     requestAnimationFrame(() => input.current?.focus());
@@ -93,7 +93,7 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
       window.removeEventListener('pagehide', hide);
       ac.current?.abort();
     };
-  }, []);
+  }, [clear]);
   useEffect(() => {
     if (!state || state.state === 'pending') return;
     const el = document.getElementById('registry-result');
@@ -104,7 +104,7 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
       setError('expired');
     }, 300000);
     return () => window.clearTimeout(timer);
-  }, [state]);
+  }, [state, clear]);
   function edit(raw: string) {
     cancel();
     setConfirmed(false);
