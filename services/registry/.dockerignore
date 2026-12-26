@@ -1,6 +1,4 @@
 *
-!package.json
-!package-lock.json
 !server.mjs
-!portal.mjs
-!results.mjs
+!engine/
+!engine/*.ts

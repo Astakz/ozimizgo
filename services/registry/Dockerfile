@@ -1,9 +1,8 @@
-FROM mcr.microsoft.com/playwright:v1.66.0-noble
+FROM node:24-alpine
 WORKDIR /app
-COPY package.json package-lock.json ./
-RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-COPY server.mjs portal.mjs results.mjs ./
-USER pwuser
+COPY server.mjs services/registry/server.mjs
+COPY engine/*.ts supabase/functions/debtor-registry/
 ENV NODE_ENV=production PORT=8080
 EXPOSE 8080
-CMD ["node", "server.mjs"]
+USER node
+CMD ["node","services/registry/server.mjs"]

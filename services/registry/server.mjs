@@ -1,128 +1,69 @@
+// Node 24, no dependencies. No request logging or body persistence.
 import { createServer } from 'node:http';
-import { timingSafeEqual } from 'node:crypto';
-import { pathToFileURL } from 'node:url';
-import { chromium } from 'playwright-core';
-import { searchPortal } from './portal.mjs';
+import { registryHandler } from '../../supabase/functions/debtor-registry/handler.ts';
+import { requestStats } from '../../supabase/functions/debtor-registry/tekser.ts';
 
-export function makeService({ key, launch, lookup = searchPortal }) {
-  if (!key || key.trim().length < 32) throw Error('Configure REGISTRY_WORKER_KEY');
-  const credential = Buffer.from('Bearer ' + key);
-  const users = new Map();
-  let running = false;
-  const server = createServer(async (req, res) => {
-    function send(body, code = 200) {
-      if (res.destroyed || res.writableEnded) return;
-      const json = JSON.stringify(body);
-      res.writeHead(code, {
-        'Content-Type': 'application/json',
-        'Cache-Control': 'private, no-store',
-        'X-Content-Type-Options': 'nosniff',
-      });
-      res.end(Buffer.byteLength(json) <= 512000 ? json : '{"status":"unavailable"}');
+const origins = new Set([
+  'https://ozimizgo.lovable.app',
+  'https://id-preview--aedc5aa0-1819-4dfd-b1a3-6bd39a2fd438.lovable.app',
+]);
+const projectUrl = 'https://wlxwsmlrfikvebfwrcsg.supabase.co';
+const counts = await requestStats().catch(() => undefined);
+const handler = registryHandler({ projectUrl, initialCounts: counts });
+
+const server = createServer(
+  { maxHeaderSize: 16384, requestTimeout: 15000, headersTimeout: 10000 },
+  async (req, res) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Vary', 'Origin');
+    const answer = (code, value) => {
+      res.statusCode = code;
+      res.end(JSON.stringify(value));
+    };
+    if (req.url === '/health' && (req.method === 'GET' || req.method === 'HEAD')) {
+      return answer(200, { ok: true, version: 'sr14-1', statisticsAtStartup: counts?.asOf ?? null });
     }
-    if (req.method === 'GET' && req.url === '/health') return send({ ok: true });
-    const auth = Buffer.from(req.headers.authorization || '');
-    if (
-      req.method !== 'POST' ||
-      req.url !== '/lookup' ||
-      auth.length !== credential.length ||
-      !timingSafeEqual(auth, credential)
-    )
-      return send({ status: 'denied' }, 403);
-    if (req.headers['content-type'] !== 'application/json') return send({ status: 'invalid' }, 400);
-    let input;
-    try {
-      let bytes = '';
-      for await (const chunk of req) {
-        bytes += chunk;
-        if (bytes.length > 512) return send({ status: 'invalid' }, 413);
-      }
-      input = JSON.parse(bytes);
-    } catch {
-      return send({ status: 'invalid' }, 400);
-    }
-    if (!input || typeof input.actor !== 'string' || !/^[a-f0-9]{64}$/.test(input.actor))
-      return send({ status: 'invalid' }, 400);
-    const now = Date.now();
-    for (const [k, window] of users) if (window.until <= now) users.delete(k);
-    const usage = users.get(input.actor) || { count: 0, until: now + 60000 };
-    // No background queue of identifiers. A busy instance returns immediately.
-    if (running || usage.count >= 3) return send({ status: 'busy' });
-    if (input.action === 'ready') return send({ status: 'ready' });
-    if (
-      typeof input.iin !== 'string' ||
-      !/^\d{12}$/.test(input.iin) ||
-      !['ru', 'kk'].includes(input.language)
-    )
-      return send({ status: 'invalid' }, 400);
-    running = true;
-    users.set(input.actor, { count: usage.count + 1, until: usage.until });
+    if (req.url !== '/api/debtor-registry') return answer(404, { error: 'route' });
+    const origin = req.headers.origin;
+    if (origin && !origins.has(origin)) return answer(403, { error: 'origin' });
+    if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
+    if (!['OPTIONS', 'POST'].includes(req.method)) return answer(405, { error: 'method' });
+    if (Number(req.headers['content-length']) > 512) return answer(413, { error: 'size' });
     const controller = new AbortController();
-    const cancel = () => controller.abort();
-    res.once('close', cancel);
-    const timeout = setTimeout(cancel, 46000);
-    let browser;
+    res.on('close', () => controller.abort());
     try {
-      browser = await launch();
-      controller.signal.throwIfAborted();
-      const result = await lookup(browser, { iin: input.iin, language: input.language }, controller.signal);
-      controller.signal.throwIfAborted();
-      send(result);
+      const headers = new Headers();
+      for (const name of ['authorization', 'content-type', 'apikey']) {
+        const value = req.headers[name];
+        if (value) headers.set(name, value);
+      }
+      const chunks = [];
+      let size = 0;
+      if (req.method === 'POST') {
+        for await (const part of req) {
+          size += part.length;
+          if (size > 512) return answer(413, { error: 'size' });
+          chunks.push(part);
+        }
+      }
+      const input = new Request('https://ozimizgo.lovable.app/api/debtor-registry', {
+        method: req.method,
+        headers,
+        signal: controller.signal,
+        body: chunks.length ? Buffer.concat(chunks) : undefined,
+      });
+      const result = await handler(input);
+      for (const [name, value] of result.headers) {
+        if (name !== 'access-control-allow-origin') res.setHeader(name, value);
+      }
+      res.statusCode = result.status;
+      res.end(new Uint8Array(await result.arrayBuffer()));
     } catch {
-      // Browser exceptions can include input values. Never return or log them.
-      send({ status: 'unavailable' });
-    } finally {
-      clearTimeout(timeout);
-      res.removeListener('close', cancel);
-      await browser?.close().catch(() => {});
-      running = false;
+      if (!res.headersSent) answer(503, { error: 'unavailable' });
+      else res.end();
     }
-  });
-  server.requestTimeout = 10000;
-  return server;
-}
-
-// This mode has no lookup endpoint. Run the check once per instance,
-// never on health requests, and report only a fixed status code.
-export function checkService(launch) {
-  let status = 'starting';
-  const server = createServer((req, res) => {
-    const ok = req.method === 'GET' && req.url === '/health';
-    res.writeHead(ok ? 200 : 404, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-    res.end(JSON.stringify(ok ? { mode: 'check', status } : { status: 'disabled' }));
-  });
-  server.once('listening', async () => {
-    let browser;
-    try {
-      browser = await launch();
-      const result = await searchPortal(browser, { language: 'kk' }, AbortSignal.timeout(35000));
-      status = result.status;
-    } catch (error) {
-      // Never log any browser messages or response content.
-      status = browser
-        ? 'form_unavailable'
-        : /sandbox|namespace|operation not permitted/i.test(error.message)
-          ? 'sandbox_unavailable'
-          : 'browser_unavailable';
-    } finally {
-      await browser?.close().catch(() => {});
-      console.info('Registry deployment check:', status);
-    }
-  });
-  return server;
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const launch = () =>
-    chromium.launch({
-      chromiumSandbox: true,
-      headless: true,
-      timeout: 12000,
-      env: { HOME: process.env.HOME, PATH: process.env.PATH, LANG: process.env.LANG },
-    });
-  const service =
-    process.env.REGISTRY_MODE === 'check'
-      ? checkService(launch)
-      : makeService({ key: process.env.REGISTRY_WORKER_KEY, launch });
-  service.listen(Number(process.env.PORT || 8080), '0.0.0.0');
-}
+  },
+);
+server.listen(Number(process.env.PORT || 8080), '0.0.0.0');
