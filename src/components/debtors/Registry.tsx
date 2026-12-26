@@ -14,15 +14,14 @@ import {
 } from 'lucide-react';
 import { useCopy } from '@/components/admin/control';
 import { useServiceError } from '@/components/admin/useServiceAction';
-import { type Report, validSearch } from '../../../supabase/functions/debtor-registry/contract';
+import { validSearch } from '../../../supabase/functions/debtor-registry/contract';
 import { copy } from './copy';
-import { available, browserLookup, check, lookup } from './api';
+import { check } from './api';
 import { parseIdentifier } from './identifier';
 import { type CheckState, InfoDialog, type ModalName, Result, Statistics } from './Details';
-import { Results } from './Results';
 import './registry.css';
 
-type Mode = 'sr14' | 'legacy' | 'browser' | 'blocked' | 'exhausted';
+type Mode = 'sr14' | 'blocked' | 'exhausted';
 export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
   const { i18n } = useTranslation();
   const lang = i18n.language.startsWith('kk') ? 'kk' : i18n.language.startsWith('en') ? 'en' : 'ru';
@@ -31,7 +30,7 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
   const [value, setValue] = useState(''), [confirmed, setConfirmed] = useState(false);
   const [expanded, setExpanded] = useState<number | null>(null),
     [modal, setModal] = useState<ModalName>(null);
-  const [state, setState] = useState<CheckState>(null), [legacy, setLegacy] = useState<Report | null>(null);
+  const [state, setState] = useState<CheckState>(null);
   const [error, setError] = useState<'invalid' | 'length' | 'repeated' | 'expired' | 'consent' | null>(null);
   const [mode, setMode] = useState<Mode>('sr14');
   const [copyStatus, setCopyStatus] = useState<'copied' | 'manual' | null>(null);
@@ -39,7 +38,7 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
     input = useRef<HTMLInputElement>(null),
     opening = useRef(false);
   const pending = state?.state === 'pending',
-    finished = !!legacy || state?.state === 'records' || state?.state === 'empty';
+    finished = state?.state === 'records' || state?.state === 'empty';
   const message = error === 'length'
     ? t.validation[kind]
     : error === 'invalid'
@@ -57,23 +56,6 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
     : '';
   const restricted = mode === 'blocked' || mode === 'exhausted';
   const canCopy = value.length === 12 && !finished && !pending && !restricted;
-  // Readiness is advisory. It must never lock the field or start a lookup.
-  const probe = useRef<AbortController | null>(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    probe.current = controller;
-    available(controller.signal).then((v) => {
-      if (controller.signal.aborted) return;
-      if (v === 'browser') setConfirmed(false);
-      setMode(v);
-    }).catch((e) => {
-      if (controller.signal.aborted) return;
-      if (e?.message === 'access') setMode('blocked');
-      if (e?.message === 'exhausted') setMode('exhausted');
-      // A temporary status failure does not imply that the search itself is down.
-    });
-    return () => controller.abort();
-  }, []);
   async function copyNumber() {
     if (!canCopy) return;
     try {
@@ -90,7 +72,6 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
     ac.current = null;
     setState(null);
     setCopyStatus(null);
-    setLegacy(null);
     setError(null);
   }
   function clear() {
@@ -114,9 +95,8 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
     };
   }, []);
   useEffect(() => {
-    if (!state && !legacy || state?.state === 'pending') return;
-    const el = document.getElementById('registry-result') ||
-      document.querySelector<HTMLElement>('.tk .dr-result');
+    if (!state || state.state === 'pending') return;
+    const el = document.getElementById('registry-result');
     el?.focus({ preventScroll: true });
     el?.scrollIntoView({ block: 'nearest' });
     const timer = window.setTimeout(() => {
@@ -124,7 +104,7 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
       setError('expired');
     }, 300000);
     return () => window.clearTimeout(timer);
-  }, [state, legacy]);
+  }, [state]);
   function edit(raw: string) {
     cancel();
     setConfirmed(false);
@@ -160,37 +140,16 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
       if (value.length !== 12) input.current?.focus();
       return;
     }
-    probe.current?.abort();
     const req = new AbortController();
     ac.current = req;
     input.current?.blur();
     setError(null);
     setState({ state: 'pending' });
     try {
-      let route = mode;
-      if (restricted) {
-        route = await available(req.signal);
-        if (req.signal.aborted) return;
-        setMode(route);
-        if (route === 'browser') {
-          // Changing transport requires a fresh acknowledgement before sending the number.
-          setConfirmed(false);
-          setState(null);
-          return;
-        }
-      }
-      if (route === 'legacy') {
-        const data = await lookup(body, req.signal);
-        if (req.signal.aborted) return;
-        setLegacy(data);
-        setState(null);
-      } else {
-        const data = route === 'browser'
-          ? await browserLookup(body, req.signal)
-          : await check(body, req.signal);
-        if (req.signal.aborted) return;
-        setState(data);
-      }
+      const data = await check(body, req.signal);
+      if (req.signal.aborted) return;
+      setMode('sr14');
+      setState(data);
       setValue(body.id.slice(-4));
       setConfirmed(false);
     } catch (e) {
@@ -201,12 +160,7 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
         setMode(reason === 'exhausted' ? 'exhausted' : 'blocked');
         setState(null);
         setConfirmed(false);
-      } else if (reason === 'missing') {
-        // No identifier is replayed. The user must confirm and submit the alternative themselves.
-        setMode('browser');
-        setConfirmed(false);
-        setState(null);
-      } else setState({ state: 'service' });
+      } else setState({ state: reason === 'rate' ? 'limit' : 'service' });
     } finally {
       if (ac.current === req) ac.current = null;
     }
@@ -229,13 +183,7 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
               {t.title2}
             </h1>
             <p className='lead'>
-              {mode === 'legacy'
-                ? tr(
-                  'Жеке тұлға немесе ұйым бойынша атқарушылық іс жүргізуді тексеріңіз.',
-                  'Проверьте исполнительные производства в отношении человека или организации.',
-                  'Check enforcement proceedings for an individual or organisation.',
-                )
-                : t.lead}
+              {t.lead}
             </p>
           </div>
           <form id='checkForm' onSubmit={submit} noValidate autoComplete='off'>
@@ -332,17 +280,11 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
                     setError(null);
                   }}
                 />
-                {mode === 'browser'
-                  ? tr(
-                    'Осы нөмірді тексеруге құқығым бар. Браузер оны тікелей eGov-қа жібереді.',
-                    'Имею право на проверку. Браузер отправит номер напрямую в eGov.',
-                    'I have permission to check this number. My browser will send it directly to eGov.',
-                  )
-                  : tr(
-                    'Өз деректерімді тексеремін немесе нөмірді eGov арқылы тексеруге рұқсатым бар.',
-                    'Проверяю свои данные или имею право проверить этот номер через eGov.',
-                    'I am checking my own data or have permission to check this number via eGov.',
-                  )}
+                {tr(
+                  'Тексеруге құқығым бар. Нөмірді Франкфурттағы OzimizGO сервері арқылы eGov-қа жіберуге келісемін.',
+                  'У меня есть право на проверку. Согласен на передачу номера в eGov через сервер OzimizGO во Франкфурте.',
+                  'I am authorized to check this number and agree to send it to eGov via the OzimizGO server in Frankfurt.',
+                )}
               </label>
             )}
             {message && (
@@ -361,20 +303,14 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
                   )}
               </p>
             )}
-            {!pending && !finished && !restricted && (mode === 'browser' || state?.state === 'service') && (
+            {!pending && !finished && !restricted && state?.state === 'service' && (
               <div className='tk-fallback'>
                 <p>
-                  {state?.state === 'service'
-                    ? tr(
-                      'Нөмірді көшіріп, ресми нысанға қойыңыз.',
-                      'Скопируйте номер и вставьте в официальную форму.',
-                      'Copy the number and paste it into the official form.',
-                    )
-                    : tr(
-                      'Сервер арқылы іздеу қолжетімсіз. Браузер арқылы тексеріңіз немесе ресми тізілімді ашыңыз.',
-                      'Поиск через сервер недоступен. Проверьте через браузер или откройте официальный реестр.',
-                      'Server lookup is unavailable. Try a browser check or open the official register.',
-                    )}
+                  {tr(
+                    'Нөмірді көшіріп, ресми нысанға қойыңыз.',
+                    'Скопируйте номер и вставьте в официальную форму.',
+                    'Copy the number and paste it into the official form.',
+                  )}
                 </p>
                 <div className='tools'>
                   {canCopy && (
@@ -383,10 +319,15 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
                       {tr('Нөмірді көшіру', 'Скопировать номер', 'Copy number')}
                     </button>
                   )}
-                  <button type='button' className='textBtn' onClick={showPortal}>
+                  <a
+                    className='textBtn'
+                    href='https://aisoip.adilet.gov.kz/debtors'
+                    target='_blank'
+                    rel='noopener noreferrer'
+                  >
                     <Landmark size={17} />
                     {t.openGov}
-                  </button>
+                  </a>
                 </div>
                 {canCopy && copyStatus && (
                   <span role='status'>
@@ -406,11 +347,6 @@ export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
           </form>
         </section>
         {state && <Result {...{ lang, state, value, kind, reset, showPortal }} retry={() => void submit()} />}
-        {legacy && (
-          <div className='dr-main'>
-            <Results report={legacy} reference={t[kind] + ' •••• ' + value} reset={reset} />
-          </div>
-        )}
         <Statistics lang={lang} />
         <section id='questions' className='questions'>
           <div className='faqTitle'>

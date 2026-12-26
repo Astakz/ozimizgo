@@ -244,3 +244,18 @@
 .tk .identifier input{caret-color:var(--ink);color:var(--ink);-webkit-text-fill-color:currentColor;min-width:0}
 .tk .tk-fallback .tools{gap:2px 18px;margin-top:6px}
 @media(min-width:761px) and (max-width:920px){.tk .identifier{padding-inline:9px;gap:5px}.tk .identifier input{letter-spacing:0}}
+.tk .totals{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:8px}
+.tk .totals>div{min-width:0;display:grid;align-content:start;gap:7px;padding:18px;background:var(--tint);border-radius:16px}
+.tk .totals span{display:flex;align-items:center;gap:7px;font-size:.9rem;color:var(--secondary)}
+.tk .totals strong{font-size:1.15rem;line-height:1.35;overflow-wrap:anywhere;color:var(--accent);font-variant-numeric:tabular-nums}
+.tk .totals .hasBan{background:#fff2e3}.tk .hasBan strong{color:#994905}
+.dark .tk .totals .hasBan{background:#392710}.dark .tk .hasBan strong{color:#ffbf73}
+.tk .debtNote{color:var(--secondary);font-size:.87rem;margin:10px 0 19px}
+.tk .record{border:1px solid var(--line);border-radius:16px;padding:0 18px;margin-top:10px;overflow-wrap:anywhere}
+.tk .record summary span:nth-child(2){color:var(--accent);font-variant-numeric:tabular-nums}
+.tk .record dd,.tk .resultText,.tk .metricList dd{overflow-wrap:anywhere}
+.tk .metricList>div{grid-template-columns:minmax(0,1fr) minmax(0,auto)}
+.tk .pdfDownload{background:var(--button);color:white;border-color:var(--button)}
+.tk .pdfDownload:hover{background:var(--hover);color:white}
+@media(max-width:760px){.tk .totals{grid-template-columns:1fr}.tk .totals>div{padding:14px}.tk .record{padding:0 12px}.tk .metricList>div{grid-template-columns:1fr;gap:4px}.tk .metricList dd{text-align:left}}
+@media print{.tk .record{border:0;border-top:1px solid #ccc}.tk .records .totals>div{padding:0}.tk .records *{color:#111!important}}

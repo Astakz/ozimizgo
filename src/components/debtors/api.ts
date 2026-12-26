@@ -1,49 +1,66 @@
 import { z } from 'zod';
-import { consume } from '@/components/admin/control';
-import { requestLookup } from '../../../supabase/functions/debtor-registry/tekser';
-import { validSearch } from '../../../supabase/functions/debtor-registry/contract';
 import { supabase } from '@/integrations/supabase/client';
-import type { Availability, Report, Search } from '../../../supabase/functions/debtor-registry/contract';
+import type { Search } from '../../../supabase/functions/debtor-registry/contract';
+import type { Lookup, Stats } from '../../../supabase/functions/debtor-registry/tekser';
 
-const row = z.object({
-  number: z.string().min(1),
-  started: z.string(),
-  ended: z.string(),
-  amount: z.string(),
-  officer: z.string(),
-  authorityRu: z.string(),
-  authorityKk: z.string(),
-  categoryRu: z.string(),
-  categoryKk: z.string(),
-  departmentRu: z.string(),
-  departmentKk: z.string(),
-  address: z.string(),
-  documentDate: z.string(),
+const endpoint = 'https://ozimizgo-registry-check.onrender.com/api/debtor-registry';
+const text = z.string().max(1200);
+const label = z.object({ ru: text, kk: text });
+const count = z.number().int().safe().nonnegative();
+const money = z.string().regex(/^\d{1,18}(?:\.\d{1,2})?$/);
+const entry = z.object({
+  number: z.string().min(1).max(130),
+  date: text,
+  amount: money.or(z.literal('')),
+  category: label,
+  agency: label,
+  contact: label,
+  officer: text,
+  banStart: text,
+  banEnd: text,
 });
-const result = z
-  .object({ checkedAt: z.string().datetime(), result: z.enum(['found', 'no_match']), rows: z.array(row) })
-  .refine((r) => (r.result === 'found') === r.rows.length > 0);
+const checked = z.object({
+  state: z.enum(['records', 'empty']),
+  asOf: z.string().datetime(),
+  requestNumber: z.string().max(128).nullable(),
+  total: count,
+  restrictions: count,
+  rows: z.array(entry).max(1000),
+}).refine((v) =>
+  v.state === 'empty'
+    ? !v.rows.length && v.total === 0 && v.restrictions === 0
+    : v.rows.length > 0 && v.rows.length <= v.total &&
+      new Set(v.rows.map((r) => r.number)).size === v.rows.length
+);
+const summary = z.object({
+  active: count,
+  closed: count,
+  amount: money,
+  travel: count,
+  privateAgents: count,
+  publicAgents: count,
+  vehicles: count.nullable(),
+  realEstate: count.nullable(),
+  accounts: count.nullable(),
+  registration: count.nullable(),
+  notarial: count.nullable(),
+  source: z.enum(['live', 'snapshot']),
+  asOf: z.string().datetime(),
+});
 
-async function request(
-  body: Availability | (Search & { source?: 'sr14' }) | { action: 'statistics' },
-  signal: AbortSignal,
-) {
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
+async function request(body: (Search & { source: 'sr14' }) | { action: 'statistics' }, signal: AbortSignal) {
+  const { data: { session } } = await supabase.auth.getSession();
   if (!session) throw Error('access');
+  signal.throwIfAborted();
   const controller = new AbortController();
   const cancel = () => controller.abort();
-  const timer = window.setTimeout(
-    cancel,
-    body.action === 'availability' ? 7500 : body.action === 'statistics' ? 18000 : 31000,
-  );
+  const timer = window.setTimeout(cancel, body.action === 'statistics' ? 85000 : 95000);
   signal.addEventListener('abort', cancel, { once: true });
   try {
-    signal.throwIfAborted();
-    const response = await fetch(import.meta.env.VITE_SUPABASE_URL + '/functions/v1/debtor-registry', {
+    const response = await fetch(endpoint, {
       method: 'POST',
       cache: 'no-store',
+      credentials: 'omit',
       redirect: 'error',
       referrerPolicy: 'no-referrer',
       headers: {
@@ -55,94 +72,42 @@ async function request(
       body: JSON.stringify(body),
     });
     if (response.status === 401 || response.status === 403) throw Error('access');
-    if (response.status === 429) throw Error('exhausted');
-    if (response.status === 404) throw Error('missing');
-    if (response.status === 504) throw Error('timeout');
-    if (!response.ok) throw Error('unavailable');
+    if (response.status === 429) {
+      const reason = await response.json().catch(() => null);
+      throw Error(reason?.error === 'exhausted' ? 'exhausted' : 'rate');
+    }
+    if (
+      response.status !== 200 || !/^application\/json\b/i.test(response.headers.get('content-type') || '')
+    ) {
+      throw Error('unavailable');
+    }
     return await response.json();
-  } catch (e) {
-    if (controller.signal.aborted) throw Error('timeout');
-    throw e;
   } finally {
-    window.clearTimeout(timer);
+    clearTimeout(timer);
     signal.removeEventListener('abort', cancel);
   }
 }
-export async function available(signal: AbortSignal) {
-  try {
-    const data = await request({ action: 'availability' }, signal);
-    const mode = z.object({ ready: z.boolean(), sr14: z.boolean().optional() }).parse(data);
-    return mode.sr14 ? 'sr14' : mode.ready ? 'legacy' : 'browser';
-  } catch (e) {
-    if (e instanceof Error && e.message === 'missing') return 'browser';
-    throw e;
-  }
-}
-export async function lookup(body: Search, signal: AbortSignal): Promise<Report> {
-  const data = await request(body, signal);
-  const parsed = result.parse(data);
-  return parsed as Report;
-}
-
-import type { Lookup, Stats } from '../../../supabase/functions/debtor-registry/tekser';
-const label = z.object({ ru: z.string(), kk: z.string() });
-const count = z.number().int().nonnegative();
-const entry = z.object({
-  number: z.string(),
-  date: z.string(),
-  amount: z.string(),
-  category: label,
-  agency: label,
-  contact: label,
-  officer: z.string(),
-  banStart: z.string(),
-  banEnd: z.string(),
-});
-const checked = z.object({
-  state: z.enum(['records', 'empty']),
-  asOf: z.string().datetime(),
-  total: count,
-  restrictions: count.nullable(),
-  rows: z.array(entry).max(1000),
-}).refine((v) =>
-  v.state === 'empty'
-    ? !v.rows.length && v.total === 0 && !v.restrictions
-    : v.rows.length > 0 && v.rows.length <= v.total
-);
 export async function check(body: Search, signal: AbortSignal): Promise<Lookup> {
   return checked.parse(await request({ ...body, source: 'sr14' }, signal)) as Lookup;
 }
-const summary = z.object({
-  active: count,
-  closed: count,
-  travel: count,
-  privateAgents: count,
-  publicAgents: count,
-  vehicles: count.nullable(),
-  realEstate: count.nullable(),
-  source: z.enum(['live', 'snapshot']),
-  asOf: z.string().datetime(),
-});
+// Store exclusively the allowlisted country totals, never a request, response row or identifier.
+const cacheKey = 'ozimizgo-national-counts-v2';
+export function lastStats(initial: Stats): Stats {
+  try {
+    const cached = summary.parse(JSON.parse(localStorage.getItem(cacheKey) || 'null'));
+    const stamp = Date.parse(cached.asOf);
+    if (stamp > Date.parse(initial.asOf) && stamp <= Date.now() + 60000) return cached as Stats;
+  } catch { /* offline or storage unavailable */ }
+  return initial;
+}
 export async function statistics(signal: AbortSignal): Promise<Stats & { source: 'live' | 'snapshot' }> {
-  return summary.parse(await request({ action: 'statistics' }, signal)) as Stats & {
+  const fresh = summary.parse(await request({ action: 'statistics' }, signal)) as Stats & {
     source: 'live' | 'snapshot';
   };
-}
-
-// Used only when the hosted function is missing/unconfigured, after explicit confirmation.
-// The same server-side account and quota check as the official portal is mandatory.
-// No OzimizGO credentials, referrer, redirects or identifier in the URL.
-export async function browserLookup(body: Search, signal: AbortSignal): Promise<Lookup> {
-  if (!validSearch(body)) throw Error('invalid');
-  signal.throwIfAborted();
-  await consume('debtors');
-  signal.throwIfAborted();
-  return requestLookup(body.id, (url, opts) =>
-    fetch(url, {
-      ...opts,
-      mode: 'cors',
-      credentials: 'omit',
-      referrerPolicy: 'no-referrer',
-      redirect: 'error',
-    }), signal);
+  if (fresh.source === 'live' && lastStats(fresh) === fresh) {
+    try {
+      localStorage.setItem(cacheKey, JSON.stringify(fresh));
+    } catch { /* private mode */ }
+  }
+  return fresh;
 }

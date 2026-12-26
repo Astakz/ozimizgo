@@ -1,10 +1,14 @@
 {
-  "active": 5491698,
-  "closed": 27196705,
-  "travel": 1003772,
-  "privateAgents": 2173,
+  "active": 5484376,
+  "closed": 27230630,
+  "amount": "19382432128450.15",
+  "travel": 1004916,
+  "privateAgents": 2165,
   "publicAgents": 248,
-  "realEstate": 1521222,
-  "vehicles": 433746,
-  "asOf": "2026-12-24T17:46:51.593Z"
+  "realEstate": 1518630,
+  "vehicles": 435397,
+  "accounts": 22592250,
+  "registration": 71261,
+  "notarial": 1905498,
+  "asOf": "2026-12-26T22:53:14.854Z"
 }

@@ -1,7 +1,7 @@
 import { requestLookup, requestStats, ServiceError, type Stats } from './tekser.ts';
 import { validSearch } from './contract.ts';
 
-type Settings = { projectUrl: string; anonKey: string };
+type Settings = { projectUrl: string; anonKey?: string; initialCounts?: Stats };
 const headers = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
@@ -55,7 +55,7 @@ function throttle() {
 }
 
 export function registryHandler(settings: Settings, transport: typeof fetch = fetch) {
-  let counts: Stats | undefined, refreshing: Promise<Stats> | undefined;
+  let counts: Stats | undefined = settings.initialCounts, refreshing: Promise<Stats> | undefined;
   let retryAt = 0, pausedUntil = 0;
   const allow = throttle();
   return async (req: Request): Promise<Response> => {
@@ -79,7 +79,11 @@ export function registryHandler(settings: Settings, transport: typeof fetch = fe
     const own = (path: string, body?: object) =>
       transport(settings.projectUrl + path, {
         method: body ? 'POST' : 'GET',
-        headers: { authorization: auth, apikey: settings.anonKey, 'Content-Type': 'application/json' },
+        headers: {
+          authorization: auth,
+          apikey: settings.anonKey ?? req.headers.get('apikey') ?? '',
+          'Content-Type': 'application/json',
+        },
         ...(body ? { body: JSON.stringify(body) } : {}),
         signal: AbortSignal.any([req.signal, AbortSignal.timeout(5000)]),
         redirect: 'error',

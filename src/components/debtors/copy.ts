@@ -1,5 +1,18 @@
 export const copy = {
   ru: {
+    debt: 'Общая сумма задолженности',
+    missingTotal: 'Недостаточно данных для расчёта',
+    notice: 'Сумма по документам может отличаться от остатка к оплате.',
+    travel: 'Ограничения на выезд',
+    noBans: 'По данным eGov ограничений нет',
+    hasBans: 'По данным eGov',
+    requestId: 'Номер запроса',
+    pdf: 'Сохранить в PDF',
+    pdfError: 'Не удалось создать PDF. Используйте печать.',
+    countryAmount: 'Сумма по действующим производствам',
+    accounts: 'Аресты на счета',
+    registration: 'Запреты на регистрационные действия',
+    notarial: 'Запреты на нотариальные действия',
     check: 'Проверка',
     stats: 'Статистика',
     faq: 'Частые вопросы',
@@ -69,7 +82,7 @@ export const copy = {
     aboutText:
       'OzimizGO помогает проверить сведения в Едином реестре должников Казахстана. Поиск выполняется через услугу eGov, а сводные показатели поступают из АИС ОИП Министерства юстиции.',
     privacyText:
-      'При нажатии «Проверить» номер передаётся в eGov через сервер OzimizGO или, с вашего подтверждения, напрямую из браузера. Сервис не ведёт историю проверок и не записывает номер или результат в базу данных.',
+      'При нажатии «Проверить» номер передаётся в eGov через сервер OzimizGO во Франкфурте (Германия). Сервис не ведёт историю проверок и не записывает номер или результат в базу данных.',
     privacyMore:
       'Используйте свои данные или те, на проверку которых у вас есть разрешение. При открытии формы АИС ОИП вы вводите номер на самом портале.',
     infoText:
@@ -77,10 +90,10 @@ export const copy = {
     finding: 'Ждём ответ реестра',
     slow: 'Запрос ещё обрабатывается. Можно отменить ожидание или открыть АИС ОИП.',
     cancel: 'Отменить',
-    empty: 'Записей по запросу не найдено',
+    empty: 'Записей в реестре не найдено',
     emptyHint:
       'По указанному номеру eGov не вернул сведений из АИС ОИП. Проверьте номер. Результат относится только к этому реестру.',
-    unavailable: 'Проверку завершить не удалось',
+    unavailable: 'Не удалось выполнить проверку',
     limit: 'Слишком много запросов. Подождите минуту и повторите проверку.',
     portal: 'Для проверки перейдите к официальной форме АИС ОИП и выполните действия на портале.',
     serviceFailure:
@@ -117,7 +130,7 @@ export const copy = {
         'ИИН состоит из 12 цифр и указан в удостоверении личности. БИН организации можно найти в её реквизитах. Для проверки компании выберите «Юридическое лицо».',
       ],
       [
-        'Что значит «Записей по запросу не найдено»?',
+        'Что значит «Записей в реестре не найдено»?',
         'По указанному номеру в ответе реестра нет записей. Проверьте цифры. Реестр охватывает исполнительные производства, поэтому отсутствие записи не подтверждает отсутствие любых долгов.',
       ],
       [
@@ -131,6 +144,19 @@ export const copy = {
     ],
   },
   kk: {
+    debt: 'Берешектің жалпы сомасы',
+    missingTotal: 'Есептеуге дерек жеткіліксіз',
+    notice: 'Құжаттағы сома нақты төленетін қалдықтан өзгеше болуы мүмкін.',
+    travel: 'Елден шығуға шектеулер',
+    noBans: 'eGov мәліметі бойынша шектеу жоқ',
+    hasBans: 'eGov мәліметі бойынша',
+    requestId: 'Сұрау нөмірі',
+    pdf: 'PDF жүктеп алу',
+    pdfError: 'PDF жасалмады. Басып шығаруды таңдаңыз.',
+    countryAmount: 'Орындалудағы іс жүргізулер сомасы',
+    accounts: 'Шоттарға тыйым салу',
+    registration: 'Тіркеу әрекеттеріне тыйым салу',
+    notarial: 'Нотариаттық әрекеттерге тыйым салу',
     check: 'Тексеру',
     stats: 'Статистика',
     faq: 'Жиі қойылатын сұрақтар',
@@ -200,7 +226,7 @@ export const copy = {
     aboutText:
       'OzimizGO Қазақстанның Борышкерлердің бірыңғай тізіліміндегі мәліметтерді тексеруге көмектеседі. Іздеу eGov арқылы орындалады. Жалпы статистика Әділет министрлігінің АІЖО ААЖ жүйесінен алынады.',
     privacyText:
-      '«Тексеру» түймесін басқанда нөмір eGov жүйесіне OzimizGO сервері арқылы немесе растауыңызбен браузерден тікелей жіберіледі. Сервис тексеру тарихын жүргізбейді, нөмір мен нәтижені дерекқорға жазбайды. ',
+      '«Тексеру» түймесін басқанда нөмір eGov жүйесіне Франкфурттағы (Германия) OzimizGO сервері арқылы жіберіледі. Сервис тексеру тарихын жүргізбейді, нөмір мен нәтижені дерекқорға жазбайды. ',
     privacyMore:
       'Өзіңіздің немесе тексеруге рұқсатыңыз бар деректерді ғана пайдаланыңыз. АІЖО ААЖ нысанын ашқанда нөмірді порталдың өзіне енгізесіз.',
     infoText:
@@ -208,10 +234,10 @@ export const copy = {
     finding: 'Тізілімнің жауабын күтудеміз',
     slow: 'Сұрау әлі өңделуде. Күтуді тоқтатуға немесе АІЖО ААЖ жүйесін ашуға болады.',
     cancel: 'Бас тарту',
-    empty: 'Сұрау бойынша жазба табылмады',
+    empty: 'Тізілімнен жазба табылмады',
     emptyHint:
       'eGov бұл нөмір бойынша АІЖО ААЖ жүйесінен мәлімет қайтармады. Нөмірді тексеріңіз. Нәтиже тек осы тізілімге қатысты.',
-    unavailable: 'Тексеру аяқталмады',
+    unavailable: 'Тексеру жүргізу мүмкін болмады',
     limit: 'Сұрау тым көп. Бір минуттан кейін қайталап көріңіз.',
     portal: 'АІЖО ААЖ ресми нысанын ашып, порталдағы нұсқауларды орындаңыз.',
     serviceFailure:
@@ -248,7 +274,7 @@ export const copy = {
         'ЖСН жеке куәлікте көрсетілген 12 цифрдан тұрады. БСН-ді ұйымның деректемелерінен таба аласыз. Компанияны тексеру үшін «Заңды тұлға» тармағын таңдаңыз.',
       ],
       [
-        '«Сұрау бойынша жазба табылмады» нені білдіреді?',
+        '«Тізілімнен жазба табылмады» нені білдіреді?',
         'Көрсетілген нөмір бойынша тізілім жауабында жазбалар жоқ. Цифрларды тексеріңіз. Тізілім тек атқарушылық іс жүргізулерді қамтиды, сондықтан нәтиже барлық қарыздың жоқтығын растамайды.',
       ],
       [
@@ -262,6 +288,20 @@ export const copy = {
     ],
   },
   en: {
+    registry: 'AIS OIP register',
+    debt: 'Total debt',
+    missingTotal: 'Not enough data to calculate',
+    notice: 'The amount on record may differ from the balance due.',
+    travel: 'Travel restrictions',
+    noBans: 'None reported by eGov',
+    hasBans: 'Reported by eGov',
+    requestId: 'Request number',
+    pdf: 'Save PDF',
+    pdfError: 'Could not create PDF. Use Print.',
+    countryAmount: 'Amount in active proceedings',
+    accounts: 'Account attachments',
+    registration: 'Registration restrictions',
+    notarial: 'Notarial restrictions',
     country: 'Republic of Kazakhstan',
     title1: 'Check the debtors’',
     title2: 'register',
@@ -309,7 +349,7 @@ export const copy = {
     aboutText:
       'OzimizGO checks Kazakhstan’s debtors’ register through eGov. National figures come from the Ministry of Justice’s AIS OIP system.',
     privacyText:
-      'When you confirm a search, the number goes to eGov via OzimizGO or, with your confirmation, directly from your browser. The number and the results are not saved in the database or your search history.',
+      'When you confirm a search, the number goes to eGov via the OzimizGO server in Frankfurt, Germany. The number and the results are not saved in the database or your search history.',
     privacyMore:
       'Use your own details or data you have permission to check. In the official AIS OIP form you enter the number directly on the portal.',
     infoText: 'For confirmation, contact AIS OIP or the enforcement officer.',
@@ -324,7 +364,7 @@ export const copy = {
     serviceFailure: 'There was no confirmed reply from eGov. Try again or check on the AIS OIP portal.',
     retry: 'Retry',
     newCheck: 'New check',
-    print: 'Print / PDF',
+    print: 'Print',
     results: 'Enforcement proceedings',
     entries: 'Showing',
     of: 'of',

@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   Check,
   CircleAlert,
+  Download,
   FileSearch,
   FileText,
   Info,
@@ -17,37 +18,21 @@ import {
 } from 'lucide-react';
 import { copy } from './copy';
 import {
-  egovURL,
   type Entry,
   type Locale,
   type Lookup,
   type Stats,
 } from '../../../supabase/functions/debtor-registry/tekser';
 import initial from './aggregate.json';
-import { statistics } from './api';
+import { lastStats, statistics } from './api';
+import { amountText, displayDate, recordFields, totalDebt, travelStatus } from './display';
+const egovURL = 'https://egov.kz/ru/services/presale/SR14';
 type Identity = 'iin' | 'bin';
 
 export type ModalName = 'privacy' | 'about' | null;
 export type CheckState = Lookup | { state: 'pending' } | { state: 'service' | 'limit' | 'portal' } | null;
 
-function displayDate(date: string, lang: Locale, time = false) {
-  const parsed = new Date(date);
-  if (!Number.isFinite(parsed.getTime()) || /^\d{2}\.\d{2}\.\d{4}/.test(date)) return date;
-  return new Intl.DateTimeFormat(lang === 'en' ? 'en-GB' : 'ru-RU', {
-    timeZone: 'Asia/Almaty',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-    ...(time ? { hour: '2-digit', minute: '2-digit' } : {}),
-  }).format(parsed).replace(' г.', '');
-}
 const numberText = (value: number) => new Intl.NumberFormat('ru-RU').format(value).replace(/\s/g, ' ');
-function amountText(value: string) {
-  const str = value.replace(/\s/g, '').replace(',', '.');
-  if (!/^\d{1,14}(\.\d+)?$/.test(str)) return value;
-  return Number(str).toLocaleString('ru-RU', { maximumFractionDigits: 3 }) + ' ₸';
-}
-
 function Modal(
   { heading, children, onClose }: { heading: string; children: ReactNode; onClose: () => void },
 ) {
@@ -139,18 +124,7 @@ export function InfoDialog(
 
 function RecordItem({ row, lang, first }: { row: Entry; lang: Locale; first: boolean }) {
   const t = copy[lang];
-  const local = lang === 'en' ? 'ru' : lang;
-  const pairs = [
-    [t.caseNumber, row.number],
-    [t.caseDate, displayDate(row.date, lang)],
-    [t.amount, amountText(row.amount)],
-    [t.category, row.category[local]],
-    [t.agency, row.agency[local]],
-    [t.officer, row.officer],
-    [t.contact, row.contact[local]],
-    [t.banStart, displayDate(row.banStart, lang)],
-    [t.banEnd, displayDate(row.banEnd, lang)],
-  ];
+  const pairs = recordFields(row, lang);
   return (
     <details className='record' open={first}>
       <summary>
@@ -186,6 +160,15 @@ export function Result(
   },
 ) {
   const t = copy[lang];
+  const [saving, setSaving] = useState(false), [pdfError, setPdfError] = useState(false);
+  const currentReport = useRef(0);
+  useEffect(() => {
+    setPdfError(false);
+    setSaving(false);
+    return () => {
+      currentReport.current++;
+    };
+  }, [state]);
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     let collapsed: HTMLDetailsElement[] = [];
@@ -205,6 +188,29 @@ export function Result(
   }, []);
   const pending = state.state === 'pending',
     result = state.state === 'empty' || state.state === 'records' ? state : null;
+  async function savePdf() {
+    if (!result || saving) return;
+    const generation = currentReport.current;
+    setSaving(true);
+    setPdfError(false);
+    try {
+      const { makeReport } = await import('./report');
+      const data = await makeReport(result, lang, kind, value.slice(-4));
+      if (generation !== currentReport.current) return;
+      const url = URL.createObjectURL(new Blob([new Uint8Array(data)], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'OzimizGO-SR14-' + result.asOf.slice(0, 10) + '.pdf';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+    } catch {
+      if (generation === currentReport.current) setPdfError(true);
+    } finally {
+      if (generation === currentReport.current) setSaving(false);
+    }
+  }
   const empty = state.state === 'empty';
   const Icon = pending ? LoaderCircle : empty ? FileSearch : result ? FileText : CircleAlert;
   const title = pending ? t.finding : empty ? t.empty : result ? t.results : t.unavailable;
@@ -244,6 +250,7 @@ export function Result(
           </p>
           <h2 id='registry-title' aria-live='polite'>{title}</h2>
           {info && <p>{info}</p>}
+          {result?.requestNumber && <p className='smallText'>{t.requestId} · {result.requestNumber}</p>}
         </div>
         <button className='iconBtn' onClick={reset} aria-label={pending ? t.cancel : t.close}>
           <X size={21} />
@@ -251,12 +258,20 @@ export function Result(
       </div>
       {result && !empty && (
         <div className='records'>
-          {result.restrictions !== null && (
-            <p className='banner'>
-              <Plane size={20} />
-              {t.banCount} <strong>{numberText(result.restrictions)}</strong>
-            </p>
-          )}
+          <div className='totals'>
+            <div>
+              <span>{t.debt}</span>
+              <strong>{totalDebt(result) ?? t.missingTotal}</strong>
+            </div>
+            <div className={result.restrictions ? 'hasBan' : ''}>
+              <span>
+                <Plane size={16} />
+                {t.travel}
+              </span>
+              <strong>{travelStatus(result, lang)}</strong>
+            </div>
+          </div>
+          <p className='debtNote'>{t.notice}</p>
           {result.total !== result.rows.length && (
             <p>{t.entries} {numberText(result.rows.length)} {t.of} {numberText(result.total)}</p>
           )}
@@ -279,10 +294,28 @@ export function Result(
               {t.retry}
             </button>
           )}
-        {(!pending || slow) && (
-          <button className='textBtn' onClick={showPortal}>
-            <Landmark size={18} />
-            {result ? t.verify : t.openGov}
+        {(!pending || slow) && (result
+          ? (
+            <button className='textBtn' onClick={showPortal}>
+              <Landmark size={18} />
+              {t.verify}
+            </button>
+          )
+          : (
+            <a
+              className='textBtn'
+              href='https://aisoip.adilet.gov.kz/debtors'
+              target='_blank'
+              rel='noopener noreferrer'
+            >
+              <Landmark size={18} />
+              {t.openGov}
+            </a>
+          ))}
+        {result && (
+          <button className='subBtn pdfDownload' onClick={savePdf} disabled={saving}>
+            {saving ? <LoaderCircle size={18} className='spin' /> : <Download size={18} />}
+            {t.pdf}
           </button>
         )}
         {result && (
@@ -292,6 +325,7 @@ export function Result(
           </button>
         )}
       </div>
+      {pdfError && <p role='alert' className='formMsg'>{t.pdfError}</p>}
     </section>
   );
 }
@@ -299,7 +333,7 @@ export function Result(
 const statIcons = [FileText, Plane, Scale];
 export function Statistics({ lang }: { lang: Locale }) {
   const t = copy[lang];
-  const [data, setData] = useState<Stats>(initial);
+  const [data, setData] = useState<Stats>(() => lastStats(initial));
   const [fetching, setFetching] = useState(true), [stale, setStale] = useState(false);
 
   const [active, setActive] = useState<number | null>(null), [feedback, setFeedback] = useState(false);
@@ -310,7 +344,7 @@ export function Statistics({ lang }: { lang: Locale }) {
     current.current = ac;
     setFetching(true);
     setFeedback(false);
-    const timer = setTimeout(() => ac.abort(), 18000);
+    const timer = setTimeout(() => ac.abort(), 85000);
     try {
       const fresh = await statistics(ac.signal);
       if (current.current === ac) {
@@ -340,9 +374,16 @@ export function Statistics({ lang }: { lang: Locale }) {
     };
   }, []);
   const values = [data.active, data.travel, data.privateAgents + data.publicAgents];
-  const details: [string, number | null][][] = [
-    [[t.active, data.active], [t.closed, data.closed]],
-    [[t.statLabels[1], data.travel], [t.vehicles, data.vehicles], [t.realEstate, data.realEstate]],
+  const details: [string, number | string | null][][] = [
+    [[t.active, data.active], [t.closed, data.closed], [t.countryAmount, amountText(data.amount)]],
+    [
+      [t.statLabels[1], data.travel],
+      [t.vehicles, data.vehicles],
+      [t.realEstate, data.realEstate],
+      [t.accounts, data.accounts],
+      [t.registration, data.registration],
+      [t.notarial, data.notarial],
+    ],
     [[t.privateAgents, data.privateAgents], [t.publicAgents, data.publicAgents]],
   ];
   return (
@@ -408,7 +449,7 @@ export function Statistics({ lang }: { lang: Locale }) {
                 num === null ? null : (
                   <div key={label}>
                     <dt>{label}</dt>
-                    <dd>{numberText(num)}</dd>
+                    <dd>{typeof num === 'string' ? num : numberText(num)}</dd>
                   </div>
                 )
               )}
