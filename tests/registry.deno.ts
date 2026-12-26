@@ -6,7 +6,8 @@ function assert(b: unknown) {
   if (!b) throw Error('failed assertion');
 }
 const sample = { action: 'search', kind: 'person', id: '000000000001', confirmed: true };
-const row = (subject = 'debtorIin', id = sample.id) => `<rows>
+const row = (subject = 'debtorIin', id = sample.id) =>
+  `<rows>
   <${subject}>${id}</${subject}><execProcNum>TEST/1</execProcNum>
   <debtorName>PrivateName</debtorName><recovererIin>000000000002</recovererIin>
   <categoryKz>Сынақ</categoryKz><recoveryAmount>100.50</recoveryAmount>
@@ -31,8 +32,7 @@ async function run(input: unknown, o: Override = {}, token = true) {
   const fake: typeof fetch = async (url, init) => {
     const body = String(init?.body);
     if (String(url).startsWith('https://fixture.invalid/rest/v1/rpc/')) {
-      clean &&=
-        !body.includes(sample.id) &&
+      clean &&= !body.includes(sample.id) &&
         !body.includes('fixture-key') &&
         new Headers(init?.headers).get('authorization') === 'Bearer fixture-session';
       if (String(url).endsWith('/oz_feature')) return Response.json(true);
@@ -40,8 +40,7 @@ async function run(input: unknown, o: Override = {}, token = true) {
       return Response.json(o.grant ?? 'ok');
     }
     calls++;
-    clean &&=
-      url === endpoint &&
+    clean &&= url === endpoint &&
       !new Headers(init?.headers).has('authorization') &&
       init?.redirect === 'error' &&
       body.includes('<apiKey>fixture-key&amp;K</apiKey>') &&
@@ -86,15 +85,17 @@ Deno.test('readiness and missing key never charge or contact the provider', asyn
 Deno.test(
   'reject malformed identifiers, arrays, missing confirmation and unauthenticated calls',
   async () => {
-    for (const body of [
-      null,
-      [sample],
-      { ...sample, confirmed: false },
-      { ...sample, id: '000000000000' },
-      { ...sample, id: '<x>' },
-      { ...sample, id: 123456789101 },
-      { ...sample, kind: 'all' },
-    ]) {
+    for (
+      const body of [
+        null,
+        [sample],
+        { ...sample, confirmed: false },
+        { ...sample, id: '000000000000' },
+        { ...sample, id: '<x>' },
+        { ...sample, id: 123456789101 },
+        { ...sample, kind: 'all' },
+      ]
+    ) {
       const r = await run(body);
       assert(r.status === 400 && !r.paid && !r.calls);
     }
@@ -126,20 +127,128 @@ Deno.test('only documented no-match responses count as empty', async () => {
   assert(r.status === 200 && r.data.result === 'no_match' && r.data.rows.length === 0);
 });
 Deno.test('no false negatives on fault, truncated XML, unsafe data or unrelated matches', async () => {
-  for (const o of [
-    { raw: '<html>offline</html>' },
-    { raw: '<bad>' },
-    { raw: '<!DOCTYPE a><a/>' },
-    { data: '' },
-    { data: '', code: 'SCSE001', message: 'service failure' },
-    { code: 'SCSE001', message: none },
-    { mismatch: true },
-    { data: row('debtorBin') },
-    { data: row() + row('debtorIin', '000000000002') },
-    { data: row().replace('2026-07-01', '2026-02-31') },
-    { data: '<other/>' },
-  ]) {
+  for (
+    const o of [
+      { raw: '<html>offline</html>' },
+      { raw: '<bad>' },
+      { raw: '<!DOCTYPE a><a/>' },
+      { data: '' },
+      { data: '', code: 'SCSE001', message: 'service failure' },
+      { code: 'SCSE001', message: none },
+      { mismatch: true },
+      { data: row('debtorBin') },
+      { data: row() + row('debtorIin', '000000000002') },
+      { data: row().replace('2026-07-01', '2026-02-31') },
+      { data: '<other/>' },
+    ]
+  ) {
     const r = await run(sample, o);
     assert(r.status === 502 && r.data.error === 'provider' && !r.data.rows);
   }
+});
+
+import { checkURL, statsURL } from '../supabase/functions/debtor-registry/tekser.ts';
+
+function tekserFixture(grant: string | boolean, reply: unknown, status = 200) {
+  const calls: string[] = [];
+  const transport: typeof fetch = async (url, opts) => {
+    const request = String(url);
+    const body = String(opts?.body);
+    const headers = new Headers(opts?.headers);
+    calls.push(request);
+    if (request.startsWith('https://fixture.invalid/rest/v1/rpc/')) {
+      assert(headers.get('authorization') === 'Bearer fixture-session' && !body.includes(sample.id));
+      return Response.json(grant);
+    }
+    assert(!headers.has('authorization') && !headers.has('apikey'));
+    assert(!request.includes(sample.id) && opts?.redirect === 'manual');
+    if (request === checkURL) {
+      assert(opts?.method === 'POST' && opts.cache === 'no-store');
+      assert(body === JSON.stringify({ requestedIinOrBin: sample.id }));
+    } else assert(request === statsURL && !opts?.body);
+    return Response.json(reply, { status });
+  };
+  const handle = registryHandler(
+    { projectUrl: 'https://fixture.invalid', anonKey: 'public', sr14: true },
+    transport,
+  );
+  return {
+    calls,
+    invoke: async (input: unknown) => {
+      const res = await handle(
+        new Request('https://fixture.invalid/', {
+          method: 'POST',
+          headers: { authorization: 'Bearer fixture-session' },
+          body: JSON.stringify(input),
+        }),
+      );
+      const text = await res.text();
+      assert(
+        res.headers.get('cache-control')?.includes('no-store') && !text.includes(sample.id) &&
+          !text.includes('PrivateName'),
+      );
+      return { status: res.status, data: JSON.parse(text) };
+    },
+  };
+}
+const search = { ...sample, source: 'sr14' };
+const example = {
+  ipCount: 1,
+  banCount: 1,
+  rows: [{
+    ipNum: 'TEST',
+    debtorIin: sample.id,
+    debtor: 'PrivateName',
+    amount: 0,
+    categoryKaz: 'Сынақ',
+    banStartDate: '2026-08-21',
+  }],
+};
+Deno.test('SR.14 keeps authorisation, consent and single-use accounting', async () => {
+  for (const grant of ['access', 'exhausted', 'unexpected']) {
+    const f = tekserFixture(grant, example);
+    assert(
+      (await f.invoke(search)).status !== 200 && f.calls.length === 1 &&
+        f.calls[0].endsWith('/oz_use_service'),
+    );
+  }
+  const f = tekserFixture('ok', example);
+  assert((await f.invoke({ ...search, confirmed: false })).status === 400 && !f.calls.length);
+  const { data, status } = await f.invoke(search);
+  assert(
+    status === 200 && data.state === 'records' && data.restrictions === 1 && data.rows[0].amount === '0',
+  );
+  assert(data.rows[0].banStart === '2026-08-21' && f.calls.length === 2 && f.calls[1] === checkURL);
+});
+Deno.test('SR.14 rejects uncertain replies, other subjects, provider errors and leaked identifiers', async () => {
+  const none = { ipCount: 0, banCount: 0, rows: [], requestNumber: 'TEST' };
+  for (
+    const reply of [{}, { ...none, ipCount: 1 }, { ...none, errorMessage: 'failed' }, {
+      ...example,
+      rows: [{ ipNum: 'TEST', debtorIin: '000000000002' }],
+    }, { ...example, rows: [{ ipNum: sample.id }] }]
+  ) {
+    assert((await tekserFixture('ok', reply).invoke(search)).status === 502);
+  }
+  assert((await tekserFixture('ok', none, 403).invoke(search)).status === 502);
+  assert((await tekserFixture('ok', none).invoke({ ...search, kind: 'company' })).data.state === 'empty');
+});
+Deno.test('availability and national statistics check access without consuming quota', async () => {
+  const counts = {
+    cntExecprocActive: '1 200',
+    cntExecprocClosed: 200,
+    cntChsi: 80,
+    cntGsi: 30,
+    listInfoBlock: [{ key: 'BERKUT', valueInfo: { value_data: 44 } }],
+  };
+  const f = tekserFixture(true, counts);
+  assert((await f.invoke({ action: 'availability' })).data.sr14);
+  assert((await f.invoke({ action: 'statistics' })).data.active === 1200);
+  assert((await f.invoke({ action: 'statistics' })).data.travel === 44);
+  assert(
+    f.calls.filter((x) => x.endsWith('oz_feature')).length === 3 &&
+      f.calls.filter((x) => x === statsURL).length === 1,
+  );
+  const blocked = tekserFixture(false, counts);
+  assert((await blocked.invoke({ action: 'statistics' })).status === 403 && blocked.calls.length === 1);
 });

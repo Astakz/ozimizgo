@@ -1,7 +1,8 @@
+import { requestLookup, requestStats, type Stats } from './tekser.ts';
 import { validSearch } from './contract.ts';
 import { endpoint, envelope, parseReply } from './soap.ts';
 
-type Settings = { projectUrl: string; anonKey: string; registryKey?: string };
+type Settings = { projectUrl: string; anonKey: string; registryKey?: string; sr14?: boolean };
 const headers = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, apikey, content-type, x-client-info',
@@ -34,6 +35,8 @@ async function boundedText(response: Response | Request, limit: number) {
 }
 
 export function registryHandler(settings: Settings, transport: typeof fetch = fetch) {
+  // Cache only country-level counts. Every request still checks the caller's access.
+  let counts: Stats | undefined;
   return async (req: Request) => {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
     if (req.method !== 'POST') return send({ error: 'method' }, 405);
@@ -42,10 +45,14 @@ export function registryHandler(settings: Settings, transport: typeof fetch = fe
     const input = await boundedText(req, 512)
       .then(JSON.parse)
       .catch(() => null);
-    const statusOnly = input?.action === 'availability';
+    const statistics = input?.action === 'statistics';
+    const statusOnly = input?.action === 'availability' || statistics;
+    const useSR14 = input?.source === 'sr14';
+    if (input?.source != null && !useSR14) return send({ error: 'invalid' }, 400);
+    if (useSR14 && !settings.sr14) return send({ error: 'unconfigured' }, 503);
     if (!validSearch(input) && !statusOnly) return send({ error: 'invalid' }, 400);
     const key = settings.registryKey?.trim();
-    if (!key && !statusOnly) return send({ error: 'unconfigured' }, 503);
+    if (!key && !statusOnly && !useSR14) return send({ error: 'unconfigured' }, 503);
 
     // Run under the caller's JWT. oz_use_service atomically checks the ban, service rules and daily limit.
     // Only the feature name goes to the quota ledger. No identifier or response is written to the database.
@@ -63,12 +70,34 @@ export function registryHandler(settings: Settings, transport: typeof fetch = fe
       const grant = await access.json();
       if (grant === 'exhausted') return send({ error: 'exhausted' }, 429);
       if (grant === 'access' || grant === false) return send({ error: 'access' }, 403);
-      if (statusOnly && grant === true) return send({ ready: Boolean(key) });
+      if (statusOnly && grant === true) {
+        if (!statistics) return send({ ready: Boolean(key), sr14: !!settings.sr14 });
+        if (counts && Date.now() - Date.parse(counts.asOf) < 60_000) {
+          return send({ ...counts, source: 'live' });
+        }
+        try {
+          counts = await requestStats(transport, req.signal);
+          return send({ ...counts, source: 'live' });
+        } catch {
+          return counts ? send({ ...counts, source: 'snapshot' }) : send({ error: 'statistics' }, 502);
+        }
+      }
       if (statusOnly || grant !== 'ok') throw Error('rpc');
     } catch {
       return send({ error: 'unavailable' }, 503);
     }
-    if (!validSearch(input) || !key) return send({ error: 'invalid' }, 400);
+    if (!validSearch(input)) return send({ error: 'invalid' }, 400);
+    // Send one confirmed lookup to one provider. Never forward the user's JWT or retry with the other provider.
+    if (useSR14) {
+      try {
+        return send(await requestLookup(input.id, transport, req.signal));
+      } catch (error) {
+        return error instanceof Error && error.name === 'TimeoutError'
+          ? send({ error: 'timeout' }, 504)
+          : send({ error: 'provider' }, 502);
+      }
+    }
+    if (!key) return send({ error: 'unconfigured' }, 503);
     const correlation = crypto.randomUUID();
     const deadline = AbortSignal.timeout(12000);
     try {

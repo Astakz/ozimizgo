@@ -1,384 +1,396 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  ArrowRight,
   Building2,
-  Check,
-  CircleAlert,
-  ExternalLink,
+  IdCard,
   Landmark,
   LoaderCircle,
   LockKeyhole,
-  RefreshCw,
+  Plus,
   Search,
-  ShieldCheck,
   UserRound,
   X,
 } from 'lucide-react';
 import { useCopy } from '@/components/admin/control';
 import { useServiceError } from '@/components/admin/useServiceAction';
-import { validSearch, type Report, type Subject } from '../../../supabase/functions/debtor-registry/contract';
-import { available, lookup } from './api';
+import { type Report, validSearch } from '../../../supabase/functions/debtor-registry/contract';
+import { copy } from './copy';
+import { available, check, lookup } from './api';
+import { type CheckState, InfoDialog, type ModalName, Result, Statistics } from './Details';
 import { Results } from './Results';
+import './registry.css';
 
-type Mode = 'checking' | 'ready' | 'portal' | 'offline' | 'blocked';
-type Result = { report: Report; lastFour: string };
-
+type Mode = 'loading' | 'sr14' | 'legacy' | 'portal' | 'blocked';
 export function Registry({ openPortal }: { openPortal: () => Promise<void> }) {
-  const t = useCopy();
-  const { t: translate } = useTranslation();
-  const serviceError = useServiceError();
-  const [mode, setMode] = useState<Mode>('checking');
-  const [revision, setRevision] = useState(0);
-  const [kind, setKind] = useState<Subject>('person');
-  const [value, setValue] = useState('');
-  const [checked, setChecked] = useState(false);
-  const [error, setError] = useState('');
-  const [pending, setPending] = useState(false);
-  const [result, setResult] = useState<Result | null>(null);
-  const request = useRef<AbortController | null>(null);
-  const [opening, setOpening] = useState(false);
-  const field = useRef<HTMLInputElement>(null);
-  const person = kind === 'person';
-  const name = person ? t('ЖСН', 'ИИН', 'IIN') : t('БСН', 'БИН', 'BIN');
+  const { i18n } = useTranslation();
+  const lang = i18n.language.startsWith('kk') ? 'kk' : i18n.language.startsWith('en') ? 'en' : 'ru';
+  const t = copy[lang], tr = useCopy(), reportError = useServiceError();
+  const [kind, setKind] = useState<'iin' | 'bin'>('iin');
+  const [value, setValue] = useState(''), [confirmed, setConfirmed] = useState(false);
+  const [expanded, setExpanded] = useState<number | null>(null),
+    [modal, setModal] = useState<ModalName>(null);
+  const [state, setState] = useState<CheckState>(null), [legacy, setLegacy] = useState<Report | null>(null);
+  const [error, setError] = useState<'invalid' | 'length' | 'repeated' | 'expired' | 'consent' | null>(null);
+  const [mode, setMode] = useState<Mode>('loading'), [refresh, setRefresh] = useState(0);
+  const ac = useRef<AbortController | null>(null),
+    input = useRef<HTMLInputElement>(null),
+    opening = useRef(false);
+  const pending = state?.state === 'pending',
+    finished = !!legacy || state?.state === 'records' || state?.state === 'empty';
+  const message = error === 'length'
+    ? t.validation[kind]
+    : error === 'invalid'
+    ? t.invalid[kind]
+    : error === 'repeated'
+    ? t.badNumber
+    : error === 'expired'
+    ? t.timedOut
+    : error === 'consent'
+    ? tr(
+      'Тексеруге құқығыңызды растаңыз.',
+      'Подтвердите право на проверку.',
+      'Confirm your permission to check.',
+    )
+    : '';
+  const portalOnly = mode === 'portal' || mode === 'blocked';
   useEffect(() => {
-    const signal = new AbortController();
-    setMode('checking');
-    available(signal.signal)
-      .then((ok) => {
-        if (!signal.signal.aborted) setMode(ok ? 'ready' : 'portal');
-      })
+    const controller = new AbortController();
+    available(controller.signal).then((v) => {
+      if (!controller.signal.aborted) setMode(v);
+    })
       .catch((e) => {
-        if (!signal.signal.aborted) setMode(e?.message === 'access' ? 'blocked' : 'offline');
+        if (!controller.signal.aborted) setMode(e?.message === 'access' ? 'blocked' : 'portal');
       });
-    return () => {
-      signal.abort();
-      request.current?.abort();
-    };
-  }, [revision]);
-
-  function reset(next: Subject = kind) {
-    setResult(null);
-    setKind(next);
-    setValue('');
-    setError('');
-    setChecked(false);
-    requestAnimationFrame(() => field.current?.focus());
+    return () => controller.abort();
+  }, [refresh]);
+  function cancel() {
+    ac.current?.abort();
+    ac.current = null;
+    setState(null);
+    setLegacy(null);
+    setError(null);
   }
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    if (request.current || opening || mode !== 'ready') return;
-    const body = { action: 'search', id: value, kind, confirmed: checked };
-    if (!validSearch(body)) {
+  function clear() {
+    cancel();
+    setConfirmed(false);
+    setValue('');
+  }
+  function reset() {
+    clear();
+    requestAnimationFrame(() => input.current?.focus());
+  }
+  useEffect(() => {
+    function hide() {
+      clear();
+      setModal(null);
+    }
+    window.addEventListener('pagehide', hide);
+    return () => {
+      window.removeEventListener('pagehide', hide);
+      ac.current?.abort();
+    };
+  }, []);
+  useEffect(() => {
+    if (!state && !legacy || state?.state === 'pending') return;
+    const el = document.getElementById('registry-result') ||
+      document.querySelector<HTMLElement>('.tk .dr-result');
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: 'nearest' });
+    const timer = window.setTimeout(() => {
+      clear();
+      setError('expired');
+    }, 300000);
+    return () => window.clearTimeout(timer);
+  }, [state, legacy]);
+  function edit(raw: string) {
+    cancel();
+    setConfirmed(false);
+    const clean = raw.replace(/[\s\-–—]/g, '');
+    if (!/^\d{0,12}$/.test(clean)) {
+      setValue('');
       setError('invalid');
-      field.current?.focus();
       return;
     }
-    const controller = new AbortController();
-    request.current = controller;
-    setError('');
-    setPending(true);
-    try {
-      const report = await lookup(body, controller.signal);
-      if (!controller.signal.aborted) {
-        setResult({ report, lastFour: value.slice(-4) });
-        setValue('');
-        setChecked(false);
-      }
-    } catch (e) {
-      if (controller.signal.aborted) return;
-      const reason = e instanceof Error ? e.message : '';
-      if (reason === 'access' || reason === 'exhausted') {
-        serviceError(reason);
-        setMode('blocked');
-        reset();
-      } else {
-        setError(reason === 'timeout' ? 'timeout' : 'provider');
-      }
-    } finally {
-      if (request.current === controller) {
-        request.current = null;
-        setPending(false);
-      }
-    }
+    setValue(clean);
   }
-  async function manual() {
-    if (pending || opening) return;
-    setOpening(true);
+  async function showPortal() {
+    if (opening.current || mode === 'blocked') return;
+    if (ac.current) cancel();
+    setModal(null);
+    opening.current = true;
     try {
       await openPortal();
     } finally {
-      setOpening(false);
+      opening.current = false;
     }
   }
-  const portalOnly = mode === 'offline' || mode === 'portal';
-  const manualTitle = t('АІЖО ААЖ порталын ашу', 'Открыть реестр АИС ОИП', 'Open the AIS OIP portal');
-  const warning =
-    error === 'invalid'
-      ? t(
-          '12 цифрдан тұратын нөмірді тексеріңіз.',
-          'Проверьте номер. Нужно 12 цифр.',
-          'Check the 12-digit number.',
-        )
-      : error === 'timeout'
-        ? t(
-            'Жауап күту уақыты аяқталды. Кейін қайталаңыз.',
-            'Реестр не ответил вовремя. Повторите позже.',
-            'Registry timed out. Try later.',
-          )
-        : t(
-            'Тізілімнің жауабын тексеру мүмкін болмады.',
-            'Не удалось подтвердить ответ реестра.',
-            'Could not verify the registry response.',
-          );
+  async function submit(e?: FormEvent) {
+    e?.preventDefault();
+    if (ac.current || opening.current || mode === 'loading' || portalOnly || finished) return;
+    const body = { action: 'search', kind: kind === 'iin' ? 'person' : 'company', id: value, confirmed };
+    if (!validSearch(body)) {
+      setError(value.length !== 12 ? 'length' : /^(\d)\1{11}$/.test(value) ? 'repeated' : 'consent');
+      if (value.length !== 12) input.current?.focus();
+      return;
+    }
+    const req = new AbortController();
+    ac.current = req;
+    input.current?.blur();
+    setError(null);
+    setState({ state: 'pending' });
+    try {
+      if (mode === 'legacy') {
+        const data = await lookup(body, req.signal);
+        if (req.signal.aborted) return;
+        setLegacy(data);
+        setState(null);
+      } else {
+        const data = await check(body, req.signal);
+        if (req.signal.aborted) return;
+        setState(data);
+      }
+      setValue(body.id.slice(-4));
+      setConfirmed(false);
+    } catch (e) {
+      if (req.signal.aborted) return;
+      const reason = e instanceof Error ? e.message : '';
+      if (reason === 'access' || reason === 'exhausted') {
+        reportError(reason);
+        setMode('blocked');
+        clear();
+      } else setState({ state: 'service' });
+    } finally {
+      if (ac.current === req) ac.current = null;
+    }
+  }
   return (
-    <main className="dr-main">
-      <div className="dr-heading">
-        <div>
-          <div className="dr-kicker">
-            <Landmark size={16} />
-            {t('ҚР Әділет министрлігі', 'Министерство юстиции РК', 'Ministry of Justice of Kazakhstan')}
+    <main className='tk' lang={lang}>
+      <div className='wrap'>
+        <section className='hero' aria-labelledby='registry-heading'>
+          <div className='scenery' aria-hidden='true'>
+            <img src='/registry/astana.webp' alt='' width='1536' height='1024' />
           </div>
-          <h1>{translate('nav.debtors')}</h1>
-          <p>
-            {t(
-              'Жеке тұлға немесе ұйым бойынша атқарушылық іс жүргізуді тексеріңіз.',
-              'Проверьте исполнительные производства в отношении человека или организации.',
-              'Check enforcement proceedings for an individual or organisation.',
-            )}
-          </p>
-        </div>
-        <img src="/registry-identity.svg" alt="" width="253" height="159" />
-      </div>
-      <div className="dr-layout">
-        <div className="dr-card">
-          {mode === 'checking' && (
-            <p className="dr-checking" role="status">
-              <LoaderCircle className="animate-spin" size={20} />
-              {t(
-                'Қолжетімділікті тексеріп жатырмыз…',
-                'Проверяем доступ к реестру…',
-                'Checking availability…',
-              )}
+          <div className='heroText'>
+            <span className='country'>
+              <img src='/registry/kz.svg' width='24' height='17' alt='' />
+              {t.country}
+            </span>
+            <h1 id='registry-heading'>
+              {t.title1}
+              <br />
+              {t.title2}
+            </h1>
+            <p className='lead'>
+              {mode === 'legacy'
+                ? tr(
+                  'Жеке тұлға немесе ұйым бойынша атқарушылық іс жүргізуді тексеріңіз.',
+                  'Проверьте исполнительные производства в отношении человека или организации.',
+                  'Check enforcement proceedings for an individual or organisation.',
+                )
+                : t.lead}
             </p>
-          )}
-          {mode === 'blocked' && (
-            <p role="alert">
-              {t(
-                'Қолжетімділік шектелген немесе бүгінгі лимит аяқталды.',
-                'Доступ ограничен или дневной лимит исчерпан.',
-                'Access is restricted or the daily limit has been reached.',
-              )}
-            </p>
-          )}
-          {portalOnly && (
-            <div className="dr-fallback">
-              <h2>{t('Портал арқылы тексеру', 'Проверка на портале', 'Check on the portal')}</h2>
-              <p>
-                {mode === 'portal'
-                  ? t(
-                      'Тікелей іздеу әлі қосылмаған.',
-                      'Прямой поиск пока не подключён.',
-                      'Direct lookup is not connected yet.',
+          </div>
+          <form id='checkForm' onSubmit={submit} noValidate autoComplete='off'>
+            <div className='kind' role='group' aria-label={t.tabs}>
+              {(['iin', 'bin'] as const).map((k) => (
+                <button
+                  type='button'
+                  key={k}
+                  aria-pressed={kind === k}
+                  onClick={() => {
+                    if (k !== kind) {
+                      clear();
+                      setKind(k);
+                    }
+                  }}
+                >
+                  {k === 'iin'
+                    ? (
+                      <>
+                        <UserRound size={19} />
+                        {t.person}
+                      </>
                     )
-                  : t(
-                      'Тікелей іздеу қазір қолжетімсіз.',
-                      'Прямой поиск сейчас недоступен.',
-                      'Direct lookup is currently unavailable.',
-                    )}{' '}
-                {t(
-                  'Нөмірді Әділет министрлігінің ресми нысанына енгізіңіз.',
-                  'Введите номер в официальной форме Минюста.',
-                  'Enter the number on the official Ministry form.',
-                )}
-              </p>
-              <ol>
-                {[
-                  t(
-                    'Жеке немесе заңды тұлғаны таңдаңыз.',
-                    'Выберите физическое или юридическое лицо.',
-                    'Choose individual or organisation.',
-                  ),
-                  t(
-                    'ЖСН немесе БСН енгізіңіз.',
-                    'Введите ИИН или БИН из 12 цифр.',
-                    'Enter a 12-digit IIN or BIN.',
-                  ),
-                  t('«Іздеу» батырмасын басыңыз.', 'Нажмите «Найти».', 'Select Search.'),
-                ].map((line, i) => (
-                  <li key={i}>
-                    <span>{i + 1}</span>
-                    {line}
-                  </li>
-                ))}
-              </ol>
-              <button type="button" className="dr-primary" onClick={manual} disabled={opening}>
-                {manualTitle}
-                <ArrowRight size={18} />
-              </button>
-            </div>
-          )}
-          {(portalOnly || mode === 'blocked') && (
-            <button
-              type="button"
-              disabled={opening}
-              className="dr-link"
-              onClick={() => setRevision((n) => n + 1)}
-            >
-              <RefreshCw size={15} />
-              {t('Қолжетімділікті тексеру', 'Проверить доступ ещё раз', 'Check availability again')}
-            </button>
-          )}
-          {mode === 'ready' &&
-            (result ? (
-              <Results
-                report={result.report}
-                reference={name + ' •••• ' + result.lastFour}
-                reset={() => reset()}
-              />
-            ) : (
-              <form autoComplete="off" onSubmit={submit}>
-                <fieldset disabled={pending || opening}>
-                  <legend>{t('Кімді тексереміз?', 'Кого проверяем?', 'Who are you checking?')}</legend>
-                  <div className="dr-kinds">
-                    {(['person', 'company'] as const).map((item) => (
-                      <button
-                        key={item}
-                        type="button"
-                        aria-pressed={kind === item}
-                        onClick={() => {
-                          if (kind !== item) reset(item);
-                        }}
-                      >
-                        {item === 'person' ? <UserRound size={17} /> : <Building2 size={17} />}
-                        {item === 'person'
-                          ? t('Жеке тұлға', 'Физлицо', 'Individual')
-                          : t('Заңды тұлға', 'Юрлицо', 'Organisation')}
-                      </button>
-                    ))}
-                  </div>
-                  <label className="dr-label" htmlFor="dr-id">
-                    {name}
-                    <span>{value.length} / 12</span>
-                  </label>
-                  <div className="dr-input" data-invalid={error === 'invalid'}>
-                    <input
-                      id="dr-id"
-                      ref={field}
-                      type="text"
-                      inputMode="numeric"
-                      placeholder={t('12 цифр', '12 цифр', '12 digits')}
-                      autoComplete="off"
-                      spellCheck={false}
-                      value={value}
-                      aria-invalid={error === 'invalid'}
-                      aria-describedby={error ? 'dr-warning' : undefined}
-                      onChange={(event) => {
-                        const digits = event.target.value.replace(/[\s-]/g, '');
-                        if (!/^\d{0,12}$/.test(digits)) {
-                          setValue('');
-                          setChecked(false);
-                          setError('invalid');
-                          return;
-                        }
-                        setValue(digits);
-                        setError('');
-                        setChecked(false);
-                      }}
-                    />
-                    {value && (
-                      <button
-                        type="button"
-                        onClick={() => reset()}
-                        aria-label={t('Тазалау', 'Очистить', 'Clear')}
-                      >
-                        <X size={18} />
-                      </button>
+                    : (
+                      <>
+                        <Building2 size={19} />
+                        {t.company}
+                      </>
                     )}
-                  </div>
-                  <label className="dr-confirm">
-                    <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} />
-                    {t(
-                      'Мен өз деректерімді тексеремін немесе осы тексеруге және нөмірді АІЖО ААЖ-ға жіберуге заңды негізім бар.',
-                      'Проверяю свои данные или имею законное основание для проверки и передачи номера в АИС ОИП.',
-                      'I am checking my own data or have a lawful basis for this check and for submitting this number to AIS OIP.',
-                    )}
-                  </label>
-                  {error && (
-                    <p role="alert" className="dr-warning" id="dr-warning">
-                      <CircleAlert size={17} />
-                      {warning}
-                    </p>
-                  )}
-                  <button type="submit" disabled={!checked || value.length !== 12} className="dr-primary">
-                    {pending ? <LoaderCircle size={20} className="animate-spin" /> : <Search size={19} />}
-                    {pending
-                      ? t('Іздеп жатырмыз…', 'Ищем в реестре…', 'Searching…')
-                      : t('Тізілімнен тексеру', 'Проверить в реестре', 'Check registry')}
-                  </button>
-                </fieldset>
-                {pending && (
-                  <button
-                    type="button"
-                    className="dr-link"
-                    onClick={() => {
-                      request.current?.abort();
-                      setError('');
-                    }}
-                  >
-                    {t('Күтуді тоқтату', 'Прекратить ожидание', 'Stop waiting')}
-                  </button>
-                )}
-              </form>
-            ))}
-        </div>
-        <aside className="dr-info">
-          <div className="dr-source">
-            <div className="dr-symbol">
-              <ShieldCheck size={24} />
+                </button>
+              ))}
             </div>
-            <div>
-              <h2>{t('Дереккөз', 'Источник данных', 'Data source')}</h2>
-              <p>
-                {t('АІЖО ААЖ', 'АИС ОИП', 'AIS OIP')} · {portalOnly ? 'aisoip.adilet.gov.kz' : 'data.egov.kz'}
-              </p>
-            </div>
-          </div>
-          <p>
-            {t(
-              'Тізілімде атқарушылық іс жүргізу деректері көрсетіледі. Кредит тарихы бөлек тексеріледі.',
-              'Реестр показывает исполнительные производства. Кредитная история проверяется отдельно.',
-              'The registry covers enforcement proceedings. Credit history requires a separate check.',
-            )}
-          </p>
-          <div className="dr-private">
-            <LockKeyhole size={17} />
-            <p>
-              {portalOnly
-                ? t(
-                    'Нөмірді тікелей ресми порталға енгізесіз.',
-                    'Номер вводится прямо на официальном портале.',
-                    'Enter your number directly on the government portal.',
+            <div className='entry'>
+              <div className={'identifier' + (message && error !== 'expired' ? ' inputError' : '')}>
+                <IdCard size={22} strokeWidth={1.8} />
+                <input
+                  id='identifier'
+                  ref={input}
+                  type='text'
+                  inputMode='numeric'
+                  enterKeyHint='search'
+                  autoComplete='off'
+                  autoCorrect='off'
+                  spellCheck='false'
+                  readOnly={pending || finished}
+                  disabled={portalOnly}
+                  aria-label={t.placeholder[kind]}
+                  aria-invalid={!!error && error !== 'expired'}
+                  aria-describedby={message ? 'formMsg' : 'privacy'}
+                  value={finished ? '•••• •••• ' + value : value}
+                  placeholder={t.placeholder[kind]}
+                  onChange={(e) => edit(e.target.value)}
+                />
+                {value
+                  ? (
+                    <button
+                      type='button'
+                      className='erase iconBtn'
+                      aria-label={pending ? t.cancel : t.clear}
+                      onClick={reset}
+                    >
+                      <X size={17} />
+                    </button>
                   )
-                : t(
-                    'Сұрау OzimizGO сервері арқылы өтеді. Нөмір мен нәтиже тексеру тарихына жазылмайды.',
-                    'Запрос проходит через сервер OzimizGO. Номер и результат не записываются в историю проверок.',
-                    'Requests go through OzimizGO. The number and results are not saved in your search history.',
-                  )}
-            </p>
-          </div>
-          {mode === 'ready' && (
-            <button type="button" className="dr-link" onClick={manual} disabled={pending || opening}>
-              <ExternalLink size={16} />
-              {manualTitle}
+                  : <span className='length' aria-hidden='true'>0/12</span>}
+                {value && !finished && value.length < 12 && (
+                  <span className='length' aria-hidden='true'>{value.length}/12</span>
+                )}
+              </div>
+              {portalOnly
+                ? (
+                  <button
+                    type='button'
+                    className='primary'
+                    disabled={mode === 'blocked'}
+                    onClick={showPortal}
+                  >
+                    <Landmark size={19} />
+                    {t.service}
+                  </button>
+                )
+                : (
+                  <button
+                    type={finished ? 'button' : 'submit'}
+                    onClick={finished ? reset : undefined}
+                    className='primary'
+                    disabled={pending || mode === 'loading'}
+                  >
+                    {pending || mode === 'loading'
+                      ? <LoaderCircle size={21} className='spin' />
+                      : <Search size={21} strokeWidth={2.3} />}
+                    {pending ? t.checking : finished ? t.newCheck : t.find}
+                  </button>
+                )}
+            </div>
+            {value.length === 12 && !finished && !portalOnly && (
+              <label className='tk-consent'>
+                <input
+                  type='checkbox'
+                  checked={confirmed}
+                  disabled={pending}
+                  onChange={(e) => {
+                    setConfirmed(e.target.checked);
+                    setError(null);
+                  }}
+                />
+                {tr(
+                  'Өз деректерімді тексеремін немесе нөмірді eGov арқылы тексеруге рұқсатым бар.',
+                  'Проверяю свои данные или имею право проверить этот номер через eGov.',
+                  'I am checking my own data or have permission to check this number via eGov.',
+                )}
+              </label>
+            )}
+            {message && (
+              <p className={'formMsg' + (error === 'expired' ? ' expired' : '')} id='formMsg' role='alert'>
+                {message}
+              </p>
+            )}
+            {portalOnly && (
+              <div className='tk-fallback' role='status'>
+                <p>
+                  {mode === 'blocked'
+                    ? tr(
+                      'Қолжетімділік шектелген немесе бүгінгі лимит аяқталды.',
+                      'Доступ ограничен или дневной лимит исчерпан.',
+                      'Access is restricted or your daily limit has been reached.',
+                    )
+                    : tr(
+                      'Тікелей іздеу қолжетімсіз. Нөмірді АІЖО ААЖ порталында енгізіңіз.',
+                      'Прямой поиск недоступен. Введите номер на портале АИС ОИП.',
+                      'Direct search is unavailable. Enter your number on the AIS OIP portal.',
+                    )}
+                </p>
+                <button
+                  type='button'
+                  className='textBtn'
+                  onClick={() => {
+                    setMode('loading');
+                    setRefresh((v) => v + 1);
+                  }}
+                >
+                  {t.retry}
+                </button>
+              </div>
+            )}
+            <button id='privacy' type='button' className='privacy' onClick={() => setModal('privacy')}>
+              <LockKeyhole size={15} />
+              {portalOnly ? t.privacy : t.consent}
             </button>
-          )}
-          <a href="/terms#data" target="_blank" rel="noopener noreferrer" className="dr-link">
-            <Check size={16} />
-            {translate('terms.link')}
-          </a>
-        </aside>
+          </form>
+        </section>
+        {state && <Result {...{ lang, state, value, kind, reset, showPortal }} retry={() => void submit()} />}
+        {legacy && (
+          <div className='dr-main'>
+            <Results report={legacy} reference={t[kind] + ' •••• ' + value} reset={reset} />
+          </div>
+        )}
+        <Statistics lang={lang} />
+        <section id='questions' className='questions'>
+          <div className='faqTitle'>
+            <h2>{t.faqTitle}</h2>
+            {mode !== 'blocked' && (
+              <button className='textBtn' onClick={showPortal}>
+                <Landmark size={18} />
+                {t.help}
+              </button>
+            )}
+          </div>
+          <div className='accordions'>
+            {t.questions.map(([q, a], i) => (
+              <div className='question' key={i}>
+                <h3>
+                  <button
+                    aria-expanded={expanded === i}
+                    aria-controls={'answer-' + i}
+                    onClick={() => setExpanded(expanded === i ? null : i)}
+                  >
+                    {q}
+                    <Plus size={21} />
+                  </button>
+                </h3>
+                <div id={'answer-' + i} hidden={expanded !== i}>
+                  <p>{a}</p>
+                  {i === 4 && mode !== 'blocked' && (
+                    <button className='textBtn' onClick={showPortal}>{t.openGov}</button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+        <footer>
+          <div className='footerLine'>
+            <a className='brand' href='/'>
+              <img src='/ozimiz.svg' alt='' width={25} height={29} />OzimizGO
+            </a>
+            <span>{t.independent}</span>
+            <button onClick={() => setModal('about')}>{t.about}</button>
+            <button onClick={() => setModal('privacy')}>{t.privacy}</button>
+          </div>
+        </footer>
       </div>
+      {modal && <InfoDialog mode={modal} close={() => setModal(null)} {...{ lang, showPortal }} />}
     </main>
   );
 }
