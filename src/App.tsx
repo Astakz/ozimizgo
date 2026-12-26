@@ -27,6 +27,7 @@ const BankruptcyUpload = lazy(() => import('./components/bankruptcy/intake/Uploa
 const Bankruptcy = lazy(() => import('./pages/Bankruptcy'));
 const Alimony = lazy(() => import('./pages/Alimony'));
 const CreditRequest = lazy(() => import('./pages/CreditRequest'));
+const Scanner = lazy(() => import('./pages/Scanner'));
 const Debtors = lazy(() => import('./pages/Debtors'));
 const queryClient = new QueryClient();
 
@@ -70,6 +71,13 @@ const App = () => (
               <ProtectedRoute>
                 <Suspense fallback={<div className="p-10 text-center" role="status">OzimizGO…</div>}>
                   <CreditRequest />
+                </Suspense>
+              </ProtectedRoute>
+            } />
+            <Route path="/scanner" element={
+              <ProtectedRoute>
+                <Suspense fallback={<div className="p-10 text-center" role="status">OzimizGO…</div>}>
+                  <Scanner />
                 </Suspense>
               </ProtectedRoute>
             } />

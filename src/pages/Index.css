@@ -775,3 +775,17 @@
   .file-drop p + p { font-size: .875rem; }
   .file-start .file-capabilities { gap: 6px; }
 }
+
+.home-scan.surface {
+  display:flex;
+  align-items:center;
+  gap:15px;
+  padding:18px clamp(16px,2vw,25px);
+  background-image:linear-gradient(106deg,hsl(var(--primary)/.065),transparent 85%);
+  border-color:hsl(var(--primary)/.2);
+}
+.home-scan .shortcut-icon { background:hsl(var(--primary)); color:white; }
+.home-scan strong { font-weight:800; letter-spacing:-.018em; line-height:1.4; }
+.home-scan small { display:block; color:var(--note); font-size:.87rem; line-height:1.5; margin-top:3px; }
+.home-scan:hover { border-color:hsl(var(--primary)/.5); }
+.home-scan:hover .shortcut-chevron { transform:translateX(3px); color:var(--blue); }
