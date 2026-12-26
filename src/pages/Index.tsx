@@ -5,6 +5,7 @@ import { showService } from '@/components/admin/services';
 import { useCopy,formatDate } from '@/components/admin/control';
 import { useServiceAction } from '@/components/admin/useServiceAction';
 import { useEffect, useState, useRef } from 'react';
+import { ScanCard } from '@/components/scanner/ScanCard';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { PDFUploader } from '@/components/PDFUploader';
@@ -158,6 +159,7 @@ const Index = () => {
   if(rule) return <div className="home">
     <Header/>
     <main className="layout-width home-main">
+      <div className="mx-auto w-full max-w-2xl mb-4"><ScanCard /></div>
       <section className="home-shortcuts surface mx-auto w-full max-w-2xl">
         <h1 className="font-bold text-xl p-3">{t('index.shortcuts')}</h1>
         {rule.mode!=='hidden'&&<div role="status" className="mx-3 my-2 rounded-xl bg-muted p-4 text-sm">
@@ -225,6 +227,7 @@ const Index = () => {
 
           {!parsedDocument && (
             <aside className="home-aside">
+              <ScanCard />
               {links.length>0 && <nav className="home-shortcuts surface" aria-labelledby="shortcut-title">
                 <h2 id="shortcut-title">{t('index.shortcuts')}</h2>
                 {links.map(({ to, icon: Icon, title, detail }) => (
