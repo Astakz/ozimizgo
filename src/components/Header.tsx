@@ -3,7 +3,7 @@ import { useAccess } from './admin/context';
 import { showService } from './admin/services';
 import { useLayoutEffect } from 'react';
 import {
-  HeartHandshake, ChevronDown, Files, FileSearch, FileText, Landmark, History, House, LogOut, PenLine, Settings, Sparkles, UserRound,
+  Calculator, HeartHandshake, ChevronDown, Files, FileSearch, FileText, Landmark, History, House, LogOut, PenLine, Settings, Sparkles, UserRound,
 } from 'lucide-react';
 import { Link, useLocation, useNavigationType } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
@@ -65,7 +65,7 @@ export function Header() {
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button type="button" className="account-trigger" aria-label={t('nav.account')}
-                    data-active={pathname === '/profile' || pathname === '/debtors' || pathname === '/alimony' || pathname === '/credit-request' || undefined}>
+                    data-active={pathname === '/profile' || pathname === '/debtors' || pathname === '/alimony' || pathname === '/credit-request' || pathname === '/calculator' || undefined}>
                     <UserRound aria-hidden="true" size={18} />
                     <ChevronDown aria-hidden="true" size={14} />
                   </button>
@@ -86,6 +86,11 @@ export function Header() {
                       <FileText size={17} aria-hidden="true" />{t('nav.creditRequest')}
                     </Link>
                   </DropdownMenuItem>)}
+                  <DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
+                    <Link to="/calculator" aria-current={pathname === '/calculator' ? 'page' : undefined}>
+                      <Calculator size={17} aria-hidden="true" />{t('nav.calculator')}
+                    </Link>
+                  </DropdownMenuItem>
                   {visible('/bankruptcy') && (<DropdownMenuItem asChild className="min-h-11 cursor-pointer gap-3 rounded-lg">
                     <Link to="/bankruptcy"><Landmark size={17} />{t('nav.bankruptcy')}</Link>
                   </DropdownMenuItem>)}

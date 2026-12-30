@@ -36,6 +36,8 @@ export const en = {
     'debtors.slow': 'The portal is taking longer than usual. Reload the register if the form does not appear.',
     'nav.alimony': 'Child support',
     'index.alimonyHint': 'Prepare a court application or claim',
+    'nav.calculator': 'Loan calculator',
+    'index.calculatorHint': 'Estimate payments and total interest',
     'nav.creditRequest': 'Loan information request',
     'index.creditRequestHint': 'Request payment history and days overdue',
     'index.bankruptcyHint': 'Check eligibility and create a PDF',

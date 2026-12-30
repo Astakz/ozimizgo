@@ -36,6 +36,8 @@ export const ru = {
     'debtors.slow': 'Портал загружается дольше обычного. Если форма не появится, обновите реестр.',
     'nav.alimony': 'Алименты',
     'index.alimonyHint': 'Подготовить заявление или иск в суд',
+    'nav.calculator': 'Кредитный калькулятор',
+    'index.calculatorHint': 'Рассчитать платёж и переплату',
     'nav.creditRequest': 'Заявление по кредиту',
     'index.creditRequestHint': 'Запросить историю платежей и срок просрочки',
     'index.bankruptcyHint': 'Проверить условия и получить PDF',

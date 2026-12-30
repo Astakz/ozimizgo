@@ -356,6 +356,11 @@
   color: #4454c7;
 }
 
+.home-shortcuts a[href="/calculator"] .shortcut-icon {
+  background: #dff6f3;
+  color: #087c79;
+}
+
 .home-shortcuts a[href="/bankruptcy"] .shortcut-icon {
   background: #fff1d9;
   color: #ae6100;

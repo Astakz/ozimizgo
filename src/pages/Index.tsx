@@ -18,7 +18,7 @@ import { supabase } from '@/integrations/supabase/client';
 import { useAuth } from '@/hooks/useAuth';
 import type { ParsedDocument, NotarialData } from '@/types/notarial';
 import { Link } from 'react-router-dom';
-import { HeartHandshake, Check, ChevronRight, Landmark, FileText, FilePenLine, FileSearch, ShieldCheck, Signature, Sparkles } from 'lucide-react';
+import { Calculator, HeartHandshake, Check, ChevronRight, Landmark, FileText, FilePenLine, FileSearch, ShieldCheck, Signature, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslation } from 'react-i18next';
 import './Index.css';
@@ -30,6 +30,7 @@ const shortcuts = [
   { to: '/debtors', icon: FileSearch, title: 'nav.debtors', detail: 'index.debtorsHint' },
   { to: '/alimony', icon: HeartHandshake, title: 'nav.alimony', detail: 'index.alimonyHint' },
   { to: '/credit-request', icon: FileText, title: 'nav.creditRequest', detail: 'index.creditRequestHint' },
+  { to: '/calculator', icon: Calculator, title: 'nav.calculator', detail: 'index.calculatorHint' },
   { to: '/bankruptcy', icon: Landmark, title: 'nav.bankruptcy', detail: 'index.bankruptcyHint' },
 ];
 
