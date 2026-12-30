@@ -1,3 +1,4 @@
+import { AtlasHero, AtlasServices, AtlasPrivacy } from '@/appearance/atlas/Workspace';
 import { useAppearance, useStyle } from '@/appearance/context';
 import { Greeting, Music, SceneArt } from '@/appearance/Effects';
 import { useAccess } from '@/components/admin/context';
@@ -142,9 +143,9 @@ const Index = () => {
             file_type: type,
             extracted_text: extractedText,
             generated_objection: objection,
-            extracted_data: currentData as any,
+            extracted_data: { ...currentData },
             file_url: fileUrl,
-          } as any);
+          });
           if (error) throw error;
           toast.success(t('index.savedToHistory'));
         } catch (saveErr) {
@@ -168,13 +169,25 @@ const Index = () => {
           <p>{rule.until?word('Үзіліс аяқталады','Пауза до','Paused until')+' '+formatDate(rule.until):word('Қызмет өшірілген','Сервис отключён','Service disabled')}</p>
           {rule.reason && <p>{rule.reason}</p>}
         </div>}
-        {links.map(({to,icon:Icon,title,detail})=><Link to={to} key={to}>
+        {look.design==='atlas'?<AtlasServices links={links}/>:links.map(({to,icon:Icon,title,detail})=><Link to={to} key={to}>
           <span className="shortcut-icon"><Icon size={22}/></span>
           <span><strong>{t(title)}</strong><small>{t(detail)}</small></span><ChevronRight size={18}/>
         </Link>)}
         <Link to="/history">{word('Тарих','История','History')}</Link>
       </section>
     </main><Footer/>
+  </div>;
+  if(look.design==='atlas' && step===0) return <div className="home">
+    <Header/>
+    <main className="atlas-main">
+      <section ref={upload} tabIndex={-1} aria-label={t('header.title')}>
+        <PDFUploader onFileSelect={handleFileSelect} isProcessing={isProcessing} isProcessed={false} error={error}
+          wrapDropZone={control => <AtlasHero settings={look} quiet={quiet}>{control}</AtlasHero>}/>
+      </section>
+      {links.length>0 && <AtlasServices links={links}/>}
+      <AtlasPrivacy/>
+    </main>
+    <Footer/>
   </div>;
   return (
     <div className="home">

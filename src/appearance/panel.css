@@ -105,3 +105,9 @@
  .oz-ap-bottom span:empty{display:none}
  .oz-ap-bottom span{flex-basis:100%}
 }
+@media(max-width:366px){
+ .min-h-screen:has(.oz-ap)>.navy-gradient>.container>div:last-child{flex-wrap:wrap;gap:0;max-width:100%}
+ .min-h-screen:has(.oz-ap)>.navy-gradient>.container>div:last-child :is(a,button){padding-inline:7px}
+ .oz-ap .oz-designs button[aria-pressed]{font-size:11px}
+ .oz-ap .oz-designs button[aria-pressed] img{width:24px;height:26px}
+}

@@ -13,18 +13,20 @@ import { appearanceKey, saveAppearance } from './api';
 import { useStyle } from './context';
 import { cue } from './audio';
 import { Decorations, Greeting, Music, SceneArt, Weather } from './Effects';
+import { AtlasHero } from './atlas/Workspace';
+import { Pictogram } from './atlas/Pictogram';
 import './panel.css';
 
 function useLabels() {
   const t=useCopy();
   return {
-    original:'OzimizGO', liquid:'Liquid Glass', crystal:'Winter Glass', classic:t('Классика','Классика','Classic'),
+    original:'OzimizGO', atlas:'Atlas', liquid:'Liquid Glass', crystal:'Winter Glass', classic:t('Классика','Классика','Classic'),
     none:t('Жоқ','Нет','None'), winter:t('Қыс','Зима','Winter'), summer:t('Жаз','Лето','Summer'), autumn:t('Күз','Осень','Autumn'),
     snow:t('Қар','Снег','Snow'), lights:t('Шұғыла','Сияние','Sunlight'), leaves:t('Жапырақ','Листья','Leaves'),
   };
 }
 const icons: Record<string,LucideIcon>={none:CircleOff,winter:Snowflake,summer:Sun,autumn:Leaf,snow:Snowflake,lights:Sparkles,leaves:Leaf};
-const photos={original:'astana-panorama.webp',liquid:'appearance/scales.webp',crystal:'appearance/globe.webp',classic:'ozimiz.svg'};
+const photos={atlas:'appearance/scales.webp',original:'astana-panorama.webp',liquid:'appearance/scales.webp',crystal:'appearance/globe.webp',classic:'ozimiz.svg'};
 
 function Preview({draft:a}:{draft:Appearance}){
   const {t}=useTranslation();
@@ -39,7 +41,12 @@ function Preview({draft:a}:{draft:Appearance}){
       </Button>
     </div>
     <div className={'oz-sample '+(dark?'dark':'oz-day')} {...appearanceAttrs(a)}>
-      <div className="home">
+      {a.design==='atlas'?<div className="atlas-mini">
+        <div className="atlas-mini-head"><img src="/ozimiz.svg" width="23" alt=""/>OzimizGO</div>
+        <AtlasHero settings={a}/>
+        <strong>{t('index.shortcuts')}</strong>
+        <div className="atlas-mini-grid">{['/documents','/sign-builder','/ai-lawyer','/debtors','/alimony','/credit-request','/calculator','/bankruptcy'].map(name=><Pictogram key={name} name={name}/>)}</div>
+      </div>:<div className="home">
         <div className="site-header"><span className="site-brand">
           <img src="/ozimiz.svg" width={22} height={22} alt=""/>Ozimiz<span className="site-brand__go">GO</span></span>
           <span>{t('nav.home')}</span><span>{t('nav.documents')}</span></div>
@@ -64,7 +71,7 @@ function Preview({draft:a}:{draft:Appearance}){
             </div>
           </div>
         </div>
-      </div>
+      </div>}
       <Weather settings={a} preview/>
     </div>
     <p>{word('Бұл көріністі қазір тек сіз көресіз.','Сейчас этот вариант видите только вы.','Only you see this preview.')}</p>
@@ -145,7 +152,7 @@ export function AppearancePanel() {
         <fieldset><legend>{t('Дизайн','Дизайн','Design')}</legend>
           <div className="oz-designs">
             {designs.map(k=><button type="button" key={k} data-design={k} aria-pressed={k===draft.design} onClick={()=>change({design:k})}>
-              <img alt="" src={'/'+photos[k]}/><span>{names[k]}</span>{draft.design===k&&<Check size={16}/>}
+              {k==='atlas'?<Pictogram name="/ai-lawyer"/>:<img alt="" src={'/'+photos[k]}/>}<span>{names[k]}</span>{draft.design===k&&<Check size={16}/>}
             </button>)}
           </div>
         </fieldset>

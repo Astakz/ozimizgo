@@ -96,6 +96,18 @@ insert into public.user_roles values ('${admin}','admin'); insert into public.do
   assert.deepEqual(await look(), { revision: 2, settings: festive });
   await db.exec('reset role');
   assert.deepEqual(await applyLook(2, initial), { revision: 3, settings: initial });
+  await db.exec(fs.readFileSync('drizzle/migrations/0005_atlas_appearance.sql', 'utf8'));
+  assert.deepEqual(await look(), { revision: 3, settings: initial });
+  const atlas = { ...festive, design: 'atlas' };
+  await change(member);
+  await db.exec('set role authenticated');
+  await assert.rejects(applyLook(3, atlas), { code: '42501' });
+  await change(admin);
+  assert.deepEqual(await applyLook(3, atlas), { revision: 4, settings: atlas });
+  await assert.rejects(applyLook(3, initial), { code: '40001' });
+  assert.deepEqual(await applyLook(4, festive), { revision: 5, settings: festive });
+  assert.deepEqual(await applyLook(5, initial), { revision: 6, settings: initial });
+  await db.exec('reset role');
   console.log('Appearance: defaults, permissions, validation, revisions, public reads and reset passed');
   const ops = (action, uid = null, data = {}) =>
     sql('select public.oz_ops($1,$2,$3) as value', [action, uid, JSON.stringify(data)]);

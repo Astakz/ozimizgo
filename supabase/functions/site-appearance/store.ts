@@ -8,7 +8,7 @@ export type Snapshot = {revision:number; settings:Look};
 export function valid(value: unknown): value is Look {
   const s = value as Look;
   return !!s && typeof s==='object' && Object.keys(s).length===Object.keys(initial).length &&
-    ['original','liquid','crystal','classic'].includes(s.design) &&
+    ['original','liquid','crystal','classic','atlas'].includes(s.design) &&
     ['none','winter','summer','autumn'].includes(s.season) &&
     ['none','snow','lights','leaves'].includes(s.effect) && [1,2,3].includes(s.density) &&
     typeof s.music==='boolean' && typeof s.sounds==='boolean' && typeof s.holiday==='boolean' &&

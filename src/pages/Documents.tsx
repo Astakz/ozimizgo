@@ -1,6 +1,8 @@
+import {useAppearance} from '@/appearance/context';
+import {Pictogram} from '@/appearance/atlas/Pictogram';
 import { useServiceAction } from '@/components/admin/useServiceAction';
 import { useAccess } from '@/components/admin/context';
-import { useState, useRef, useEffect, lazy, Suspense } from 'react';
+import { useState, useCallback, useRef, useEffect, lazy, Suspense } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
 import { Button } from '@/components/ui/button';
@@ -37,9 +39,9 @@ export default function Documents() {
   const l = editorLabels(i18n.language);
   const [editing, setEditing] = useState<EditorDraft | null>(null);
   const incoming=useRef(location.state?.editorDraft as EditorDraft|undefined);
-  const openDraft=async(draft:EditorDraft)=>{
+  const openDraft=useCallback(async(draft:EditorDraft)=>{
     if(await authorize()){setEditorNotice(undefined);setEditing(draft)}
-  };
+  },[authorize]);
   useEffect(()=>{
     if(!incoming.current)return;
     const draft=incoming.current;
@@ -303,6 +305,7 @@ export default function Documents() {
 function UploadPanel({ onFile, loading, onSendToOther, onCreate }: { onCreate: () => void; onFile: (f: File) => void; loading: boolean; onSendToOther?: () => void }) {
   const { t, i18n } = useTranslation();
   const s = studioLabels(i18n.language);
+  const atlas=useAppearance().design==='atlas';
   const [drag, setDrag] = useState(false);
   return (
     <div className="oz-welcome">
@@ -315,7 +318,7 @@ function UploadPanel({ onFile, loading, onSendToOther, onCreate }: { onCreate: (
           <input type="file" accept=".pdf,.docx,.xlsx,.xls,.jpg,.jpeg,.png,.txt" disabled={loading}
             onChange={e => { const f = e.target.files?.[0]; if(f) onFile(f); e.target.value = ''; }}/>
           {loading ? <Loader2 className="animate-spin" size={40}/> :
-            <div className="oz-files" aria-hidden="true"><FileText/><FileText/><FileSpreadsheet/></div>}
+            atlas?<Pictogram name="/documents"/>:<div className="oz-files"  aria-hidden="true"><FileText/><FileText/><FileSpreadsheet/></div>}
           <strong>{loading ? t('documents.opening') : s.drop}</strong>
           <div className="oz-extensions">PDF · DOCX · XLSX · JPG · PNG · TXT <span>{s.limit}</span></div>
           {!loading && <span className="oz-choose"><Upload size={18}/>{s.browse}</span>}

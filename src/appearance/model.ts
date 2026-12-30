@@ -1,4 +1,4 @@
-export const designs = ['original', 'liquid', 'crystal', 'classic'] as const;
+export const designs = ['original', 'liquid', 'crystal', 'classic', 'atlas'] as const;
 export const seasons = ['none', 'winter', 'summer', 'autumn'] as const;
 export const effects = ['none', 'snow', 'lights', 'leaves'] as const;
 export type Design = typeof designs[number];
@@ -41,7 +41,7 @@ export function readRevision(raw:unknown): Revision {
 export function scene(a:Appearance) {
   if(a.season==='winter') return a.holiday?'winter':'park';
   if(a.season!=='none') return a.season;
-  return a.design==='liquid'?'scales':a.design==='crystal'?'globe':null;
+  return (a.design==='liquid'||a.design==='atlas')?'scales':a.design==='crystal'?'globe':null;
 }
 export function appearanceAttrs(a: Appearance) {
   return {

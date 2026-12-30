@@ -1,3 +1,6 @@
+import {useCopy} from '@/components/admin/control';
+import {useAppearance} from '@/appearance/context';
+import {Pictogram} from '@/appearance/atlas/Pictogram';
 import { useState, useEffect, useMemo } from 'react';
 import { Header } from '@/components/Header';
 import { Footer } from '@/components/Footer';
@@ -26,14 +29,16 @@ interface DocumentRecord {
   file_type: string;
   extracted_text: string;
   generated_objection: string;
-  extracted_data: any;
+  extracted_data: unknown;
   created_at: string;
   file_url: string | null;
 }
 
 export default function History() {
   const navigate = useNavigate();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const word=useCopy();
+  const atlas=useAppearance().design==='atlas';
   const { user } = useAuth();
   const editorDisabled = useAccess()?.access.services?.documents;
   const [documents, setDocuments] = useState<DocumentRecord[]>([]);
@@ -59,15 +64,18 @@ export default function History() {
   const hasFilters = searchQuery || dateFrom || dateTo;
   const clearFilters = () => { setSearchQuery(''); setDateFrom(undefined); setDateTo(undefined); };
 
-  useEffect(() => { if (user) fetchDocuments(); }, [user]);
-
-  const fetchDocuments = async () => {
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
     setLoading(true);
-    const { data, error } = await supabase.from('documents').select('*').order('created_at', { ascending: false });
-    if (error) { toast.error(t('history.loadError')); console.error(error); }
-    else setDocuments((data || []) as unknown as DocumentRecord[]);
-    setLoading(false);
-  };
+    void supabase.from('documents').select('*').order('created_at', { ascending: false }).then(({data,error}) => {
+      if (!active) return;
+      if (error) { toast.error(t('history.loadError')); console.error(error); }
+      else setDocuments(data || []);
+      setLoading(false);
+    });
+    return () => { active = false; };
+  }, [user, t]);
 
   const handleDelete = async (id: string) => {
     setDeleting(id);
@@ -110,22 +118,22 @@ export default function History() {
     } catch (e) { console.error(e); toast.error(t('history.pdfError')); }
   };
 
-  const formatDate = (dateStr: string) => new Date(dateStr).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  const formatDate = (dateStr: string) => new Date(dateStr).toLocaleString(atlas?i18n.language:'ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
   return (
     <div className="min-h-screen flex flex-col bg-background">
       <Header />
-      <main className="flex-1 container mx-auto px-3 sm:px-4 py-6 sm:py-8 md:py-12">
+      <main className="oz-history flex-1 container mx-auto px-3 sm:px-4 py-6 sm:py-8 md:py-12">
         <div className="max-w-4xl mx-auto">
           <div className="flex items-center gap-3 mb-6">
-            <FileStack className="h-7 w-7 text-gold" />
+            {atlas?<Pictogram name="/history"/>:<FileStack className="h-7 w-7 text-gold" />}
             <h2 className="text-2xl font-serif font-bold text-foreground">{t('history.title')}</h2>
           </div>
 
           <div className="flex flex-col sm:flex-row gap-3 mb-6">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input placeholder={t('history.search')} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9" />
+              <Input aria-label={t('history.search')} placeholder={t('history.search')} value={searchQuery} onChange={e => setSearchQuery(e.target.value)} className="pl-9" />
             </div>
             <Popover>
               <PopoverTrigger asChild>
@@ -150,7 +158,7 @@ export default function History() {
               </PopoverContent>
             </Popover>
             {hasFilters && (
-              <Button variant="ghost" size="icon" onClick={clearFilters}><X className="h-4 w-4" /></Button>
+              <Button variant="ghost" size="icon" aria-label={word('Сүзгілерді тазарту','Сбросить фильтры','Reset filters')} onClick={clearFilters}><X className="h-4 w-4" /></Button>
             )}
           </div>
 
@@ -171,7 +179,7 @@ export default function History() {
                     <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                       <div className="flex items-start gap-3 min-w-0 flex-1">
                         <div className="mt-0.5 shrink-0">
-                          {doc.file_type === 'pdf' ? <FileText className="h-5 w-5 text-destructive" /> : <Image className="h-5 w-5 text-primary" />}
+                          {doc.file_type === 'pdf' ? atlas?<Pictogram name="pdf"/>:<FileText className="h-5 w-5 text-destructive" /> : <Image className="h-5 w-5 text-primary" />}
                         </div>
                         <div className="min-w-0 flex-1">
                           <p className="font-medium text-foreground truncate">{doc.original_filename}</p>

@@ -1,6 +1,6 @@
 import { Decorations } from '@/appearance/Effects';
 import { useAppearance } from '@/appearance/context';
-import { useState, type DragEvent } from 'react';
+import { useState, type ReactNode, type DragEvent } from 'react';
 import { AlertCircle, CheckCircle2, CloudUpload, Loader2, Upload } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 
@@ -9,12 +9,13 @@ interface PDFUploaderProps {
   isProcessing: boolean;
   isProcessed: boolean;
   error: string | null;
+  wrapDropZone?: (control: ReactNode) => ReactNode;
 }
 
 const extensions = '.pdf,.jpg,.jpeg,.png';
 const accepted = ['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'];
 
-export function PDFUploader({ onFileSelect, isProcessing, isProcessed, error }: PDFUploaderProps) {
+export function PDFUploader({ onFileSelect, isProcessing, isProcessed, error, wrapDropZone }: PDFUploaderProps) {
   const settings = useAppearance();
   const { t } = useTranslation();
   const [isDragging, setIsDragging] = useState(false);
@@ -50,18 +51,24 @@ export function PDFUploader({ onFileSelect, isProcessing, isProcessed, error }: 
     );
   const action = message ? t('uploader.retry') : isProcessed ? t('uploader.replace') : t('uploader.choose');
 
-  return (
+  const events = {
+    onDragOver(event: DragEvent<HTMLDivElement>) {
+      event.preventDefault();
+      if (!isProcessing) setIsDragging(true);
+    },
+    onDragLeave(event: DragEvent<HTMLDivElement>) {
+      if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragging(false);
+    },
+    onDrop: drop,
+  };
+  const control = (
     <div
       className="home-upload"
       data-dragging={isDragging || undefined}
       data-error={!!message || undefined}
       data-compact={compact || undefined}
       aria-busy={isProcessing}
-      onDragOver={event => { event.preventDefault(); if (!isProcessing) setIsDragging(true); }}
-      onDragLeave={event => {
-        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsDragging(false);
-      }}
-      onDrop={drop}
+      {...(wrapDropZone ? {} : events)}
     >
       {!compact && <Decorations settings={settings}/> }
       <span className="home-upload__icon" aria-hidden="true">
@@ -97,4 +104,5 @@ export function PDFUploader({ onFileSelect, isProcessing, isProcessed, error }: 
       )}
     </div>
   );
+  return wrapDropZone ? <div {...events}>{wrapDropZone(control)}</div> : control;
 }

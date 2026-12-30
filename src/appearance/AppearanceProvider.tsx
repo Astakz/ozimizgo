@@ -7,6 +7,7 @@ import {cue} from './audio';
 import {Weather} from './Effects';
 import {StyleContext} from './context';
 import './style.css';
+import './atlas/atlas.css';
 
 export function AppearanceProvider({children}:{children:ReactNode}){
   const {pathname}=useLocation();
@@ -32,7 +33,7 @@ export function AppearanceProvider({children}:{children:ReactNode}){
   useEffect(()=>{
     if(quiet || !a.sounds)return;
     const onClick=(e:MouseEvent)=>{
-      if(e.isTrusted && e.target instanceof Element && e.target.closest('.site-nav a,.home-shortcuts a,.home-upload'))
+      if(e.isTrusted && e.target instanceof Element && e.target.closest('.site-nav a,.home-shortcuts a,.atlas-grid a,.atlas-extra a,.home-upload'))
         cue('touch',.24);
     };
     document.addEventListener('click',onClick);
